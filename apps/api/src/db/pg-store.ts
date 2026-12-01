@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostContent, Strategy, StoredStrategy } from "@aou/shared";
+import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostContent, PostImage, Strategy, StoredStrategy } from "@aou/shared";
 import type { Store, User } from "../store.js";
-import { brandProfiles, businesses, calendarEntries, interviewSessions, posts, strategies, users } from "./schema.js";
+import { brandProfiles, businesses, calendarEntries, interviewSessions, postImages, posts, strategies, users } from "./schema.js";
 
 type DB = PgDatabase<PgQueryResultHKT>;
 type BizRow = typeof businesses.$inferSelect;
@@ -122,5 +122,22 @@ export class PgStore implements Store {
   }
   async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error">>) {
     if (Object.keys(patch).length) await this.db.update(posts).set(patch).where(eq(posts.id, id));
+  }
+  async createImage(postId: string, prompt: string, mime: string, data: Buffer) {
+    const [r] = await this.db.insert(postImages).values({ id: randomUUID(), postId, prompt, mime, dataBase64: data.toString("base64") }).returning();
+    return { id: r!.id, postId, prompt, mime, status: "draft" as const };
+  }
+  private toImage(r: typeof postImages.$inferSelect): PostImage {
+    return { id: r.id, postId: r.postId, prompt: r.prompt, mime: r.mime, status: r.status === "approved" ? "approved" : r.status === "rejected" ? "rejected" : "draft" };
+  }
+  async getImage(id: string) {
+    const r = (await this.db.select().from(postImages).where(eq(postImages.id, id)))[0];
+    return r ? { image: this.toImage(r), data: Buffer.from(r.dataBase64, "base64") } : null;
+  }
+  async listImages(postId: string) {
+    return (await this.db.select().from(postImages).where(eq(postImages.postId, postId)).orderBy(asc(postImages.createdAt))).map((r) => this.toImage(r));
+  }
+  async setImageStatus(id: string, status: PostImage["status"]) {
+    await this.db.update(postImages).set({ status }).where(eq(postImages.id, id));
   }
 }

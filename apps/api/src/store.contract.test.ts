@@ -86,4 +86,17 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     expect((await s.listPosts(b.id)).map((x) => x.id)).toEqual([p.id]);
     expect(await s.getPost("00000000-0000-0000-0000-000000000000")).toBeNull();
   });
+
+  it("images", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const b = await s.createBusiness(u.id, { name: "I", industry: "x" });
+    const p = await s.createPost(b.id, "req", null);
+    const img = await s.createImage(p.id, "pr", "image/png", Buffer.from([1, 2, 3, 255]));
+    const got = (await s.getImage(img.id))!;
+    expect([...got.data]).toEqual([1, 2, 3, 255]);
+    expect(got.image.status).toBe("draft");
+    await s.setImageStatus(img.id, "approved");
+    expect((await s.listImages(p.id)).map((x) => x.status)).toEqual(["approved"]);
+    expect(await s.getImage("00000000-0000-0000-0000-000000000000")).toBeNull();
+  });
 });

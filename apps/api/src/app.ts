@@ -6,12 +6,13 @@ import type { Config } from "./lib/config.js";
 import { hashPassword, verifyPassword } from "./lib/password.js";
 import { buildInterviewGraph } from "./interview/graph.js";
 import type { LLMProvider } from "./llm.js";
+import { brandImagePrompt, type ImageProvider } from "./images.js";
 import type { PostQueue } from "./queue.js";
 import type { Store } from "./store.js";
 
 type AuthedRequest = Request & { userId?: string };
 
-export function createApp(store: Store, config: Config, llm: LLMProvider, queue: PostQueue) {
+export function createApp(store: Store, config: Config, llm: LLMProvider, queue: PostQueue, images: ImageProvider) {
   const app = express();
   const graph = buildInterviewGraph(llm);
   app.use(express.json({ limit: "100kb" }));
@@ -230,6 +231,46 @@ export function createApp(store: Store, config: Config, llm: LLMProvider, queue:
     await queue.enqueue(p.id);
     res.status(202).json({ ...p, status: "queued", error: null });
   });
+
+  app.post("/posts/:pid/images", requireAuth, async (req: AuthedRequest, res) => {
+    const p = await ownPost(req, res); if (!p) return;
+    if (p.status !== "draft_ready" || !p.content) return void res.status(409).json({ error: "post_not_ready" });
+    const profile = await store.getProfile(p.businessId);
+    if (!profile) return void res.status(409).json({ error: "interview_required" });
+    if ((await store.listImages(p.id)).length >= 5) return void res.status(409).json({ error: "image_limit" });
+    const prompt = brandImagePrompt(p.content.imagePrompt, profile);
+    try {
+      const g = await images.generate(prompt);
+      const img = await store.createImage(p.id, prompt, g.mime, g.data);
+      res.status(201).json(img);
+    } catch (e) {
+      console.error("image error", (e as Error).message);
+      res.status(502).json({ error: "image_failed" });
+    }
+  });
+  app.get("/posts/:pid/images", requireAuth, async (req: AuthedRequest, res) => {
+    const p = await ownPost(req, res); if (p) res.json(await store.listImages(p.id));
+  });
+  const ownImage = async (req: AuthedRequest, res: Response) => {
+    const id = String(req.params.iid);
+    const x = isUuid(id) ? await store.getImage(id) : null;
+    const p = x ? await store.getPost(x.image.postId) : null;
+    const b = p ? await ownBusiness(req, p.businessId) : null;
+    if (!x || !b) { res.status(404).json({ error: "not_found" }); return null; }
+    return x;
+  };
+  app.get("/images/:iid", requireAuth, async (req: AuthedRequest, res) => {
+    const x = await ownImage(req, res); if (!x) return;
+    res.type(x.image.mime).send(x.data);
+  });
+  for (const [path, status] of [["approve", "approved"], ["reject", "rejected"]] as const) {
+    app.post(`/images/:iid/${path}`, requireAuth, async (req: AuthedRequest, res) => {
+      const x = await ownImage(req, res); if (!x) return;
+      if (x.image.status !== "draft") return void res.status(409).json({ error: "not_reviewable" });
+      await store.setImageStatus(x.image.id, status);
+      res.json({ ...x.image, status });
+    });
+  }
 
   return app;
 }

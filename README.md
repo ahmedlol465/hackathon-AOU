@@ -7,6 +7,7 @@ Stack: React, Node.js, TypeScript, LangChain.js, LangGraph.js, PostgreSQL + pgve
 Status: phase 1 complete. See `docs/`.
 
 ## Status
+Phase 5 done: brand-aware image generation (provider interface + mock) and image approval.
 Phase 4 done: chat-requested posts through a queued research + writer agent pipeline.
 Phase 3 done: strategy generation and approvable marketing calendar.
 Phase 2 done: Postgres store, AI interview (LangGraph.js), docker-compose. See `docs/RUNNING.md` for setup and what is verified.
@@ -20,4 +21,4 @@ Storage sits behind a `Store` interface; phase 1 uses an in-memory store, Postgr
     npm test && npm run typecheck && npm run lint
     JWT_SECRET=... npm run dev:api
 
-Next: phase 5, brand-aware image generation and the review/approve flow.
+Next: pick an image provider and wire it, then the React web app and publishing.

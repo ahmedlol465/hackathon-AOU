@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { MockProvider, type LlmMessage } from "./llm.js";
 import { addDays } from "./planning.js";
+import { MockImageProvider } from "./images.js";
 import { InlineQueue } from "./queue.js";
 import { MemoryStore } from "./store.js";
 
@@ -24,7 +25,7 @@ const llmFn = (m: LlmMessage[]) => {
 
 async function setup(withProfile = true) {
   const store = new MemoryStore();
-  const app = createApp(store, cfg, new MockProvider(llmFn), new InlineQueue());
+  const app = createApp(store, cfg, new MockProvider(llmFn), new InlineQueue(), new MockImageProvider());
   const reg = (e: string) => request(app).post("/auth/register").send({ email: e, password: "password123", name: "N" });
   const t1 = (await reg("a@x.com")).body.token as string;
   const t2 = (await reg("b@x.com")).body.token as string;

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { MockProvider, type LlmMessage } from "./llm.js";
 import { makePostHandler } from "./post-agents.js";
+import { MockImageProvider } from "./images.js";
 import { InlineQueue } from "./queue.js";
 import { MemoryStore } from "./store.js";
 
@@ -16,7 +17,7 @@ async function setup(llmFn: (m: LlmMessage[]) => string, approved = true) {
   const queue = new InlineQueue();
   const handler = makePostHandler(store, llm);
   queue.setHandler(handler);
-  const app = createApp(store, cfg, llm, queue);
+  const app = createApp(store, cfg, llm, queue, new MockImageProvider());
   const reg = (e: string) => request(app).post("/auth/register").send({ email: e, password: "password123", name: "N" });
   const a = { authorization: `Bearer ${(await reg("a@x.com")).body.token}` };
   const b = { authorization: `Bearer ${(await reg("b@x.com")).body.token}` };

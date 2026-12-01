@@ -57,3 +57,13 @@ export const posts = pgTable("posts", {
   error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const postImages = pgTable("post_images", {
+  id: uuid("id").primaryKey(),
+  postId: uuid("post_id").notNull(),
+  prompt: text("prompt").notNull(),
+  mime: text("mime").notNull(),
+  dataBase64: text("data_base64").notNull(),
+  status: text("status").notNull().default("draft"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

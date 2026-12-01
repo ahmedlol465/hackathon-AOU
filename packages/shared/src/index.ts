@@ -99,3 +99,11 @@ export const postRequest = z.object({
   request: z.string().min(3).max(1000),
   channel: z.string().min(1).optional(),
 });
+
+export interface PostImage {
+  id: string;
+  postId: string;
+  prompt: string;
+  mime: string;
+  status: "draft" | "approved" | "rejected";
+}

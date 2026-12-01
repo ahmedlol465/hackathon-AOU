@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
+import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostImage, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
 
 export interface User { id: string; email: string; name: string; passwordHash: string }
 
@@ -27,6 +27,10 @@ export interface Store {
   getPost(id: string): Promise<Post | null>;
   listPosts(businessId: string): Promise<Post[]>;
   updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error">>): Promise<void>;
+  createImage(postId: string, prompt: string, mime: string, data: Buffer): Promise<PostImage>;
+  getImage(id: string): Promise<{ image: PostImage; data: Buffer } | null>;
+  listImages(postId: string): Promise<PostImage[]>;
+  setImageStatus(id: string, status: PostImage["status"]): Promise<void>;
 }
 
 export class MemoryStore implements Store {
@@ -37,6 +41,7 @@ export class MemoryStore implements Store {
   private strategies = new Map<string, StoredStrategy>();
   private entries: CalendarEntry[] = [];
   private posts: Post[] = [];
+  private images = new Map<string, { image: PostImage; data: Buffer }>();
   async createUser(u: Omit<User, "id">) {
     const email = u.email.toLowerCase();
     if (this.users.has(email)) return null;
@@ -100,4 +105,12 @@ export class MemoryStore implements Store {
     const p = this.posts.find((x) => x.id === id);
     if (p) Object.assign(p, structuredClone(patch));
   }
+  async createImage(postId: string, prompt: string, mime: string, data: Buffer) {
+    const image: PostImage = { id: randomUUID(), postId, prompt, mime, status: "draft" };
+    this.images.set(image.id, { image, data });
+    return { ...image };
+  }
+  async getImage(id: string) { const x = this.images.get(id); return x ? { image: { ...x.image }, data: x.data } : null; }
+  async listImages(postId: string) { return [...this.images.values()].filter((x) => x.image.postId === postId).map((x) => ({ ...x.image })); }
+  async setImageStatus(id: string, status: PostImage["status"]) { const x = this.images.get(id); if (x) x.image.status = status; }
 }

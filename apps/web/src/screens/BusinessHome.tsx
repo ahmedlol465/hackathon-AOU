@@ -53,6 +53,12 @@ export function BusinessHome({ business }: { business: Business }) {
         ))}
       </ol>
       <div>
+      {progress && (() => {
+        const msg = !progress.profile ? ["brand", "Next: answer a few questions about your brand"] : !progress.strategyApproved ? ["strategy", "Next: review and approve your strategy"] : !progress.calendarApproved ? ["calendar", "Next: generate and approve your calendar"] : ["posts", "Ready: draft posts from your calendar"];
+        return tab !== msg[0] ? (
+          <div className="nextup"><span>{msg[1]}</span><button onClick={() => setTab(msg[0] as Tab)}>Go there <Icon name="arrow" size={16} /></button></div>
+        ) : null;
+      })()}
       {!progress ? <Loading /> : (
         <>
           {tab === "brand" && <InterviewStep business={business} hasProfile={progress.profile} onChanged={refresh} onContinue={() => setTab("strategy")} />}

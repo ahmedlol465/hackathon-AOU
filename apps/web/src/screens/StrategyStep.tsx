@@ -14,7 +14,7 @@ export function StrategyStep({ business, hasProfile, onChanged, onContinue }: { 
   if (s === undefined) return <Loading />;
 
   const generate = async () => { const r = await run(() => api.makeStrategy(business.id)); if (r) setS(r); };
-  const approve = async () => { const r = await run(() => api.approveStrategy(business.id)); if (r) { setS(r); await onChanged(); } };
+  const approve = async () => { const r = await run(() => api.approveStrategy(business.id)); if (r) { setS(r); await onChanged(); onContinue(); } };
 
   if (!s) return (<div className="card hero"><div className="card-head"><h3><Icon name="target" /> Marketing strategy</h3></div><p className="lead">The AI will propose positioning, content pillars and channels from your brand profile.</p>{error && <p role="alert" className="error">{error}</p>}<button onClick={generate} disabled={busy}>{busy ? "Generating..." : "Generate strategy"}</button></div>);
 

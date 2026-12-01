@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type { Business, Post, PostImage } from "@aou/shared";
+import type { Business, CalendarEntry, Post, PostImage } from "@aou/shared";
 import { api } from "../api";
 import { useAction } from "../hooks";
 import { Empty, Icon, Loading } from "../ui";
@@ -61,7 +61,8 @@ function PostCard({ post, onChange }: { post: Post; onChange: () => void }) {
             {hasImages && (
               <div className="images">
                 {images.map((i) => <ImageCard key={i.id} img={i} onChange={loadImages} />)}
-                {images.length < 5 && <button className="secondary" onClick={makeImage} disabled={busy}>{busy ? "Generating image..." : images.length ? "Generate another image" : "Generate image"}</button>}
+                {images.length === 0 && <div className="image-empty"><Icon name="image" size={28} /><span>No image yet</span></div>}
+                {images.length < 5 && <button className={images.length ? "secondary" : ""} onClick={makeImage} disabled={busy}>{busy ? "Generating image..." : images.length ? "Generate another image" : "Generate image"}</button>}
               </div>
             )}
           </div>
@@ -74,11 +75,16 @@ function PostCard({ post, onChange }: { post: Post; onChange: () => void }) {
 export function PostsStep({ business, strategyApproved }: { business: Business; strategyApproved: boolean }) {
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [channels, setChannels] = useState<string[]>([]);
+  const [ideas, setIdeas] = useState<CalendarEntry[]>([]);
   const [request, setRequest] = useState("");
   const [channel, setChannel] = useState("");
   const { busy, error, run } = useAction();
   const timer = useRef<ReturnType<typeof setTimeout>>();
 
+  useEffect(() => { void api.calendar(business.id).then((c) => setIdeas(c.slice(0, 4)), () => undefined); }, [business.id]);
+  const fromIdea = async (e: CalendarEntry) => {
+    if (await run(() => api.requestPost(business.id, `${e.topic} (${e.pillar})`, e.channel))) await load();
+  };
   const load = useCallback(async () => { setPosts(await api.posts(business.id).catch(() => [])); }, [business.id]);
   useEffect(() => { void load(); void api.strategy(business.id).then((s) => setChannels(s.strategy.channels), () => undefined); }, [load, business.id]);
   useEffect(() => {
@@ -95,8 +101,22 @@ export function PostsStep({ business, strategyApproved }: { business: Business; 
 
   return (
     <>
+      {ideas.length > 0 && (
+        <div className="card ideas">
+          <div className="card-head"><h3><Icon name="cal" /> From your calendar</h3><span className="muted">One click drafts the post</span></div>
+          <ul className="idea-list">
+            {ideas.map((e) => (
+              <li key={e.id}>
+                <span className="idea-date">{e.date}</span>
+                <span className="idea-topic">{e.topic}<small className="muted"> {e.channel}</small></span>
+                <button className="secondary" onClick={() => fromIdea(e)} disabled={busy} aria-label={`Draft post: ${e.topic}`}>Draft</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <form className="card" onSubmit={submit}>
-        <div className="card-head"><h3><Icon name="pen" /> Request a post</h3></div>
+        <div className="card-head"><h3><Icon name="pen" /> Or write your own request</h3></div>
         <label>What should the post be about?<textarea value={request} onChange={(e) => setRequest(e.target.value)} rows={3} minLength={3} maxLength={1000} required placeholder="e.g. Announce our new winter menu with a warm, cozy feel" /></label>
         <label>Channel<select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Default ({channels[0] ?? "first channel"})</option>{channels.map((c) => <option key={c}>{c}</option>)}</select></label>
         {error && <p role="alert" className="error">{error}</p>}

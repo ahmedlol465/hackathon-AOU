@@ -54,20 +54,25 @@ export function CalendarStep({ business, strategyApproved, onChanged, onContinue
   if (!entries || !strategy) return <Loading />;
 
   const generate = async () => { const r = await run(() => api.makeCalendar(business.id, start, weeks)); if (r) setEntries(r); };
-  const approve = async () => { const r = await run(() => api.approveCalendar(business.id)); if (r) { await load(); await onChanged(); } };
+  const approve = async () => { const r = await run(() => api.approveCalendar(business.id)); if (r) { await load(); await onChanged(); onContinue(); } };
   const approved = entries.length > 0 && entries.every((e) => e.status === "approved");
 
   if (entries.length === 0) {
     return (
       <div className="card hero">
         <div className="card-head"><h3><Icon name="cal" /> Marketing calendar</h3></div>
-        <p className="lead">Choose when to start and how many weeks to plan.</p>
-        <div className="inline">
-          <label>Start date<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
-          <label>Weeks<select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select></label>
-        </div>
+        <p className="lead">The AI plans {weeks} {weeks === 1 ? "week" : "weeks"} of posts from your approved strategy, starting {start}.</p>
         {error && <p role="alert" className="error">{error}</p>}
-        <button onClick={generate} disabled={busy || !start}>{busy ? "Planning..." : "Generate calendar"}</button>
+        <div className="actions" style={{ marginTop: 0 }}>
+          <button onClick={generate} disabled={busy || !start}>{busy ? "Planning..." : "Generate calendar"}</button>
+        </div>
+        <details className="more">
+          <summary>Change start date or length</summary>
+          <div className="inline">
+            <label>Start date<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+            <label>Weeks<select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select></label>
+          </div>
+        </details>
       </div>
     );
   }

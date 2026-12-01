@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Business, BrandProfile, ChatTurn } from "@aou/shared";
 import { api } from "../api";
 import { useAction } from "../hooks";
@@ -31,10 +31,15 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue }: {
 
   useEffect(() => { if (hasProfile) void api.profile(business.id).then(setProfile, () => undefined); }, [hasProfile, business.id]);
 
+  const started = useRef(false);
   const start = async () => {
     const r = await run(() => api.startInterview(business.id));
     if (r) { setSession(r.sessionId); setChat([{ role: "assistant", content: r.question }]); setProfile(null); }
   };
+  // No profile yet: begin the interview straight away instead of asking for a click.
+  useEffect(() => {
+    if (!hasProfile && !started.current) { started.current = true; void start(); }
+  }, [hasProfile]);
   const send = async (e: FormEvent) => {
     e.preventDefault();
     if (!session || !text.trim()) return;

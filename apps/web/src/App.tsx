@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Business } from "@aou/shared";
 import { api, getToken, setToken } from "./api";
 import { Auth } from "./screens/Auth";
@@ -11,8 +11,13 @@ export function App() {
   const [businesses, setBusinesses] = useState<Business[] | null>(null);
   const [current, setCurrent] = useState<Business | null>(null);
 
+  const auto = useRef(false);
   const load = useCallback(async () => {
-    try { setBusinesses(await api.listBusinesses()); } catch { setToken(null); setAuthed(false); }
+    try {
+      const l = await api.listBusinesses();
+      setBusinesses(l);
+      if (!auto.current && l.length === 1) { auto.current = true; setCurrent(l[0]!); }
+    } catch { setToken(null); setAuthed(false); }
   }, []);
   useEffect(() => { if (authed) void load(); }, [authed, load]);
 

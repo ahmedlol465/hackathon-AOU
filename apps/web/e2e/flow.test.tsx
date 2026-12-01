@@ -62,7 +62,6 @@ describe("web app, end to end against the real API", () => {
     await u.click(screen.getByRole("button", { name: "Register business" }));
 
     // interview: 6 answers
-    await u.click(await screen.findByRole("button", { name: "Start interview" }));
     for (let i = 1; i <= 6; i++) {
       await screen.findByText(`Question ${i}?`);
       await u.type(screen.getByLabelText("Your answer"), `answer ${i}`);
@@ -74,7 +73,6 @@ describe("web app, end to end against the real API", () => {
     await u.click(await screen.findByRole("button", { name: "Generate strategy" }));
     expect(await screen.findByTestId("strategy")).toHaveTextContent("Cozy spot");
     await u.click(screen.getByRole("button", { name: "Approve strategy" }));
-    await u.click(await screen.findByRole("button", { name: "Continue to calendar" }));
 
     await u.click(await screen.findByRole("button", { name: "Generate calendar" }));
     expect(await screen.findByText("Meet the roaster")).toBeInTheDocument();
@@ -85,8 +83,8 @@ describe("web app, end to end against the real API", () => {
     await u.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Meet our head roaster")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Approve calendar" }));
-    await u.click(await screen.findByRole("button", { name: "Continue to posts" }));
 
+    expect(await screen.findByText("From your calendar")).toBeInTheDocument();
     await u.type(await screen.findByLabelText(/What should the post be about/), "Announce the winter menu");
     await u.click(screen.getByRole("button", { name: "Create post" }));
     const card = await screen.findByTestId("post");

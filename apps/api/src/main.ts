@@ -5,6 +5,7 @@ import { migrate } from "./db/migrate.js";
 import { PgStore } from "./db/pg-store.js";
 import { BullPostQueue, type PostQueue } from "./queue.js";
 import { makePostHandler } from "./post-agents.js";
+import { CloudflareImageProvider, cloudflareConfigFromEnv } from "./cloudflare-images.js";
 import type { ImageProvider } from "./images.js";
 import { loadConfig } from "./lib/config.js";
 import { llmConfigFromEnv, OpenAICompatibleProvider, type LLMProvider } from "./llm.js";
@@ -40,8 +41,9 @@ if (process.env.REDIS_URL) {
   queue = { enqueue: async (id) => { void handle(id).catch((e) => console.error("post job failed", e.message)); } };
 }
 
-const imageProvider: ImageProvider = {
-  generate: async () => { throw new Error("no image provider configured yet"); },
-};
+const cfCfg = cloudflareConfigFromEnv();
+const imageProvider: ImageProvider = cfCfg
+  ? new CloudflareImageProvider(cfCfg)
+  : { generate: async () => { throw new Error("CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN not set"); } };
 
 createApp(store, config, llm, queue, imageProvider).listen(config.port, () => console.log(`api on :${config.port}`));

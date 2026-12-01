@@ -29,11 +29,11 @@ Post pipeline: queued -> researching -> writing -> draft_ready (research agent, 
 
 - `POST /posts/:pid/images` (post must be `draft_ready`; max 5 per post) -> draft image, `GET /posts/:pid/images`, `GET /images/:iid` (bytes), `POST /images/:iid/approve|reject`
 
-Images: the prompt is the writer's imagePrompt plus the brand colours and tone, with a no-text rule. Provider is an interface (`ImageProvider`); NO real provider is wired yet (the server returns 502 `image_failed`). Images are stored as base64 in Postgres for now, which is fine for a start but should move to object storage before real traffic.
+Images: the prompt is the writer's imagePrompt plus the brand colours and tone, with a no-text rule. Provider is an interface (`ImageProvider`). The Cloudflare Workers AI adapter (`@cf/black-forest-labs/flux-1-schnell`, 4 steps, JPEG) is used when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set; otherwise the server returns 502 `image_failed`. Cloudflare free plan: 10,000 Neurons per day (https://developers.cloudflare.com/workers-ai/platform/pricing/). FLUX.1 schnell is Apache-2.0, which allows commercial use (https://github.com/black-forest-labs/flux/blob/main/model_licenses/LICENSE-FLUX1-schnell). Images are stored as base64 in Postgres for now, which is fine for a start but should move to object storage before real traffic.
 
 Approval rules: the strategy must be approved before a calendar is generated. Generated entries with an unknown channel or pillar, or outside the date window, are dropped. Approved entries can no longer be edited or regenerated.
 
 ## Verified vs not (phases 2 to 5)
 Verified in automated tests: store contract on MemoryStore and on PGlite (real Postgres engine in WASM) for migrations 0001, 0003, 0004 and 0005; interview graph, strategy/calendar flow, routes and ownership checks with a mock LLM; OpenAI-compatible adapter against a fake fetch.
 
-NOT verified: any real image generation (no provider chosen); the BullMQ adapter and worker against real Redis (tests use a fake queue); the docker-compose containers themselves; migration 0002 (pgvector extension, `brand_memory`, hnsw index) because PGlite here has no pgvector; the `pg` Pool path in `main.ts`; any real LLM call (no key yet), including whether a free model reliably returns valid profile JSON.
+NOT verified: a real Cloudflare image call (adapter tested only against a fake fetch); the BullMQ adapter and worker against real Redis (tests use a fake queue); the docker-compose containers themselves; migration 0002 (pgvector extension, `brand_memory`, hnsw index) because PGlite here has no pgvector; the `pg` Pool path in `main.ts`; any real LLM call (no key yet), including whether a free model reliably returns valid profile JSON.

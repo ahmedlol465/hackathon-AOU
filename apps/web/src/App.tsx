@@ -30,6 +30,7 @@ export function App() {
   const [businesses, setBusinesses] = useState<Business[] | null>(null);
   const [current, setCurrent] = useState<Business | null>(null);
   const [page, setPage] = useState<Page>("dashboard");
+  const [drawer, setDrawer] = useState(false);
   const { d, refresh } = useBusinessData(current);
   const user = getUser();
 
@@ -46,14 +47,30 @@ export function App() {
   if (!authed) return <Auth onDone={() => setAuthed(true)} />;
 
   const signOut = () => { setToken(null); setUser(null); setAuthed(false); setCurrent(null); setBusinesses(null); setPage("dashboard"); };
-  const go = (p: Page) => setPage(p);
+  const go = (p: Page) => { setPage(p); setDrawer(false); };
+  const pickBusiness = (v: string) => {
+    setDrawer(false);
+    if (v === "__new") { setCurrent(null); setPage("dashboard"); return; }
+    setCurrent((businesses ?? []).find((x) => x.id === v) ?? null);
+  };
   const review = d.posts.filter((p) => p.status === "draft_ready").length;
   const initial = (user?.name ?? "?").slice(0, 1).toUpperCase();
+  const bizOptions = (
+    <>
+      <option value="" disabled>{businesses?.length ? "Pick a business" : "No business yet"}</option>
+      {(businesses ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+      <option value="__new">+ New business</option>
+    </>
+  );
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>AI Marketing OS</span></div>
+      <aside className={`sidebar${drawer ? " open" : ""}`}>
+        <div className="side-head">
+          <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>AI Marketing OS</span></div>
+          <button className="icon-btn light drawer-close" onClick={() => setDrawer(false)} aria-label="Close menu"><Icon name="x" size={16} /></button>
+        </div>
+        <select className="biz-select drawer-biz" aria-label="Current business" value={current?.id ?? ""} onChange={(e) => pickBusiness(e.target.value)}>{bizOptions}</select>
         <nav className="side-nav" aria-label="Main">
           {NAV.map((n) => {
             const disabled = !current && n.key !== "dashboard" && n.key !== "business";
@@ -76,8 +93,14 @@ export function App() {
           <button className="icon-btn light" onClick={signOut} title="Sign out" aria-label="Sign out"><Icon name="out" size={16} /></button>
         </div>
       </aside>
+      {drawer && <button className="backdrop" onClick={() => setDrawer(false)} aria-label="Close menu" tabIndex={-1} />}
 
       <div className="main">
+        <div className="mobilebar">
+          <button className="icon-btn" onClick={() => setDrawer(true)} aria-label="Open menu"><Icon name="menu" size={18} /></button>
+          <span className="brandmark"><span className="logo"><Icon name="logo" size={14} /></span><span>AI Marketing OS</span></span>
+          <span className="grow mobilebar-biz">{current?.name ?? ""}</span>
+        </div>
         <header className="topbar">
           <label className="search" title="Search is coming soon">
             <Icon name="search" size={15} />
@@ -89,15 +112,8 @@ export function App() {
               className="biz-select"
               aria-label="Current business"
               value={current?.id ?? ""}
-              onChange={(e) => {
-                if (e.target.value === "__new") { setCurrent(null); setPage("dashboard"); return; }
-                setCurrent((businesses ?? []).find((x) => x.id === e.target.value) ?? null);
-              }}
-            >
-              <option value="" disabled>{businesses?.length ? "Pick a business" : "No business yet"}</option>
-              {(businesses ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              <option value="__new">+ New business</option>
-            </select>
+              onChange={(e) => pickBusiness(e.target.value)}
+            >{bizOptions}</select>
             <button className="icon-btn" disabled title="Notifications (coming soon)" aria-label="Notifications (coming soon)"><Icon name="bell" size={17} /></button>
             <button className="user-chip" onClick={() => go("settings")} title="Account settings">
               <span className="mini-avatar round">{initial}</span><span className="hide-sm">{user?.name ?? "Account"}</span>

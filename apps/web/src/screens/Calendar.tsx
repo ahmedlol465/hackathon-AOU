@@ -134,7 +134,7 @@ export function CalendarPage({ business, d, refresh, go }: { business: Business;
           <h2>Content Calendar</h2>
           <p className="muted">Plan, organize and manage your marketing content.</p>
         </div>
-        <div className="actions" style={{ margin: 0 }}>
+        <div className="actions title-actions">
           <span className="soon-wrap"><button className="secondary" disabled title="Coming soon">Export</button><Soon /></span>
           <button onClick={() => go("studio")}><Icon name="plus" size={15} /> Add Content</button>
         </div>

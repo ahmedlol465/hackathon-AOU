@@ -47,7 +47,7 @@ export function Strategy({ business, d, refresh, go }: { business: Business; d: 
           <h2>Marketing Strategy</h2>
           <p className="muted">A data-driven strategy tailored for {business.name}.</p>
         </div>
-        <div className="actions" style={{ margin: 0 }}>
+        <div className="actions title-actions">
           {s.status === "draft" ? (
             <>
               <button className="secondary" onClick={generate} disabled={busy}>{busy ? "Working..." : "Regenerate"}</button>

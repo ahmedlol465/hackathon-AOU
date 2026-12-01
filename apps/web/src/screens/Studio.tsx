@@ -104,7 +104,7 @@ function Review({ post, onBack, onChange }: { post: Post; onBack: () => void; on
           <h2>Review &amp; Approve Content</h2>
           <p className="muted">Review the AI-generated content before it goes out.</p>
         </div>
-        <div className="actions" style={{ margin: 0 }}>
+        <div className="actions title-actions">
           <button className="secondary danger" onClick={() => review("reject")} disabled={busy}>Reject</button>
           <button onClick={() => review("approve")} disabled={busy}>Approve</button>
         </div>

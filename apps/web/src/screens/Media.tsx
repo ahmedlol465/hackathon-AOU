@@ -55,7 +55,7 @@ export function Media({ d, refresh }: { d: BizData; refresh: () => Promise<void>
           <h2>Image Generation</h2>
           <p className="muted">Brand-aware visuals for your posts.</p>
         </div>
-        <div className="actions" style={{ margin: 0 }}>
+        <div className="actions title-actions">
           <button onClick={make} disabled={busy || (images?.length ?? 0) >= 5}>{busy ? "Generating image..." : "Generate Image"}</button>
         </div>
       </div>

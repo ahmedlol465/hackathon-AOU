@@ -20,6 +20,8 @@ const PATHS: Record<string, string> = {
   bell: "M6 17V11a6 6 0 1112 0v6l2 2H4l2-2zM10 21h4",
   search: "M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5",
   bot: "M12 3v3M6 8h12a2 2 0 012 2v7a2 2 0 01-2 2H6a2 2 0 01-2-2v-7a2 2 0 012-2zM9 13v1M15 13v1M9 17h6",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  x: "M6 6l12 12M18 6L6 18",
   image: "M4 5h16v14H4V5zM4 16l5-5 4 4 3-3 4 4M9 9.5a1 1 0 100-2 1 1 0 000 2z",
 };
 

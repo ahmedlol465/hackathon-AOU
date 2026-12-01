@@ -24,3 +24,23 @@ export interface Business extends BusinessInput {
   ownerId: string;
   createdAt: string;
 }
+
+export const brandProfile = z.object({
+  summary: z.string(),
+  audience: z.string(),
+  tone: z.array(z.string()).min(1),
+  valueProps: z.array(z.string()).min(1),
+  competitors: z.array(z.string()).default([]),
+  goals: z.array(z.string()).min(1),
+  colors: z.array(z.string()).default([]),
+});
+export type BrandProfile = z.infer<typeof brandProfile>;
+
+export interface ChatTurn { role: "assistant" | "user"; content: string }
+export interface InterviewSession {
+  id: string;
+  businessId: string;
+  status: "active" | "done";
+  transcript: ChatTurn[];
+}
+export const answerInput = z.object({ answer: z.string().min(1).max(4000) });

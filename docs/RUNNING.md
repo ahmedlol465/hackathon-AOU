@@ -1,0 +1,25 @@
+# Running locally
+
+Needs Node 22+ and Docker.
+
+    docker compose up -d          # Postgres 16 + pgvector, Redis
+    npm install
+    cp .env.example .env          # set JWT_SECRET, LLM_API_KEY
+    set -a; . ./.env; set +a
+    npm run dev:api
+
+On start the API applies `apps/api/migrations/*.sql` once each (tracked in `_migrations`). Without `DATABASE_URL` it falls back to an in-memory store.
+
+LLM: set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for any OpenAI-compatible API (OpenRouter, Groq, Gemini's OpenAI endpoint). Keep keys in `.env`, never commit them.
+
+## API
+- `POST /auth/register`, `POST /auth/login` -> `{ token }`
+- `POST /businesses`, `GET /businesses` (Bearer token)
+- `POST /businesses/:id/interview` -> `{ sessionId, question }`
+- `POST /interviews/:sid/answer` `{ answer }` -> next `question`, or `{ done: true, profile }` after 6 answers
+- `GET /businesses/:id/profile`
+
+## Verified vs not (phase 2)
+Verified in automated tests: store contract on MemoryStore and on PGlite (real Postgres engine in WASM) for migration 0001; interview graph, routes and ownership checks with a mock LLM; OpenAI-compatible adapter against a fake fetch.
+
+NOT verified: the docker-compose containers themselves; migration 0002 (pgvector extension, `brand_memory`, hnsw index) because PGlite here has no pgvector; the `pg` Pool path in `main.ts`; any real LLM call (no key yet), including whether a free model reliably returns valid profile JSON.

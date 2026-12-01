@@ -1,0 +1,50 @@
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { migrate } from "./db/migrate.js";
+import { PgStore } from "./db/pg-store.js";
+import { MemoryStore, type Store } from "./store.js";
+
+const profile = { summary: "s", audience: "a", tone: ["warm"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] };
+
+const makers: [string, () => Promise<Store>][] = [
+  ["MemoryStore", async () => new MemoryStore()],
+  ["PgStore (PGlite)", async () => {
+    const pg = new PGlite();
+    await migrate({ exec: (s) => pg.exec(s), names: async () => (await pg.query<{ name: string }>("SELECT name FROM _migrations")).rows.map((r) => r.name) }, ["0002_vector.sql"]);
+    return new PgStore(drizzle(pg));
+  }],
+];
+
+describe.each(makers)("Store contract: %s", (_n, make) => {
+  let s: Store;
+  beforeAll(async () => { s = await make(); }, 60_000);
+
+  it("users: unique email, case-insensitive", async () => {
+    expect(await s.createUser({ email: "A@x.com", name: "A", passwordHash: "h" })).not.toBeNull();
+    expect(await s.createUser({ email: "a@X.com", name: "B", passwordHash: "h" })).toBeNull();
+    expect((await s.findUserByEmail("a@x.COM"))?.name).toBe("A");
+    expect(await s.findUserByEmail("none@x.com")).toBeNull();
+  });
+
+  it("businesses, sessions, profile roundtrip", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const other = (await s.createUser({ email: "o@x.com", name: "O", passwordHash: "h" }))!;
+    const b = await s.createBusiness(u.id, { name: "Cafe", industry: "food", country: "EG" });
+    expect(b.country).toBe("EG");
+    expect((await s.listBusinesses(u.id)).map((x) => x.id)).toEqual([b.id]);
+    expect(await s.listBusinesses(other.id)).toEqual([]);
+    expect((await s.getBusiness(b.id))?.name).toBe("Cafe");
+
+    const sess = await s.createSession(b.id, [{ role: "assistant", content: "q1" }]);
+    await s.saveSession(sess.id, [...sess.transcript, { role: "user", content: "x" }], "done");
+    const back = (await s.getSession(sess.id))!;
+    expect(back.status).toBe("done");
+    expect(back.transcript).toHaveLength(2);
+
+    expect(await s.getProfile(b.id)).toBeNull();
+    await s.saveProfile(b.id, profile);
+    await s.saveProfile(b.id, { ...profile, summary: "s2" });
+    expect((await s.getProfile(b.id))?.summary).toBe("s2");
+  });
+});

@@ -3,6 +3,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { createApp } from "./app.js";
 import { migrate } from "./db/migrate.js";
 import { PgStore } from "./db/pg-store.js";
+import { BullPostQueue, type PostQueue } from "./queue.js";
+import { makePostHandler } from "./post-agents.js";
 import { loadConfig } from "./lib/config.js";
 import { llmConfigFromEnv, OpenAICompatibleProvider, type LLMProvider } from "./llm.js";
 import { MemoryStore, type Store } from "./store.js";
@@ -26,4 +28,15 @@ const llm: LLMProvider = llmCfg
   ? new OpenAICompatibleProvider(llmCfg)
   : { complete: async () => { throw new Error("LLM_API_KEY not set"); } };
 
-createApp(store, config, llm).listen(config.port, () => console.log(`api on :${config.port}`));
+let queue: PostQueue;
+if (process.env.REDIS_URL) {
+  const bull = new BullPostQueue(process.env.REDIS_URL);
+  bull.startWorker(makePostHandler(store, llm));
+  queue = bull;
+} else {
+  console.warn("REDIS_URL not set: running post jobs in-process (no retries across restarts)");
+  const handle = makePostHandler(store, llm);
+  queue = { enqueue: async (id) => { void handle(id).catch((e) => console.error("post job failed", e.message)); } };
+}
+
+createApp(store, config, llm, queue).listen(config.port, () => console.log(`api on :${config.port}`));

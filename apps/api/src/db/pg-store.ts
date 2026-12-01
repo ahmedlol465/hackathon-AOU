@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Strategy, StoredStrategy } from "@aou/shared";
+import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostContent, Strategy, StoredStrategy } from "@aou/shared";
 import type { Store, User } from "../store.js";
-import { brandProfiles, businesses, calendarEntries, interviewSessions, strategies, users } from "./schema.js";
+import { brandProfiles, businesses, calendarEntries, interviewSessions, posts, strategies, users } from "./schema.js";
 
 type DB = PgDatabase<PgQueryResultHKT>;
 type BizRow = typeof businesses.$inferSelect;
@@ -22,6 +22,13 @@ const toSession = (r: typeof interviewSessions.$inferSelect): InterviewSession =
 const toEntry = (r: typeof calendarEntries.$inferSelect): CalendarEntry => ({
   id: r.id, businessId: r.businessId, date: r.date, channel: r.channel, pillar: r.pillar, topic: r.topic,
   status: r.status === "approved" ? "approved" : "draft",
+});
+
+const POST_STATUSES = ["queued", "researching", "writing", "draft_ready", "approved", "rejected", "failed"] as const;
+const toPost = (r: typeof posts.$inferSelect): Post => ({
+  id: r.id, businessId: r.businessId, request: r.request, channel: r.channel,
+  status: POST_STATUSES.find((s) => s === r.status) ?? "failed",
+  research: r.research, content: (r.content as PostContent | null) ?? null, error: r.error,
 });
 
 export class PgStore implements Store {
@@ -101,5 +108,19 @@ export class PgStore implements Store {
     const rows = await this.db.update(calendarEntries).set({ status: "approved" })
       .where(and(eq(calendarEntries.businessId, businessId), eq(calendarEntries.status, "draft"))).returning();
     return rows.length;
+  }
+  async createPost(businessId: string, request: string, channel: string | null) {
+    const [r] = await this.db.insert(posts).values({ id: randomUUID(), businessId, request, channel }).returning();
+    return toPost(r!);
+  }
+  async getPost(id: string) {
+    const r = (await this.db.select().from(posts).where(eq(posts.id, id)))[0];
+    return r ? toPost(r) : null;
+  }
+  async listPosts(businessId: string) {
+    return (await this.db.select().from(posts).where(eq(posts.businessId, businessId)).orderBy(asc(posts.createdAt))).map(toPost);
+  }
+  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error">>) {
+    if (Object.keys(patch).length) await this.db.update(posts).set(patch).where(eq(posts.id, id));
   }
 }

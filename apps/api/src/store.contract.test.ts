@@ -71,4 +71,19 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     expect(await s.approveCalendar(b.id)).toBe(0);
     expect((await s.replaceCalendar(b.id, [])).length).toBe(0);
   });
+
+  it("posts", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const b = await s.createBusiness(u.id, { name: "P", industry: "x" });
+    const p = await s.createPost(b.id, "write about X", null);
+    expect(p.status).toBe("queued");
+    await s.updatePost(p.id, { status: "draft_ready", research: "r", content: { headline: "h", body: "b", hashtags: [], imagePrompt: "i" } });
+    const got = (await s.getPost(p.id))!;
+    expect(got.status).toBe("draft_ready");
+    expect(got.content?.headline).toBe("h");
+    await s.updatePost(p.id, { status: "failed", error: "boom" });
+    expect((await s.getPost(p.id))?.content?.headline).toBe("h");
+    expect((await s.listPosts(b.id)).map((x) => x.id)).toEqual([p.id]);
+    expect(await s.getPost("00000000-0000-0000-0000-000000000000")).toBeNull();
+  });
 });

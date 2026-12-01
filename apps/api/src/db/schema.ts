@@ -45,3 +45,15 @@ export const calendarEntries = pgTable("calendar_entries", {
   topic: text("topic").notNull(),
   status: text("status").notNull().default("draft"),
 });
+
+export const posts = pgTable("posts", {
+  id: uuid("id").primaryKey(),
+  businessId: uuid("business_id").notNull(),
+  request: text("request").notNull(),
+  channel: text("channel"),
+  status: text("status").notNull().default("queued"),
+  research: text("research"),
+  content: jsonb("content"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Strategy, StoredStrategy } from "@aou/shared";
+import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
 
 export interface User { id: string; email: string; name: string; passwordHash: string }
 
@@ -23,6 +23,10 @@ export interface Store {
   getEntry(id: string): Promise<CalendarEntry | null>;
   updateEntry(id: string, patch: EntryPatch): Promise<CalendarEntry | null>;
   approveCalendar(businessId: string): Promise<number>;
+  createPost(businessId: string, request: string, channel: string | null): Promise<Post>;
+  getPost(id: string): Promise<Post | null>;
+  listPosts(businessId: string): Promise<Post[]>;
+  updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error">>): Promise<void>;
 }
 
 export class MemoryStore implements Store {
@@ -32,6 +36,7 @@ export class MemoryStore implements Store {
   private profiles = new Map<string, BrandProfile>();
   private strategies = new Map<string, StoredStrategy>();
   private entries: CalendarEntry[] = [];
+  private posts: Post[] = [];
   async createUser(u: Omit<User, "id">) {
     const email = u.email.toLowerCase();
     if (this.users.has(email)) return null;
@@ -83,5 +88,16 @@ export class MemoryStore implements Store {
     const mine = this.entries.filter((e) => e.businessId === businessId && e.status === "draft");
     mine.forEach((e) => { e.status = "approved"; });
     return mine.length;
+  }
+  async createPost(businessId: string, request: string, channel: string | null) {
+    const p: Post = { id: randomUUID(), businessId, request, channel, status: "queued" as PostStatus, research: null, content: null, error: null };
+    this.posts.push(p);
+    return { ...p };
+  }
+  async getPost(id: string) { const p = this.posts.find((x) => x.id === id); return p ? structuredClone(p) : null; }
+  async listPosts(businessId: string) { return this.posts.filter((p) => p.businessId === businessId).map((p) => structuredClone(p)); }
+  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error">>) {
+    const p = this.posts.find((x) => x.id === id);
+    if (p) Object.assign(p, structuredClone(patch));
   }
 }

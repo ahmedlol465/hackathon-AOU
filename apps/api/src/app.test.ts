@@ -1,12 +1,13 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
+import { InlineQueue } from "./queue.js";
 import { MemoryStore } from "./store.js";
 import { MockProvider } from "./llm.js";
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
 let app: ReturnType<typeof createApp>;
-beforeEach(() => { app = createApp(new MemoryStore(), cfg, new MockProvider(["unused"])); });
+beforeEach(() => { app = createApp(new MemoryStore(), cfg, new MockProvider(["unused"]), new InlineQueue()); });
 
 const reg = (email = "a@b.com") =>
   request(app).post("/auth/register").send({ email, password: "password123", name: "Ann" });

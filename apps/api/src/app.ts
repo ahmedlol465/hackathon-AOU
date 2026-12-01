@@ -1,16 +1,17 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import jwt from "jsonwebtoken";
-import { answerInput, businessInput, calendarRequest, entryPatch, loginInput, registerInput } from "@aou/shared";
+import { answerInput, businessInput, calendarRequest, entryPatch, postRequest, loginInput, registerInput } from "@aou/shared";
 import { addDays, generateCalendar, generateStrategy } from "./planning.js";
 import type { Config } from "./lib/config.js";
 import { hashPassword, verifyPassword } from "./lib/password.js";
 import { buildInterviewGraph } from "./interview/graph.js";
 import type { LLMProvider } from "./llm.js";
+import type { PostQueue } from "./queue.js";
 import type { Store } from "./store.js";
 
 type AuthedRequest = Request & { userId?: string };
 
-export function createApp(store: Store, config: Config, llm: LLMProvider) {
+export function createApp(store: Store, config: Config, llm: LLMProvider, queue: PostQueue) {
   const app = express();
   const graph = buildInterviewGraph(llm);
   app.use(express.json({ limit: "100kb" }));
@@ -185,6 +186,49 @@ export function createApp(store: Store, config: Config, llm: LLMProvider) {
     const n = await store.approveCalendar(b.id);
     if (n === 0) return void res.status(409).json({ error: "nothing_to_approve" });
     res.json({ approved: n });
+  });
+
+  app.post("/businesses/:id/posts", requireAuth, async (req: AuthedRequest, res) => {
+    const b = await bizFor(req, res); if (!b) return;
+    const parsed = postRequest.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "invalid_input" });
+    const st = await store.getStrategy(b.id);
+    if (st?.status !== "approved" || !(await store.getProfile(b.id))) return void res.status(409).json({ error: "strategy_not_approved" });
+    if (parsed.data.channel && !st.strategy.channels.includes(parsed.data.channel)) return void res.status(400).json({ error: "unknown_channel" });
+    const post = await store.createPost(b.id, parsed.data.request, parsed.data.channel ?? null);
+    await queue.enqueue(post.id);
+    res.status(202).json(post);
+  });
+
+  app.get("/businesses/:id/posts", requireAuth, async (req: AuthedRequest, res) => {
+    const b = await bizFor(req, res); if (!b) return;
+    res.json(await store.listPosts(b.id));
+  });
+
+  const ownPost = async (req: AuthedRequest, res: Response) => {
+    const id = String(req.params.pid);
+    const p = isUuid(id) ? await store.getPost(id) : null;
+    const b = p ? await ownBusiness(req, p.businessId) : null;
+    if (!p || !b) { res.status(404).json({ error: "not_found" }); return null; }
+    return p;
+  };
+  app.get("/posts/:pid", requireAuth, async (req: AuthedRequest, res) => {
+    const p = await ownPost(req, res); if (p) res.json(p);
+  });
+  for (const [path, status] of [["approve", "approved"], ["reject", "rejected"]] as const) {
+    app.post(`/posts/:pid/${path}`, requireAuth, async (req: AuthedRequest, res) => {
+      const p = await ownPost(req, res); if (!p) return;
+      if (p.status !== "draft_ready") return void res.status(409).json({ error: "not_reviewable", status: p.status });
+      await store.updatePost(p.id, { status });
+      res.json({ ...p, status });
+    });
+  }
+  app.post("/posts/:pid/retry", requireAuth, async (req: AuthedRequest, res) => {
+    const p = await ownPost(req, res); if (!p) return;
+    if (p.status !== "failed") return void res.status(409).json({ error: "not_failed" });
+    await store.updatePost(p.id, { status: "queued", error: null });
+    await queue.enqueue(p.id);
+    res.status(202).json({ ...p, status: "queued", error: null });
   });
 
   return app;

@@ -22,9 +22,14 @@ LLM: set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for any OpenAI-compatible AP
 - `POST /businesses/:id/calendar` `{ startDate: "YYYY-MM-DD", weeks?: 1-4 }` (needs approved strategy), `GET .../calendar`
 - `PATCH /calendar/:entryId` (edit a draft entry), `POST /businesses/:id/calendar/approve`
 
+- `POST /businesses/:id/posts` `{ request, channel? }` (needs approved strategy) -> 202, job queued; `GET .../posts`, `GET /posts/:id`
+- `POST /posts/:id/approve|reject` (only when `draft_ready`), `POST /posts/:id/retry` (only when `failed`)
+
+Post pipeline: queued -> researching -> writing -> draft_ready (research agent, then writer agent as one LangGraph graph). Set `REDIS_URL` to run jobs on BullMQ with 2 attempts; without it jobs run in-process. The result includes `content.imagePrompt` for the image phase.
+
 Approval rules: the strategy must be approved before a calendar is generated. Generated entries with an unknown channel or pillar, or outside the date window, are dropped. Approved entries can no longer be edited or regenerated.
 
-## Verified vs not (phases 2 and 3)
-Verified in automated tests: store contract on MemoryStore and on PGlite (real Postgres engine in WASM) for migrations 0001 and 0003; interview graph, strategy/calendar flow, routes and ownership checks with a mock LLM; OpenAI-compatible adapter against a fake fetch.
+## Verified vs not (phases 2 to 4)
+Verified in automated tests: store contract on MemoryStore and on PGlite (real Postgres engine in WASM) for migrations 0001, 0003 and 0004; interview graph, strategy/calendar flow, routes and ownership checks with a mock LLM; OpenAI-compatible adapter against a fake fetch.
 
-NOT verified: the docker-compose containers themselves; migration 0002 (pgvector extension, `brand_memory`, hnsw index) because PGlite here has no pgvector; the `pg` Pool path in `main.ts`; any real LLM call (no key yet), including whether a free model reliably returns valid profile JSON.
+NOT verified: the BullMQ adapter and worker against real Redis (tests use a fake queue); the docker-compose containers themselves; migration 0002 (pgvector extension, `brand_memory`, hnsw index) because PGlite here has no pgvector; the `pg` Pool path in `main.ts`; any real LLM call (no key yet), including whether a free model reliably returns valid profile JSON.

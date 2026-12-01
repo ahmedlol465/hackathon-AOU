@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { OpenAICompatibleProvider, MockProvider, type LlmMessage } from "./llm.js";
 import { MAX_QUESTIONS, extractJson } from "./interview/graph.js";
+import { InlineQueue } from "./queue.js";
 import { MemoryStore } from "./store.js";
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
@@ -11,7 +12,7 @@ const isProfileCall = (m: LlmMessage[]) => m[0]?.content.startsWith("Return ONLY
 const llm = () => { let n = 0; return new MockProvider((m) => (isProfileCall(m) ? `Here: ${profileJson}` : `question ${++n}`)); };
 
 async function setup(provider = llm()) {
-  const app = createApp(new MemoryStore(), cfg, provider);
+  const app = createApp(new MemoryStore(), cfg, provider, new InlineQueue());
   const reg = (e: string) => request(app).post("/auth/register").send({ email: e, password: "password123", name: "N" });
   const t1 = (await reg("a@x.com")).body.token as string;
   const t2 = (await reg("b@x.com")).body.token as string;

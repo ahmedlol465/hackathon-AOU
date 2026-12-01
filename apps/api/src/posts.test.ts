@@ -1,0 +1,83 @@
+import request from "supertest";
+import { describe, expect, it } from "vitest";
+import { createApp } from "./app.js";
+import { MockProvider, type LlmMessage } from "./llm.js";
+import { makePostHandler } from "./post-agents.js";
+import { InlineQueue } from "./queue.js";
+import { MemoryStore } from "./store.js";
+
+const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
+const strat = { positioning: "p", pillars: [{ name: "Tips", description: "d" }], channels: ["instagram", "facebook"], postsPerWeek: 3, kpis: ["reach"] };
+const content = { headline: "Hello", body: "Body", hashtags: ["#a"], imagePrompt: "a cup of coffee" };
+
+async function setup(llmFn: (m: LlmMessage[]) => string, approved = true) {
+  const store = new MemoryStore();
+  const llm = new MockProvider(llmFn);
+  const queue = new InlineQueue();
+  const handler = makePostHandler(store, llm);
+  queue.setHandler(handler);
+  const app = createApp(store, cfg, llm, queue);
+  const reg = (e: string) => request(app).post("/auth/register").send({ email: e, password: "password123", name: "N" });
+  const a = { authorization: `Bearer ${(await reg("a@x.com")).body.token}` };
+  const b = { authorization: `Bearer ${(await reg("b@x.com")).body.token}` };
+  const biz = (await request(app).post("/businesses").set(a).send({ name: "Cafe", industry: "food" })).body;
+  await store.saveProfile(biz.id, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
+  await store.saveStrategy(biz.id, strat, approved ? "approved" : "draft");
+  return { app, a, b, biz, queue, store, handler, llm };
+}
+const good = (m: LlmMessage[]) => (m[0]?.content.startsWith("You are a marketing researcher") ? "- hook" : JSON.stringify(content));
+
+describe("posts", () => {
+  it("request -> queued -> research+write -> draft_ready -> approve", async () => {
+    const { app, a, biz, queue, llm } = await setup(good);
+    const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu", channel: "instagram" });
+    expect(r.status).toBe(202);
+    expect(r.body.status).toBe("queued");
+    expect(queue.jobs).toEqual([r.body.id]);
+    expect(llm.calls).toHaveLength(0); // nothing runs until the worker does
+
+    await queue.drain();
+    const p = (await request(app).get(`/posts/${r.body.id}`).set(a)).body;
+    expect(p.status).toBe("draft_ready");
+    expect(p.research).toBe("- hook");
+    expect(p.content.headline).toBe("Hello");
+    expect(llm.calls[0]?.[1]?.content).toContain("Channel: instagram");
+    expect(llm.calls[1]?.[1]?.content).toContain("Research:\n- hook");
+
+    expect((await request(app).post(`/posts/${p.id}/approve`).set(a)).body.status).toBe("approved");
+    expect((await request(app).post(`/posts/${p.id}/reject`).set(a)).status).toBe(409);
+    expect((await request(app).get(`/businesses/${biz.id}/posts`).set(a)).body).toHaveLength(1);
+  });
+
+  it("guards: needs approved strategy, valid channel, owner only", async () => {
+    const un = await setup(good, false);
+    expect((await request(un.app).post(`/businesses/${un.biz.id}/posts`).set(un.a).send({ request: "something" })).body.error).toBe("strategy_not_approved");
+    const { app, a, b, biz, queue } = await setup(good);
+    expect((await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "x" })).status).toBe(400);
+    expect((await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "valid one", channel: "tiktok" })).body.error).toBe("unknown_channel");
+    expect((await request(app).post(`/businesses/${biz.id}/posts`).set(b).send({ request: "valid one" })).status).toBe(404);
+    const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "valid one" });
+    expect((await request(app).get(`/posts/${r.body.id}`).set(b)).status).toBe(404);
+    expect((await request(app).post(`/posts/${r.body.id}/approve`).set(a)).status).toBe(409); // not ready yet
+    expect(queue.jobs).toHaveLength(1);
+  });
+
+  it("failure is recorded, retry works, handler is idempotent once done", async () => {
+    let broken = true;
+    const { app, a, biz, queue, handler, store } = await setup((m) =>
+      m[0]?.content.startsWith("You are a marketing researcher") ? "- hook" : broken ? "garbage" : JSON.stringify(content));
+    const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "valid one" });
+    await expect(queue.drain()).rejects.toThrow("writer failed");
+    const failed = (await request(app).get(`/posts/${r.body.id}`).set(a)).body;
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toContain("writer failed");
+    expect((await request(app).post(`/posts/${r.body.id}/retry`).set(a)).status).toBe(202);
+    broken = false;
+    await queue.drain();
+    expect((await store.getPost(r.body.id))?.status).toBe("draft_ready");
+    expect((await request(app).post(`/posts/${r.body.id}/retry`).set(a)).status).toBe(409);
+    const before = JSON.stringify(await store.getPost(r.body.id));
+    await handler(r.body.id);
+    expect(JSON.stringify(await store.getPost(r.body.id))).toBe(before);
+  });
+});

@@ -76,3 +76,26 @@ export const entryPatch = z.object({
   topic: z.string().min(1).max(300).optional(),
 });
 export type EntryPatch = z.infer<typeof entryPatch>;
+
+export type PostStatus = "queued" | "researching" | "writing" | "draft_ready" | "approved" | "rejected" | "failed";
+export const postContent = z.object({
+  headline: z.string(),
+  body: z.string(),
+  hashtags: z.array(z.string()).default([]),
+  imagePrompt: z.string(),
+});
+export type PostContent = z.infer<typeof postContent>;
+export interface Post {
+  id: string;
+  businessId: string;
+  request: string;
+  channel: string | null;
+  status: PostStatus;
+  research: string | null;
+  content: PostContent | null;
+  error: string | null;
+}
+export const postRequest = z.object({
+  request: z.string().min(3).max(1000),
+  channel: z.string().min(1).optional(),
+});

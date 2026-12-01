@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CloudflareImageProvider, cloudflareConfigFromEnv, FLUX_MODEL } from "./cloudflare-images.js";
+import { CloudflareImageProvider, cloudflareConfigFromEnv, FLUX2_KLEIN_4B, FLUX_MODEL } from "./cloudflare-images.js";
 
 const cfg = { accountId: "acc123", apiToken: "tok", model: FLUX_MODEL, steps: 4 };
 const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200, 1)]);
@@ -33,5 +33,29 @@ describe("CloudflareImageProvider", () => {
     expect(cloudflareConfigFromEnv({ CLOUDFLARE_ACCOUNT_ID: "a" })).toBeNull();
     expect(cloudflareConfigFromEnv({ CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_API_TOKEN: "t", CLOUDFLARE_IMAGE_STEPS: "99" })?.steps).toBe(8);
     expect(cloudflareConfigFromEnv({ CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_API_TOKEN: "t" })?.steps).toBe(4);
+  });
+
+  it("FLUX.2 klein 4B sends multipart prompt/width/height", async () => {
+    let seen: { url: string; init: RequestInit } | undefined;
+    const f = (async (url: string, init: RequestInit) => {
+      seen = { url, init };
+      return new Response(JSON.stringify({ success: true, result: { image: jpeg.toString("base64") } }));
+    }) as unknown as typeof fetch;
+    await new CloudflareImageProvider({ ...cfg, model: FLUX2_KLEIN_4B, size: 768 }, f).generate("a latte");
+    expect(seen?.url).toContain("/ai/run/@cf/black-forest-labs/flux-2-klein-4b");
+    const form = seen?.init.body as FormData;
+    expect(form.get("prompt")).toBe("a latte");
+    expect(form.get("width")).toBe("768");
+    expect(form.get("height")).toBe("768");
+    expect((seen?.init.headers as Record<string, string>)["content-type"]).toBeUndefined();
+  });
+
+  it("refuses non-commercial models and bad sizes", () => {
+    const base = { CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_API_TOKEN: "t" };
+    expect(() => cloudflareConfigFromEnv({ ...base, CLOUDFLARE_IMAGE_MODEL: "@cf/black-forest-labs/flux-2-dev" })).toThrow("commercial");
+    expect(() => cloudflareConfigFromEnv({ ...base, CLOUDFLARE_IMAGE_MODEL: "@cf/black-forest-labs/flux-2-klein-9b" })).toThrow("commercial");
+    expect(cloudflareConfigFromEnv({ ...base, CLOUDFLARE_IMAGE_MODEL: FLUX2_KLEIN_4B })?.model).toBe(FLUX2_KLEIN_4B);
+    expect(cloudflareConfigFromEnv({ ...base, CLOUDFLARE_IMAGE_SIZE: "5000" })?.size).toBe(1024);
+    expect(cloudflareConfigFromEnv({ ...base, CLOUDFLARE_IMAGE_SIZE: "512" })?.size).toBe(512);
   });
 });

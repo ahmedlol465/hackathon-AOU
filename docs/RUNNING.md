@@ -12,6 +12,15 @@ On start the API applies `apps/api/migrations/*.sql` once each (tracked in `_mig
 
 LLM: set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for any OpenAI-compatible API (OpenRouter, Groq, Gemini's OpenAI endpoint). Keep keys in `.env`, never commit them.
 
+## Web app (React + Vite)
+
+    npm run demo:api     # terminal 1: API on :3000 with in-memory data, a scripted fake LLM and placeholder images (no keys)
+    npm run dev:web      # terminal 2: http://localhost:5173 (proxies /api to the API; set API_URL to change)
+
+Use `npm run dev:api` instead of the demo API for the real LLM/DB setup. Production: `npm run build:web` creates `apps/web/dist` (static files). Serve it behind the same host as the API under `/api`, or add CORS to the API.
+
+Screens: register/login, business list and creation, AI interview chat, brand profile, strategy (generate, approve), calendar (generate, edit rows, approve), posts (request, live status, approve/reject, retry on failure), images (generate, approve/reject). Tabs show a check mark for finished steps.
+
 ## API
 - `POST /auth/register`, `POST /auth/login` -> `{ token }`
 - `POST /businesses`, `GET /businesses` (Bearer token)
@@ -33,7 +42,7 @@ Images: the prompt is the writer's imagePrompt plus the brand colours and tone, 
 
 Approval rules: the strategy must be approved before a calendar is generated. Generated entries with an unknown channel or pillar, or outside the date window, are dropped. Approved entries can no longer be edited or regenerated.
 
-## Verified vs not (phases 2 to 5)
+## Verified vs not (phases 2 to 6)
 Verified in automated tests: store contract on MemoryStore and on PGlite (real Postgres engine in WASM) for migrations 0001, 0003, 0004 and 0005; interview graph, strategy/calendar flow, routes and ownership checks with a mock LLM; OpenAI-compatible adapter against a fake fetch.
 
-NOT verified: a real Cloudflare image call (adapter tested only against a fake fetch); the BullMQ adapter and worker against real Redis (tests use a fake queue); the docker-compose containers themselves; migration 0002 (pgvector extension, `brand_memory`, hnsw index) because PGlite here has no pgvector; the `pg` Pool path in `main.ts`; any real LLM call (no key yet), including whether a free model reliably returns valid profile JSON.
+NOT verified: the web app in Firefox/Safari or on a phone (checked with desktop Chrome only); real keyboard typing in an automated Chrome run was flaky in the interview input, tests drive it with synthetic events; a real Cloudflare image call (adapter tested only against a fake fetch); the BullMQ adapter and worker against real Redis (tests use a fake queue); the docker-compose containers themselves; migration 0002 (pgvector extension, `brand_memory`, hnsw index) because PGlite here has no pgvector; the `pg` Pool path in `main.ts`; any real LLM call (no key yet), including whether a free model reliably returns valid profile JSON.

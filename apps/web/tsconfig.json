@@ -1,0 +1,4 @@
+{ "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "outDir": "dist-types", "rootDir": "src", "jsx": "react-jsx", "module": "ESNext", "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"], "noEmit": false, "emitDeclarationOnly": true, "types": ["vite/client", "@testing-library/jest-dom"] },
+  "include": ["src"], "references": [{ "path": "../../packages/shared" }] }

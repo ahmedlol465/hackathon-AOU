@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import type { Business, Post, PostImage } from "@aou/shared";
+import { api } from "../api";
+import { useAction } from "../hooks";
+
+const WORKING = new Set(["queued", "researching", "writing"]);
+const LABEL: Record<string, string> = { queued: "Queued", researching: "Researching", writing: "Writing", draft_ready: "Ready for review", approved: "Approved", rejected: "Rejected", failed: "Failed" };
+
+function ImageCard({ img, onChange }: { img: PostImage; onChange: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
+  useEffect(() => { let u: string | null = null; void api.imageBlobUrl(img.id).then((x) => { u = x; setUrl(x); }, () => undefined); return () => { if (u) URL.revokeObjectURL(u); }; }, [img.id]);
+  const review = async (a: "approve" | "reject") => { if (await run(() => api.reviewImage(img.id, a))) onChange(); };
+  return (
+    <figure className="image">
+      {url ? <img src={url} alt="Generated marketing visual" /> : <div className="placeholder">Loading image...</div>}
+      <figcaption>
+        <span className={img.status === "approved" ? "badge ok" : "badge"}>{img.status}</span>
+        {img.status === "draft" && (<> <button onClick={() => review("approve")} disabled={busy}>Approve image</button> <button className="secondary" onClick={() => review("reject")} disabled={busy}>Reject</button></>)}
+        {error && <span role="alert" className="error"> {error}</span>}
+      </figcaption>
+    </figure>
+  );
+}
+
+function PostCard({ post, onChange }: { post: Post; onChange: () => void }) {
+  const [images, setImages] = useState<PostImage[]>([]);
+  const { busy, error, run } = useAction();
+  const loadImages = useCallback(async () => { if (post.status === "draft_ready" || post.status === "approved") setImages(await api.images(post.id).catch(() => [])); }, [post.id, post.status]);
+  useEffect(() => { void loadImages(); }, [loadImages]);
+
+  const review = async (a: "approve" | "reject") => { if (await run(() => api.reviewPost(post.id, a))) onChange(); };
+  const retry = async () => { if (await run(() => api.retryPost(post.id))) onChange(); };
+  const makeImage = async () => { if (await run(() => api.makeImage(post.id))) await loadImages(); };
+
+  return (
+    <article className="card post" data-testid="post">
+      <p className="muted">{post.channel ?? "default channel"} &middot; {post.request}</p>
+      <span className={post.status === "approved" ? "badge ok" : post.status === "failed" ? "badge bad" : "badge"}>{LABEL[post.status] ?? post.status}</span>
+      {WORKING.has(post.status) && <p className="muted">The AI agents are working on this. It updates by itself.</p>}
+      {post.content && (
+        <div className="draft">
+          <h4>{post.content.headline}</h4>
+          <p style={{ whiteSpace: "pre-wrap" }}>{post.content.body}</p>
+          {post.content.hashtags.length > 0 && <p className="muted">{post.content.hashtags.join(" ")}</p>}
+        </div>
+      )}
+      {post.status === "failed" && (<><p className="error">{post.error}</p><button onClick={retry} disabled={busy}>Retry</button></>)}
+      {post.status === "draft_ready" && (<div className="actions"><button onClick={() => review("approve")} disabled={busy}>Approve post</button><button className="secondary" onClick={() => review("reject")} disabled={busy}>Reject</button></div>)}
+      {(post.status === "draft_ready" || post.status === "approved") && (
+        <div className="images">
+          {images.map((i) => <ImageCard key={i.id} img={i} onChange={loadImages} />)}
+          {images.length < 5 && <button className="secondary" onClick={makeImage} disabled={busy}>{busy ? "Generating image..." : images.length ? "Generate another image" : "Generate image"}</button>}
+        </div>
+      )}
+      {error && <p role="alert" className="error">{error}</p>}
+    </article>
+  );
+}
+
+export function PostsStep({ business, strategyApproved }: { business: Business; strategyApproved: boolean }) {
+  const [posts, setPosts] = useState<Post[] | null>(null);
+  const [channels, setChannels] = useState<string[]>([]);
+  const [request, setRequest] = useState("");
+  const [channel, setChannel] = useState("");
+  const { busy, error, run } = useAction();
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+
+  const load = useCallback(async () => { setPosts(await api.posts(business.id).catch(() => [])); }, [business.id]);
+  useEffect(() => { void load(); void api.strategy(business.id).then((s) => setChannels(s.strategy.channels), () => undefined); }, [load, business.id]);
+  useEffect(() => {
+    if (posts?.some((p) => WORKING.has(p.status))) timer.current = setTimeout(() => void load(), 2000);
+    return () => clearTimeout(timer.current);
+  }, [posts, load]);
+
+  if (!strategyApproved) return <p className="card">Approve the strategy first. Then you can ask for posts.</p>;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await run(() => api.requestPost(business.id, request.trim(), channel || undefined))) { setRequest(""); await load(); }
+  };
+
+  return (
+    <>
+      <form className="card" onSubmit={submit}>
+        <h3>Request a post</h3>
+        <label>What should the post be about?<textarea value={request} onChange={(e) => setRequest(e.target.value)} rows={3} minLength={3} maxLength={1000} required placeholder="e.g. Announce our new winter menu with a warm, cozy feel" /></label>
+        <label>Channel<select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Default ({channels[0] ?? "first channel"})</option>{channels.map((c) => <option key={c}>{c}</option>)}</select></label>
+        {error && <p role="alert" className="error">{error}</p>}
+        <button disabled={busy || request.trim().length < 3}>{busy ? "Sending..." : "Create post"}</button>
+      </form>
+      {posts === null ? <p className="muted">Loading...</p> : posts.length === 0 ? <p className="muted">No posts yet.</p> : [...posts].reverse().map((p) => <PostCard key={p.id} post={p} onChange={load} />)}
+    </>
+  );
+}

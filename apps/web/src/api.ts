@@ -1,0 +1,73 @@
+import type { Business, BrandProfile, CalendarEntry, Post, PostImage, StoredStrategy } from "@aou/shared";
+
+const TOKEN_KEY = "aou_token";
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+export const setToken = (t: string | null) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string) { super(code); }
+}
+
+const MESSAGES: Record<string, string> = {
+  email_taken: "That email is already registered.",
+  invalid_credentials: "Wrong email or password.",
+  invalid_input: "Please check the fields and try again.",
+  llm_failed: "The AI model did not answer. Try again in a moment.",
+  image_failed: "Image generation failed. Try again later.",
+  interview_required: "Finish the interview first.",
+  strategy_not_approved: "Approve the strategy first.",
+  strategy_approved: "The strategy is already approved.",
+  calendar_approved: "The calendar is already approved.",
+  entry_approved: "Approved entries can't be edited.",
+  unknown_channel: "That channel is not in your strategy.",
+  unknown_pillar: "That pillar is not in your strategy.",
+  image_limit: "Maximum of 5 images per post.",
+  post_not_ready: "The post draft is not ready yet.",
+  unauthorized: "Please sign in again.",
+};
+export const errorMessage = (e: unknown) =>
+  e instanceof ApiError ? MESSAGES[e.code] ?? `Something went wrong (${e.code}).` : "Network error. Is the API running?";
+
+async function raw(method: string, path: string, body?: unknown): Promise<Response> {
+  const token = getToken();
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  if (!res.ok) {
+    const j = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(res.status, j.error ?? "error");
+  }
+  return res;
+}
+const json = async <T,>(method: string, path: string, body?: unknown) => (await raw(method, path, body)).json() as Promise<T>;
+
+export interface AuthResult { token: string; user: { id: string; email: string; name: string } }
+
+export const api = {
+  register: (email: string, password: string, name: string) => json<AuthResult>("POST", "/auth/register", { email, password, name }),
+  login: (email: string, password: string) => json<AuthResult>("POST", "/auth/login", { email, password }),
+  listBusinesses: () => json<Business[]>("GET", "/businesses"),
+  createBusiness: (b: { name: string; industry: string; description?: string }) => json<Business>("POST", "/businesses", b),
+  startInterview: (bid: string) => json<{ sessionId: string; question: string }>("POST", `/businesses/${bid}/interview`),
+  answer: (sid: string, answer: string) =>
+    json<{ done: false; question: string } | { done: true; profile: BrandProfile }>("POST", `/interviews/${sid}/answer`, { answer }),
+  profile: (bid: string) => json<BrandProfile>("GET", `/businesses/${bid}/profile`),
+  strategy: (bid: string) => json<StoredStrategy>("GET", `/businesses/${bid}/strategy`),
+  makeStrategy: (bid: string) => json<StoredStrategy>("POST", `/businesses/${bid}/strategy`),
+  approveStrategy: (bid: string) => json<StoredStrategy>("POST", `/businesses/${bid}/strategy/approve`),
+  calendar: (bid: string) => json<CalendarEntry[]>("GET", `/businesses/${bid}/calendar`),
+  makeCalendar: (bid: string, startDate: string, weeks: number) => json<CalendarEntry[]>("POST", `/businesses/${bid}/calendar`, { startDate, weeks }),
+  editEntry: (id: string, patch: { topic?: string; date?: string; channel?: string; pillar?: string }) => json<CalendarEntry>("PATCH", `/calendar/${id}`, patch),
+  approveCalendar: (bid: string) => json<{ approved: number }>("POST", `/businesses/${bid}/calendar/approve`),
+  posts: (bid: string) => json<Post[]>("GET", `/businesses/${bid}/posts`),
+  requestPost: (bid: string, request: string, channel?: string) => json<Post>("POST", `/businesses/${bid}/posts`, { request, ...(channel ? { channel } : {}) }),
+  post: (id: string) => json<Post>("GET", `/posts/${id}`),
+  reviewPost: (id: string, action: "approve" | "reject") => json<Post>("POST", `/posts/${id}/${action}`),
+  retryPost: (id: string) => json<Post>("POST", `/posts/${id}/retry`),
+  images: (pid: string) => json<PostImage[]>("GET", `/posts/${pid}/images`),
+  makeImage: (pid: string) => json<PostImage>("POST", `/posts/${pid}/images`),
+  reviewImage: (id: string, action: "approve" | "reject") => json<PostImage>("POST", `/images/${id}/${action}`),
+  imageBlobUrl: async (id: string) => URL.createObjectURL(await (await raw("GET", `/images/${id}`)).blob()),
+};

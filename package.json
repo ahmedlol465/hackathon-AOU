@@ -2,12 +2,18 @@
   "name": "ai-marketing-os",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "test": "vitest run",
-    "dev:api": "npm run dev -w @aou/api"
+    "dev:api": "npm run dev -w @aou/api",
+    "dev:web": "npm run dev -w @aou/web",
+    "build:web": "npm run build -w @aou/web",
+    "demo:api": "tsx apps/api/src/demo.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
@@ -15,6 +21,7 @@
     "eslint": "^9.0.0",
     "typescript": "^5.6.0",
     "typescript-eslint": "^8.0.0",
-    "vitest": "^2.1.0"
+    "vitest": "^2.1.0",
+    "tsx": "^4.19.0"
   }
 }

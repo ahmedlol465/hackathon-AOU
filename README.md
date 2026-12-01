@@ -7,6 +7,7 @@ Stack: React, Node.js, TypeScript, LangChain.js, LangGraph.js, PostgreSQL + pgve
 Status: phase 1 complete. See `docs/`.
 
 ## Status
+Phase 6 done: React web app covering the whole flow (`apps/web`).
 Phase 5b done: Cloudflare Workers AI (FLUX.1 schnell) image adapter.
 Phase 5 done: brand-aware image generation (provider interface + mock) and image approval.
 Phase 4 done: chat-requested posts through a queued research + writer agent pipeline.

@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createApp } from "../../api/src/app.js";
+import { MockImageProvider } from "../../api/src/images.js";
+import { MockProvider, type LlmMessage } from "../../api/src/llm.js";
+import { makePostHandler } from "../../api/src/post-agents.js";
+import { MemoryStore } from "../../api/src/store.js";
+import { App } from "../src/App";
+
+const profile = { summary: "Cozy cafe", audience: "Students", tone: ["warm"], valueProps: ["Fresh"], competitors: [], goals: ["Grow"], colors: ["#7b4a2d"] };
+const strategy = { positioning: "Cozy spot", pillars: [{ name: "Beans", description: "d" }], channels: ["instagram"], postsPerWeek: 2, kpis: ["reach"] };
+const entries = [{ day: 0, channel: "instagram", pillar: "Beans", topic: "Meet the roaster" }, { day: 3, channel: "instagram", pillar: "Beans", topic: "Latte art" }];
+const post = { headline: "Warm winter", body: "Come in.", hashtags: ["#cozy"], imagePrompt: "latte" };
+let n = 0;
+const llm = new MockProvider((m: LlmMessage[]) => {
+  const s = m[0]?.content ?? "";
+  if (s.startsWith("Return ONLY a JSON object")) return JSON.stringify(profile);
+  if (s.startsWith("You are a marketing strategist")) return JSON.stringify(strategy);
+  if (s.startsWith("You plan a social")) return JSON.stringify(entries);
+  if (s.startsWith("You are a marketing researcher")) return "- hook";
+  if (s.startsWith("You are a copywriter")) return JSON.stringify(post);
+  return `Question ${++n}?`;
+});
+
+let server: Server;
+const realFetch = globalThis.fetch;
+beforeAll(async () => {
+  const store = new MemoryStore();
+  const handler = makePostHandler(store, llm);
+  const app = createApp(store, { port: 0, jwtSecret: "test-secret-test-secret" }, llm, { enqueue: async (id) => { setTimeout(() => void handler(id), 50); } }, new MockImageProvider());
+  server = await new Promise<Server>((r) => { const s = app.listen(0, () => r(s)); });
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => realFetch(`${base}${String(url).replace(/^\/api/, "")}`, init));
+  URL.createObjectURL = () => "blob:test";
+  URL.revokeObjectURL = () => undefined;
+});
+afterAll(() => { server.close(); vi.unstubAllGlobals(); });
+afterEach(cleanup);
+
+describe("web app, end to end against the real API", () => {
+  it("register -> business -> interview -> strategy -> calendar -> post -> image", async () => {
+    const u = userEvent.setup();
+    render(<App />);
+
+    // bad login shows a readable error
+    await u.type(screen.getByLabelText("Email"), "nobody@x.com");
+    await u.type(screen.getByLabelText("Password"), "password123");
+    await u.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wrong email or password");
+
+    await u.click(screen.getByRole("button", { name: /Create an account/ }));
+    await u.type(screen.getByLabelText("Your name"), "Ann");
+    await u.click(screen.getByRole("button", { name: "Create account" }));
+
+    await u.type(await screen.findByLabelText("Business name"), "Cafe Luna");
+    await u.type(screen.getByLabelText("Industry"), "coffee");
+    await u.click(screen.getByRole("button", { name: "Register business" }));
+
+    // interview: 6 answers
+    await u.click(await screen.findByRole("button", { name: "Start interview" }));
+    for (let i = 1; i <= 6; i++) {
+      await screen.findByText(`Question ${i}?`);
+      await u.type(screen.getByLabelText("Your answer"), `answer ${i}`);
+      await u.click(screen.getByRole("button", { name: "Send" }));
+    }
+    expect(await within(await screen.findByTestId("profile")).findByText("Cozy cafe")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Continue to strategy" }));
+
+    await u.click(await screen.findByRole("button", { name: "Generate strategy" }));
+    expect(await screen.findByTestId("strategy")).toHaveTextContent("Cozy spot");
+    await u.click(screen.getByRole("button", { name: "Approve strategy" }));
+    await u.click(await screen.findByRole("button", { name: "Continue to calendar" }));
+
+    await u.click(await screen.findByRole("button", { name: "Generate calendar" }));
+    expect(await screen.findByText("Meet the roaster")).toBeInTheDocument();
+    await u.click(screen.getAllByRole("button", { name: "Edit" })[0]!);
+    const topic = screen.getByLabelText("Topic");
+    await u.clear(topic);
+    await u.type(topic, "Meet our head roaster");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Meet our head roaster")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Approve calendar" }));
+    await u.click(await screen.findByRole("button", { name: "Continue to posts" }));
+
+    await u.type(await screen.findByLabelText(/What should the post be about/), "Announce the winter menu");
+    await u.click(screen.getByRole("button", { name: "Create post" }));
+    const card = await screen.findByTestId("post");
+    expect(await within(card).findByText("Warm winter", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(within(card).getByText("Ready for review")).toBeInTheDocument();
+    await u.click(within(card).getByRole("button", { name: "Generate image" }));
+    expect(await within(card).findByAltText("Generated marketing visual")).toBeInTheDocument();
+    await u.click(within(card).getByRole("button", { name: "Approve image" }));
+    await waitFor(() => expect(within(card).getByText("approved")).toBeInTheDocument());
+    await u.click(within(card).getByRole("button", { name: "Approve post" }));
+    await waitFor(() => expect(within(card).getByText("Approved")).toBeInTheDocument());
+  }, 40_000);
+});

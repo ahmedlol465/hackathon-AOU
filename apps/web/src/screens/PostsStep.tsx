@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { Business, Post, PostImage } from "@aou/shared";
 import { api } from "../api";
 import { useAction } from "../hooks";
+import { Empty, Icon, Loading } from "../ui";
 
 const WORKING = new Set(["queued", "researching", "writing"]);
 const LABEL: Record<string, string> = { queued: "Queued", researching: "Researching", writing: "Writing", draft_ready: "Ready for review", approved: "Approved", rejected: "Rejected", failed: "Failed" };
@@ -13,7 +14,7 @@ function ImageCard({ img, onChange }: { img: PostImage; onChange: () => void }) 
   const review = async (a: "approve" | "reject") => { if (await run(() => api.reviewImage(img.id, a))) onChange(); };
   return (
     <figure className="image">
-      {url ? <img src={url} alt="Generated marketing visual" /> : <div className="placeholder">Loading image...</div>}
+      {url ? <img src={url} alt="Generated marketing visual" /> : <div className="placeholder"><Icon name="image" size={28} /></div>}
       <figcaption>
         <span className={img.status === "approved" ? "badge ok" : "badge"}>{img.status}</span>
         {img.status === "draft" && (<> <button onClick={() => review("approve")} disabled={busy}>Approve image</button> <button className="secondary" onClick={() => review("reject")} disabled={busy}>Reject</button></>)}
@@ -35,25 +36,37 @@ function PostCard({ post, onChange }: { post: Post; onChange: () => void }) {
 
   return (
     <article className="card post" data-testid="post">
-      <p className="muted">{post.channel ?? "default channel"} &middot; {post.request}</p>
-      <span className={post.status === "approved" ? "badge ok" : post.status === "failed" ? "badge bad" : "badge"}>{LABEL[post.status] ?? post.status}</span>
-      {WORKING.has(post.status) && <p className="muted">The AI agents are working on this. It updates by itself.</p>}
-      {post.content && (
-        <div className="draft">
-          <h4>{post.content.headline}</h4>
-          <p style={{ whiteSpace: "pre-wrap" }}>{post.content.body}</p>
-          {post.content.hashtags.length > 0 && <p className="muted">{post.content.hashtags.join(" ")}</p>}
-        </div>
-      )}
-      {post.status === "failed" && (<><p className="error">{post.error}</p><button onClick={retry} disabled={busy}>Retry</button></>)}
-      {post.status === "draft_ready" && (<div className="actions"><button onClick={() => review("approve")} disabled={busy}>Approve post</button><button className="secondary" onClick={() => review("reject")} disabled={busy}>Reject</button></div>)}
-      {(post.status === "draft_ready" || post.status === "approved") && (
-        <div className="images">
-          {images.map((i) => <ImageCard key={i.id} img={i} onChange={loadImages} />)}
-          {images.length < 5 && <button className="secondary" onClick={makeImage} disabled={busy}>{busy ? "Generating image..." : images.length ? "Generate another image" : "Generate image"}</button>}
-        </div>
-      )}
-      {error && <p role="alert" className="error">{error}</p>}
+      <div className="post-head">
+        <span className="badge brand">{post.channel ?? "default channel"}</span>
+        <span className="req" title={post.request}>{post.request}</span>
+        <span className={post.status === "approved" ? "badge ok" : post.status === "failed" ? "badge bad" : post.status === "draft_ready" ? "badge warn" : "badge"}>{LABEL[post.status] ?? post.status}</span>
+      </div>
+      {(() => {
+        const hasImages = post.status === "draft_ready" || post.status === "approved";
+        return (
+          <div className={hasImages ? "post-body" : "post-body single"}>
+            <div>
+              {WORKING.has(post.status) && <p className="working"><span className="spinner" /> The AI agents are working on this. It updates by itself.</p>}
+              {post.content && (
+                <div className="draft">
+                  <h4>{post.content.headline}</h4>
+                  <p style={{ whiteSpace: "pre-wrap" }}>{post.content.body}</p>
+                  {post.content.hashtags.length > 0 && <p className="hashtags">{post.content.hashtags.join(" ")}</p>}
+                </div>
+              )}
+              {post.status === "failed" && (<><p className="error">{post.error}</p><button onClick={retry} disabled={busy}>Retry</button></>)}
+              {post.status === "draft_ready" && (<div className="post-actions"><button onClick={() => review("approve")} disabled={busy}>Approve post</button><button className="secondary" onClick={() => review("reject")} disabled={busy}>Reject</button></div>)}
+              {error && <p role="alert" className="error">{error}</p>}
+            </div>
+            {hasImages && (
+              <div className="images">
+                {images.map((i) => <ImageCard key={i.id} img={i} onChange={loadImages} />)}
+                {images.length < 5 && <button className="secondary" onClick={makeImage} disabled={busy}>{busy ? "Generating image..." : images.length ? "Generate another image" : "Generate image"}</button>}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </article>
   );
 }
@@ -73,7 +86,7 @@ export function PostsStep({ business, strategyApproved }: { business: Business; 
     return () => clearTimeout(timer.current);
   }, [posts, load]);
 
-  if (!strategyApproved) return <p className="card">Approve the strategy first. Then you can ask for posts.</p>;
+  if (!strategyApproved) return <Empty icon="pen" title="Approve the strategy first">Then you can ask the AI for posts.</Empty>;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -83,13 +96,13 @@ export function PostsStep({ business, strategyApproved }: { business: Business; 
   return (
     <>
       <form className="card" onSubmit={submit}>
-        <h3>Request a post</h3>
+        <div className="card-head"><h3><Icon name="pen" /> Request a post</h3></div>
         <label>What should the post be about?<textarea value={request} onChange={(e) => setRequest(e.target.value)} rows={3} minLength={3} maxLength={1000} required placeholder="e.g. Announce our new winter menu with a warm, cozy feel" /></label>
         <label>Channel<select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Default ({channels[0] ?? "first channel"})</option>{channels.map((c) => <option key={c}>{c}</option>)}</select></label>
         {error && <p role="alert" className="error">{error}</p>}
         <button disabled={busy || request.trim().length < 3}>{busy ? "Sending..." : "Create post"}</button>
       </form>
-      {posts === null ? <p className="muted">Loading...</p> : posts.length === 0 ? <p className="muted">No posts yet.</p> : [...posts].reverse().map((p) => <PostCard key={p.id} post={p} onChange={load} />)}
+      {posts === null ? <Loading /> : posts.length === 0 ? <Empty icon="pen" title="No posts yet">Describe what you want above and the AI will research and write a draft.</Empty> : [...posts].reverse().map((p) => <PostCard key={p.id} post={p} onChange={load} />)}
     </>
   );
 }

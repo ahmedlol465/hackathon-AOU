@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Business, CalendarEntry, Strategy } from "@aou/shared";
 import { api } from "../api";
 import { useAction } from "../hooks";
+import { Empty, Icon, Loading } from "../ui";
 
 export function nextMonday(from = new Date()): string {
   const d = new Date(Date.UTC(from.getFullYear(), from.getMonth(), from.getDate()));
@@ -23,15 +24,15 @@ function EntryRow({ e, strategy, onSaved }: { e: CalendarEntry; strategy: Strate
     if (n) { onSaved(n); setEditing(false); }
   };
   if (!editing) {
-    return (<tr><td>{e.date}</td><td>{e.channel}</td><td>{e.pillar}</td><td>{e.topic}</td><td>{locked ? <span className="badge ok">approved</span> : <button className="link" onClick={() => setEditing(true)}>Edit</button>}</td></tr>);
+    return (<tr><td className="date" data-label="Date">{e.date}</td><td data-label="Channel"><span className="badge brand">{e.channel}</span></td><td data-label="Pillar">{e.pillar}</td><td data-label="Topic">{e.topic}</td><td data-label="">{locked ? <span className="badge ok">approved</span> : <button className="link" onClick={() => setEditing(true)}>Edit</button>}</td></tr>);
   }
   return (
     <tr className="editing">
-      <td><input type="date" value={date} onChange={(x) => setDate(x.target.value)} aria-label="Date" /></td>
-      <td><select value={channel} onChange={(x) => setChannel(x.target.value)} aria-label="Channel">{strategy.channels.map((c) => <option key={c}>{c}</option>)}</select></td>
-      <td><select value={pillar} onChange={(x) => setPillar(x.target.value)} aria-label="Pillar">{strategy.pillars.map((p) => <option key={p.name}>{p.name}</option>)}</select></td>
-      <td><input value={topic} onChange={(x) => setTopic(x.target.value)} aria-label="Topic" maxLength={300} />{error && <span role="alert" className="error"> {error}</span>}</td>
-      <td><button onClick={save} disabled={busy || !topic.trim()}>Save</button> <button className="link" onClick={() => setEditing(false)}>Cancel</button></td>
+      <td data-label="Date"><input type="date" value={date} onChange={(x) => setDate(x.target.value)} aria-label="Date" /></td>
+      <td data-label="Channel"><select value={channel} onChange={(x) => setChannel(x.target.value)} aria-label="Channel">{strategy.channels.map((c) => <option key={c}>{c}</option>)}</select></td>
+      <td data-label="Pillar"><select value={pillar} onChange={(x) => setPillar(x.target.value)} aria-label="Pillar">{strategy.pillars.map((p) => <option key={p.name}>{p.name}</option>)}</select></td>
+      <td data-label="Topic"><input value={topic} onChange={(x) => setTopic(x.target.value)} aria-label="Topic" maxLength={300} />{error && <span role="alert" className="error"> {error}</span>}</td>
+      <td data-label=""><button onClick={save} disabled={busy || !topic.trim()}>Save</button> <button className="link" onClick={() => setEditing(false)}>Cancel</button></td>
     </tr>
   );
 }
@@ -49,8 +50,8 @@ export function CalendarStep({ business, strategyApproved, onChanged, onContinue
   }, [business.id]);
   useEffect(() => { void load(); }, [load]);
 
-  if (!strategyApproved) return <p className="card">Approve the strategy first, then the AI can plan your calendar.</p>;
-  if (!entries || !strategy) return <p className="muted">Loading...</p>;
+  if (!strategyApproved) return <Empty icon="cal" title="Approve the strategy first">Then the AI can plan your calendar.</Empty>;
+  if (!entries || !strategy) return <Loading />;
 
   const generate = async () => { const r = await run(() => api.makeCalendar(business.id, start, weeks)); if (r) setEntries(r); };
   const approve = async () => { const r = await run(() => api.approveCalendar(business.id)); if (r) { await load(); await onChanged(); } };
@@ -58,8 +59,9 @@ export function CalendarStep({ business, strategyApproved, onChanged, onContinue
 
   if (entries.length === 0) {
     return (
-      <div className="card">
-        <h3>Marketing calendar</h3>
+      <div className="card hero">
+        <div className="card-head"><h3><Icon name="cal" /> Marketing calendar</h3></div>
+        <p className="lead">Choose when to start and how many weeks to plan.</p>
         <div className="inline">
           <label>Start date<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
           <label>Weeks<select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select></label>
@@ -72,7 +74,7 @@ export function CalendarStep({ business, strategyApproved, onChanged, onContinue
   return (
     <>
       <div className="card">
-        <h3>Marketing calendar <span className={approved ? "badge ok" : "badge"}>{approved ? "approved" : "draft"}</span></h3>
+        <div className="card-head"><h3><Icon name="cal" /> Marketing calendar</h3><span className={approved ? "badge ok" : "badge warn"}>{approved ? "approved" : "draft"}</span></div>
         <table><thead><tr><th>Date</th><th>Channel</th><th>Pillar</th><th>Topic</th><th /></tr></thead>
           <tbody>{entries.map((e) => (<EntryRow key={e.id} e={e} strategy={strategy} onSaved={(n) => setEntries((l) => l!.map((x) => (x.id === n.id ? n : x)))} />))}</tbody></table>
       </div>

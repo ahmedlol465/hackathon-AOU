@@ -2,20 +2,21 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { Business, BrandProfile, ChatTurn } from "@aou/shared";
 import { api } from "../api";
 import { useAction } from "../hooks";
+import { Icon } from "../ui";
 
 export function ProfileView({ p }: { p: BrandProfile }) {
   const list = (items: string[]) => (items.length ? items.join(", ") : "-");
   return (
     <div className="card" data-testid="profile">
-      <h3>Brand profile</h3>
-      <p>{p.summary}</p>
-      <dl>
-        <dt>Audience</dt><dd>{p.audience}</dd>
-        <dt>Tone</dt><dd>{list(p.tone)}</dd>
-        <dt>Value propositions</dt><dd>{list(p.valueProps)}</dd>
-        <dt>Competitors</dt><dd>{list(p.competitors)}</dd>
-        <dt>Goals</dt><dd>{list(p.goals)}</dd>
-        <dt>Colours</dt><dd>{p.colors.length ? p.colors.map((c) => (<span key={c} className="swatch" style={{ background: c }} title={c}>{c}</span>)) : "-"}</dd>
+      <div className="card-head"><h3><Icon name="user" /> Brand profile</h3><span className="badge ok">Complete</span></div>
+      <p className="lead">{p.summary}</p>
+      <dl className="facts">
+        <div className="fact"><dt>Audience</dt><dd>{p.audience}</dd></div>
+        <div className="fact"><dt>Tone</dt><dd><span className="chips">{p.tone.map((t) => <span key={t} className="badge brand">{t}</span>)}</span></dd></div>
+        <div className="fact"><dt>Value propositions</dt><dd>{list(p.valueProps)}</dd></div>
+        <div className="fact"><dt>Competitors</dt><dd>{list(p.competitors)}</dd></div>
+        <div className="fact"><dt>Goals</dt><dd>{list(p.goals)}</dd></div>
+        <div className="fact"><dt>Colours</dt><dd>{p.colors.length ? p.colors.map((c) => (<span key={c} className="swatch" style={{ "--c": c } as React.CSSProperties} title={c}>{c}</span>)) : "-"}</dd></div>
       </dl>
     </div>
   );
@@ -49,13 +50,14 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue }: {
     return (<><ProfileView p={profile} /><div className="actions"><button onClick={onContinue}>Continue to strategy</button><button className="secondary" onClick={start} disabled={busy}>Redo interview</button></div>{error && <p role="alert" className="error">{error}</p>}</>);
   }
   if (!session) {
-    return (<div className="card"><h3>AI interview</h3><p>Answer a few short questions so the AI can learn your brand. It takes about 5 minutes.</p>{error && <p role="alert" className="error">{error}</p>}<button onClick={start} disabled={busy}>{busy ? "Starting..." : "Start interview"}</button></div>);
+    return (<div className="card hero"><div className="card-head"><h3><Icon name="chat" /> AI interview</h3></div><p className="lead">Answer a few short questions so the AI can learn your brand. It takes about 5 minutes.</p>{error && <p role="alert" className="error">{error}</p>}<button onClick={start} disabled={busy}>{busy ? "Starting..." : "Start interview"}</button></div>);
   }
   const answered = chat.filter((c) => c.role === "user").length;
   return (
     <div className="card">
-      <h3>AI interview <span className="muted">answers: {answered}</span></h3>
-      <div className="chat">{chat.map((c, i) => (<p key={i} className={c.role}>{c.content}</p>))}{busy && <p className="assistant muted">Thinking...</p>}</div>
+      <div className="card-head"><h3><Icon name="chat" /> AI interview</h3><span className="badge brand">{answered} answered</span></div>
+      <div className="progress" aria-hidden="true"><i style={{ width: `${Math.min(100, (answered / 6) * 100)}%` }} /></div>
+      <div className="chat">{chat.map((c, i) => (<p key={i} className={c.role}>{c.content}</p>))}{busy && <p className="assistant muted"><span className="typing" aria-label="Thinking"><i /><i /><i /></span></p>}</div>
       <form onSubmit={send} className="inline">
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type your answer" aria-label="Your answer" disabled={busy} />
         <button disabled={busy || !text.trim()}>Send</button>

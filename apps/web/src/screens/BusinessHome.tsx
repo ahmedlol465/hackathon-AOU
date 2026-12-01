@@ -5,11 +5,12 @@ import { CalendarStep } from "./CalendarStep";
 import { InterviewStep } from "./InterviewStep";
 import { PostsStep } from "./PostsStep";
 import { StrategyStep } from "./StrategyStep";
+import { Icon, Loading } from "../ui";
 
 type Tab = "brand" | "strategy" | "calendar" | "posts";
 export interface Progress { profile: boolean; strategyApproved: boolean; calendarApproved: boolean }
 
-export function BusinessHome({ business, onBack }: { business: Business; onBack: () => void }) {
+export function BusinessHome({ business }: { business: Business }) {
   const [tab, setTab] = useState<Tab>("brand");
   const [progress, setProgress] = useState<Progress | null>(null);
 
@@ -27,23 +28,30 @@ export function BusinessHome({ business, onBack }: { business: Business; onBack:
     void refresh().then((p) => setTab(!p.profile ? "brand" : !p.strategy ? "strategy" : !p.calendar ? "calendar" : "posts"));
   }, [refresh]);
 
-  const tabs: [Tab, string, boolean][] = [
-    ["brand", "1. Brand", !!progress?.profile],
-    ["strategy", "2. Strategy", !!progress?.strategyApproved],
-    ["calendar", "3. Calendar", !!progress?.calendarApproved],
-    ["posts", "4. Posts", false],
+  const tabs: [Tab, string, string, boolean][] = [
+    ["brand", "Brand", "AI interview", !!progress?.profile],
+    ["strategy", "Strategy", "Review and approve", !!progress?.strategyApproved],
+    ["calendar", "Calendar", "Plan the weeks", !!progress?.calendarApproved],
+    ["posts", "Posts", "Draft and publish", false],
   ];
 
   return (
     <>
-      <button className="link" onClick={onBack}>&larr; All businesses</button>
-      <h2>{business.name} <span className="muted">{business.industry}</span></h2>
-      <nav className="tabs">
-        {tabs.map(([k, label, done]) => (
-          <button key={k} className={tab === k ? "tab active" : "tab"} onClick={() => setTab(k)}>{label}{done ? " \u2713" : ""}</button>
+      <div className="biz-head">
+        <span className="avatar">{business.name.slice(0, 1).toUpperCase()}</span>
+        <div><h2>{business.name}</h2><span className="muted">{business.industry}</span></div>
+      </div>
+      <ol className="stepper" aria-label="Setup steps">
+        {tabs.map(([k, label, sub, done], i) => (
+          <li key={k} style={{ display: "contents" }}>
+            <button className={`step${tab === k ? " active" : ""}${done ? " done" : ""}`} aria-current={tab === k ? "step" : undefined} onClick={() => setTab(k)}>
+              <span className="num">{done ? <Icon name="check" size={15} /> : i + 1}</span>
+              <span className="txt">{label}<small>{done ? "Done" : sub}</small></span>
+            </button>
+          </li>
         ))}
-      </nav>
-      {!progress ? <p className="muted">Loading...</p> : (
+      </ol>
+      {!progress ? <Loading /> : (
         <>
           {tab === "brand" && <InterviewStep business={business} hasProfile={progress.profile} onChanged={refresh} onContinue={() => setTab("strategy")} />}
           {tab === "strategy" && <StrategyStep business={business} hasProfile={progress.profile} onChanged={refresh} onContinue={() => setTab("calendar")} />}

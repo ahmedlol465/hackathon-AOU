@@ -41,6 +41,7 @@ export function BusinessHome({ business }: { business: Business }) {
         <span className="avatar">{business.name.slice(0, 1).toUpperCase()}</span>
         <div><h2>{business.name}</h2><span className="muted">{business.industry}</span></div>
       </div>
+      <div className="workspace">
       <ol className="stepper" aria-label="Setup steps">
         {tabs.map(([k, label, sub, done], i) => (
           <li key={k} style={{ display: "contents" }}>
@@ -51,6 +52,7 @@ export function BusinessHome({ business }: { business: Business }) {
           </li>
         ))}
       </ol>
+      <div>
       {!progress ? <Loading /> : (
         <>
           {tab === "brand" && <InterviewStep business={business} hasProfile={progress.profile} onChanged={refresh} onContinue={() => setTab("strategy")} />}
@@ -59,6 +61,8 @@ export function BusinessHome({ business }: { business: Business }) {
           {tab === "posts" && <PostsStep business={business} strategyApproved={progress.strategyApproved} />}
         </>
       )}
+      </div>
+      </div>
     </>
   );
 }

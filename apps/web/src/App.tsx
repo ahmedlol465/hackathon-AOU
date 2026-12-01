@@ -21,25 +21,19 @@ export function App() {
 
   return (
     <div className="app">
-      <aside className="sidebar">
+      <header className="topbar">
         <button className="brandmark" onClick={() => setCurrent(null)} aria-label="Home">
           <span className="logo"><Icon name="logo" size={18} /></span>
-          <span>AI Marketing OS</span>
+          <span>aou</span>
         </button>
-        <nav className="nav nav-section" aria-label="Businesses">
-          <p className="side-label">Workspace</p>
-          <button className={current ? "" : "active"} onClick={() => setCurrent(null)}><Icon name="grid" /> Dashboard</button>
-          <p className="side-label" style={{ marginTop: 16 }}>Your businesses</p>
+        <nav className="crumbs" aria-label="Businesses">
+          <button className={current ? "crumb" : "crumb active"} onClick={() => setCurrent(null)}>Dashboard</button>
           {(businesses ?? []).map((b) => (
-            <button key={b.id} className={current?.id === b.id ? "active" : ""} onClick={() => setCurrent(b)}>
-              <span className="avatar">{b.name.slice(0, 1).toUpperCase()}</span><span>{b.name}</span>
-            </button>
+            <button key={b.id} className={current?.id === b.id ? "crumb active" : "crumb"} onClick={() => setCurrent(b)}>{b.name}</button>
           ))}
         </nav>
-        <div className="side-foot">
-          <button onClick={signOut}><Icon name="out" /> <span>Sign out</span></button>
-        </div>
-      </aside>
+        <button className="secondary" onClick={signOut} aria-label="Sign out"><Icon name="out" /> <span className="hide-sm">Sign out</span></button>
+      </header>
       <main className="content">
         <div className="page">
           {current ? (

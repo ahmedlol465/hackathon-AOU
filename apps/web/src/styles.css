@@ -213,6 +213,6 @@ td.date { white-space: nowrap; font-weight: 800; font-family: var(--serif); }
 .image-empty { aspect-ratio: 1; border: var(--bw) dashed var(--line); border-radius: var(--r-md); display: grid; place-content: center; justify-items: center; gap: var(--s2); color: var(--muted); font-weight: 600; background: var(--paper); }
 
 /* layout fixes: grid children must be allowed to shrink (phone overflow) */
-.workspace { grid-template-columns: minmax(0, 1fr) !important; }
+@media (max-width: 900px) { .workspace { grid-template-columns: minmax(0, 1fr) !important; } }
 .workspace > *, .content, .page { min-width: 0; }
 .biz { width: 100%; }

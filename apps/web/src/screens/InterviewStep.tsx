@@ -22,7 +22,7 @@ export function ProfileView({ p }: { p: BrandProfile }) {
   );
 }
 
-export function InterviewStep({ business, hasProfile, onChanged, onContinue }: { business: Business; hasProfile: boolean; onChanged: () => Promise<unknown>; onContinue: () => void }) {
+export function InterviewStep({ business, hasProfile, onChanged, onContinue, onProgress }: { business: Business; hasProfile: boolean; onChanged: () => Promise<unknown>; onContinue: () => void; onProgress?: (answered: number) => void }) {
   const [profile, setProfile] = useState<BrandProfile | null>(null);
   const [session, setSession] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatTurn[]>([]);
@@ -51,13 +51,15 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue }: {
     else setChat((c) => [...c, { role: "assistant", content: r.question }]);
   };
 
+  const answered = chat.filter((c) => c.role === "user").length;
+  useEffect(() => { onProgress?.(answered); }, [answered, onProgress]);
+
   if (profile && !session) {
     return (<><ProfileView p={profile} /><div className="actions"><button onClick={onContinue}>Continue to strategy</button><button className="secondary" onClick={start} disabled={busy}>Redo interview</button></div>{error && <p role="alert" className="error">{error}</p>}</>);
   }
   if (!session) {
     return (<div className="card hero"><div className="card-head"><h3><Icon name="chat" /> AI interview</h3></div><p className="lead">Answer a few short questions so the AI can learn your brand. It takes about 5 minutes.</p>{error && <p role="alert" className="error">{error}</p>}<button onClick={start} disabled={busy}>{busy ? "Starting..." : "Start interview"}</button></div>);
   }
-  const answered = chat.filter((c) => c.role === "user").length;
   return (
     <div className="card">
       <div className="card-head"><h3><Icon name="chat" /> AI interview</h3><span className="badge brand">{answered} answered</span></div>

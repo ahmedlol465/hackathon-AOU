@@ -12,6 +12,14 @@ const PATHS: Record<string, string> = {
   target: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 16a4 4 0 100-8 4 4 0 000 8z",
   cal: "M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zM4 10h16M9 3v4M15 3v4",
   pen: "M4 20l4-1 11-11-3-3L5 16l-1 4z",
+  home: "M4 11l8-7 8 7v9a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1v-9z",
+  store: "M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9a3 3 0 006 0 3 3 0 006 0 3 3 0 004 0M9 20v-6h6v6",
+  wand: "M5 19L17 7M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1 1-2zM18 12l.7 1.3L20 14l-1.3.7L18 16l-.7-1.3L16 14l1.3-.7L18 12z",
+  chart: "M4 20V10M10 20V4M16 20v-8M22 20H2",
+  gear: "M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L5 8.500 3 8l-1 3 2 1v2l-2 1 1 3 2-.5L6.500 18.500 6 20.500l3 1 1-2h2l1 2 3-1-.5-2 1.500-1.500 2 .5 1-3-2-1v-2z",
+  bell: "M6 17V11a6 6 0 1112 0v6l2 2H4l2-2zM10 21h4",
+  search: "M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5",
+  bot: "M12 3v3M6 8h12a2 2 0 012 2v7a2 2 0 01-2 2H6a2 2 0 01-2-2v-7a2 2 0 012-2zM9 13v1M15 13v1M9 17h6",
   image: "M4 5h16v14H4V5zM4 16l5-5 4 4 3-3 4 4M9 9.5a1 1 0 100-2 1 1 0 000 2z",
 };
 
@@ -37,11 +45,15 @@ export function Empty({ icon, title, children }: { icon: string; title: string; 
     <div className="empty">
       <div className="empty-icon"><Icon name={icon} size={26} /></div>
       <h3>{title}</h3>
-      {children && <p className="muted">{children}</p>}
+      {children && <div className="muted empty-body">{children}</div>}
     </div>
   );
 }
 
 export function PageTitle({ title, sub }: { title: string; sub?: string }) {
   return (<div className="page-title"><h2>{title}</h2>{sub && <p className="muted">{sub}</p>}</div>);
+}
+
+export function Soon({ children = "Coming soon" }: { children?: ReactNode }) {
+  return <span className="soon">{children}</span>;
 }

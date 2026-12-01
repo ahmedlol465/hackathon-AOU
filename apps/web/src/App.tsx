@@ -1,18 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Business } from "@aou/shared";
 import { api, getToken, getUser, setToken, setUser } from "./api";
+import { useBusinessData, type Page } from "./data";
 import { Auth } from "./screens/Auth";
-import { BusinessHome, type Progress, type Tab } from "./screens/BusinessHome";
+import { Analytics } from "./screens/Analytics";
+import { Business as BusinessPage } from "./screens/Business";
 import { BusinessList } from "./screens/BusinessList";
-import { Icon } from "./ui";
+import { CalendarPage } from "./screens/Calendar";
+import { Dashboard } from "./screens/Dashboard";
+import { Media } from "./screens/Media";
+import { Settings } from "./screens/Settings";
+import { Strategy as StrategyPage } from "./screens/Strategy";
+import { Studio } from "./screens/Studio";
+import { Icon, Soon } from "./ui";
+
+const NAV: { key: Page; label: string; icon: string }[] = [
+  { key: "dashboard", label: "Dashboard", icon: "grid" },
+  { key: "business", label: "My Business", icon: "store" },
+  { key: "strategy", label: "Strategy", icon: "target" },
+  { key: "studio", label: "Content Studio", icon: "wand" },
+  { key: "calendar", label: "Calendar", icon: "cal" },
+  { key: "media", label: "Media", icon: "image" },
+  { key: "analytics", label: "Analytics", icon: "chart" },
+  { key: "settings", label: "Settings", icon: "gear" },
+];
 
 export function App() {
   const [authed, setAuthed] = useState(!!getToken());
   const [businesses, setBusinesses] = useState<Business[] | null>(null);
   const [current, setCurrent] = useState<Business | null>(null);
-  const [tab, setTab] = useState<Tab>("brand");
-  const [progress, setProgress] = useState<Progress | null>(null);
-  const [review, setReview] = useState(0);
+  const [page, setPage] = useState<Page>("dashboard");
+  const { d, refresh } = useBusinessData(current);
+  const user = getUser();
 
   const auto = useRef(false);
   const load = useCallback(async () => {
@@ -20,97 +39,93 @@ export function App() {
       const l = await api.listBusinesses();
       setBusinesses(l);
       if (!auto.current && l.length === 1) { auto.current = true; setCurrent(l[0]!); }
-    } catch { setToken(null); setAuthed(false); }
+    } catch { setToken(null); setUser(null); setAuthed(false); }
   }, []);
   useEffect(() => { if (authed) void load(); }, [authed, load]);
 
-  // Posts waiting for the owner's review, shown as a badge on the Posts link.
-  useEffect(() => {
-    if (!current) { setReview(0); return; }
-    let live = true;
-    void api.posts(current.id).then((p) => { if (live) setReview(p.filter((x) => x.status === "draft_ready").length); }, () => undefined);
-    return () => { live = false; };
-  }, [current, tab]);
-
   if (!authed) return <Auth onDone={() => setAuthed(true)} />;
-  const signOut = () => { setToken(null); setUser(null); setAuthed(false); setCurrent(null); setBusinesses(null); setProgress(null); };
-  const open = (b: Business | null, t: Tab = "brand") => { setCurrent(b); setTab(t); setProgress(null); };
-  const user = getUser();
-  const done = progress ? [progress.profile, progress.strategyApproved, progress.calendarApproved].filter(Boolean).length : 0;
 
-  const steps: [Tab, string, boolean][] = [
-    ["brand", "Brand interview", !!progress?.profile],
-    ["strategy", "Strategy", !!progress?.strategyApproved],
-    ["calendar", "Calendar", !!progress?.calendarApproved],
-    ["posts", "Posts", false],
-  ];
-  const go = (t: Tab) => () => setTab(t);
+  const signOut = () => { setToken(null); setUser(null); setAuthed(false); setCurrent(null); setBusinesses(null); setPage("dashboard"); };
+  const go = (p: Page) => setPage(p);
+  const review = d.posts.filter((p) => p.status === "draft_ready").length;
+  const initial = (user?.name ?? "?").slice(0, 1).toUpperCase();
 
   return (
     <div className="app">
-      <aside className="sidebar" aria-label="Sidebar">
-        <button className="brandmark" onClick={() => open(null)} aria-label="Home">
-          <span className="logo"><Icon name="logo" size={16} /></span><span>aou</span>
-        </button>
-
-        <nav className="side-scroll">
-          <p className="side-label">Businesses</p>
-          <ul className="side-list">
-            {(businesses ?? []).map((b) => (
-              <li key={b.id}>
-                <button className={`side-item${current?.id === b.id ? " active" : ""}`} onClick={() => open(b)}>
-                  <span className="mini-avatar">{b.name.slice(0, 1).toUpperCase()}</span><span className="grow">{b.name}</span>
-                </button>
-              </li>
-            ))}
-            <li><button className="side-item add" onClick={() => open(null)}><Icon name="plus" size={16} /> <span className="grow">New business</span></button></li>
-          </ul>
-
-          {current && (
-            <>
-              <p className="side-label">Setup <span className="side-count">{done} of 3 done</span></p>
-              <div className="side-progress" aria-hidden="true"><i style={{ width: `${(done / 3) * 100}%` }} /></div>
-              <ul className="side-list">
-                {steps.map(([k, label, ok], i) => (
-                  <li key={k}>
-                    <button className={`side-item${tab === k ? " active" : ""}`} onClick={go(k)}>
-                      <span className={`side-num${ok ? " ok" : ""}`}>{ok ? <Icon name="check" size={12} /> : i + 1}</span>
-                      <span className="grow">{label}</span>
-                      {k === "posts" && review > 0 && <span className="pill-count" title="Posts waiting for review">{review}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-
-              <p className="side-label">Quick links</p>
-              <ul className="side-list">
-                <li><button className="side-item" onClick={() => open(null)}><Icon name="grid" size={16} /><span className="grow">Dashboard</span></button></li>
-                <li><button className={`side-item${tab === "calendar" ? " active" : ""}`} onClick={go("calendar")}><Icon name="cal" size={16} /><span className="grow">Calendar</span></button></li>
-                <li><button className="side-item" onClick={go("posts")}><Icon name="image" size={16} /><span className="grow">Posts and images</span></button></li>
-                <li><button className={`side-item${tab === "settings" ? " active" : ""}`} onClick={go("settings")}><Icon name="user" size={16} /><span className="grow">Settings</span></button></li>
-              </ul>
-            </>
-          )}
+      <aside className="sidebar">
+        <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>AI Marketing OS</span></div>
+        <nav className="side-nav" aria-label="Main">
+          {NAV.map((n) => {
+            const disabled = !current && n.key !== "dashboard" && n.key !== "business";
+            return (
+              <button key={n.key} className={`side-item${page === n.key ? " active" : ""}`} disabled={disabled} title={disabled ? "Pick a business first" : n.label} onClick={() => go(n.key)}>
+                <Icon name={n.icon} size={17} /><span className="grow">{n.label}</span>
+                {n.key === "studio" && review > 0 && <span className="pill-count" title="Posts waiting for review">{review}</span>}
+              </button>
+            );
+          })}
         </nav>
-
+        <div className="upgrade">
+          <strong>Upgrade to Pro <Soon /></strong>
+          <p>More brands, more posts, team seats.</p>
+          <button disabled title="Coming soon">Upgrade</button>
+        </div>
         <div className="side-foot">
-          <div className="side-user">
-            <span className="mini-avatar round">{(user?.name ?? "?").slice(0, 1).toUpperCase()}</span>
-            <span className="grow"><strong>{user?.name ?? "Account"}</strong><small>{user?.email ?? ""}</small></span>
-          </div>
-          <button className="side-item" onClick={signOut} aria-label="Sign out"><Icon name="out" size={16} /><span className="grow hide-sm">Sign out</span></button>
+          <span className="mini-avatar round">{initial}</span>
+          <span className="grow side-user"><strong>{user?.name ?? "Account"}</strong><small>{user?.email ?? ""}</small></span>
+          <button className="icon-btn light" onClick={signOut} title="Sign out" aria-label="Sign out"><Icon name="out" size={16} /></button>
         </div>
       </aside>
 
-      <main className="content">
-        <div className="page">
-          {current ? (
-            <BusinessHome key={current.id} business={current} tab={tab} setTab={setTab} progress={progress} setProgress={setProgress} onSignOut={signOut} />
+      <div className="main">
+        <header className="topbar">
+          <label className="search" title="Search is coming soon">
+            <Icon name="search" size={15} />
+            <input placeholder="Search anything..." disabled aria-label="Search (coming soon)" />
+            <Soon />
+          </label>
+          <div className="top-right">
+            <select
+              className="biz-select"
+              aria-label="Current business"
+              value={current?.id ?? ""}
+              onChange={(e) => {
+                if (e.target.value === "__new") { setCurrent(null); setPage("dashboard"); return; }
+                setCurrent((businesses ?? []).find((x) => x.id === e.target.value) ?? null);
+              }}
+            >
+              <option value="" disabled>{businesses?.length ? "Pick a business" : "No business yet"}</option>
+              {(businesses ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              <option value="__new">+ New business</option>
+            </select>
+            <button className="icon-btn" disabled title="Notifications (coming soon)" aria-label="Notifications (coming soon)"><Icon name="bell" size={17} /></button>
+            <button className="user-chip" onClick={() => go("settings")} title="Account settings">
+              <span className="mini-avatar round">{initial}</span><span className="hide-sm">{user?.name ?? "Account"}</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="content">
+          {!current ? (
+            <BusinessList
+              businesses={businesses}
+              onOpen={(b) => { setCurrent(b); setPage("dashboard"); }}
+              onCreated={(b) => { setBusinesses((l) => [...(l ?? []), b]); setCurrent(b); setPage("business"); }}
+            />
           ) : (
-            <BusinessList businesses={businesses} onOpen={(b) => open(b)} onCreated={(b) => { setBusinesses((l) => [...(l ?? []), b]); open(b); }} />
+            <>
+              {page === "dashboard" && <Dashboard name={user?.name ?? "there"} business={current} d={d} go={go} />}
+              {page === "business" && <BusinessPage business={current} d={d} refresh={refresh} go={go} />}
+              {page === "strategy" && <StrategyPage business={current} d={d} refresh={refresh} go={go} />}
+              {page === "studio" && <Studio business={current} d={d} refresh={refresh} />}
+              {page === "calendar" && <CalendarPage business={current} d={d} refresh={refresh} go={go} />}
+              {page === "media" && <Media d={d} refresh={refresh} />}
+              {page === "analytics" && <Analytics />}
+              {page === "settings" && <Settings business={current} onRedo={() => go("business")} onSignOut={signOut} />}
+            </>
           )}
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

@@ -1,7 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { api, setToken, setUser } from "../api";
 import { useAction } from "../hooks";
-import { Icon } from "../ui";
+import { Icon, Soon } from "../ui";
+
+const POINTS = [
+  "Intelligent strategy and planning",
+  "Multi-agent content generation",
+  "Brand-aware creative design",
+  "You approve everything before it goes out",
+];
 
 export function Auth({ onDone }: { onDone: () => void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -19,30 +26,37 @@ export function Auth({ onDone }: { onDone: () => void }) {
   return (
     <div className="auth-wrap">
       <section className="auth-hero">
-        <div className="brandmark"><span className="logo"><Icon name="logo" size={18} /></span><span>AI Marketing OS</span></div>
-        <div>
-          <h1>Your AI marketing team, on autopilot.</h1>
-          <p>Tell it about your business once. It builds the strategy, plans the calendar and writes the posts. You approve.</p>
+        <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>AI Marketing OS</span></div>
+        <div className="auth-hero-mid">
+          <h1>Your AI-Powered Marketing Team</h1>
+          <p className="auth-tag">Plan. Create. Grow.</p>
           <ul className="auth-points">
-            {["Brand interview in 5 minutes", "Strategy and 4-week calendar", "Posts with images, ready to review"].map((t) => (<li key={t}><span className="dot"><Icon name="check" size={14} /></span>{t}</li>))}
+            {POINTS.map((t) => (<li key={t}><span className="dot"><Icon name="check" size={12} /></span>{t}</li>))}
           </ul>
         </div>
-        <small style={{ color: "#aab1d6" }}>You stay in control. Nothing is published without your approval.</small>
+        <div className="auth-bars" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
       </section>
       <section className="auth-panel">
         <div className="auth card">
-          <h2>{mode === "login" ? "Welcome back" : "Create your account"}</h2>
-          <p className="muted">{mode === "login" ? "Sign in to your account" : "Start with a free account"}</p>
+          <h2>{mode === "login" ? "Welcome Back" : "Create your account"}</h2>
+          <p className="muted">{mode === "login" ? "Sign in to your account" : "Tell the AI about your business once. It does the rest."}</p>
           <form onSubmit={submit}>
-            {mode === "register" && (<label>Your name<input value={name} onChange={(e) => setName(e.target.value)} required /></label>)}
+            {mode === "register" && (<label>Your name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} /></label>)}
             <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
             <label>Password<input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
             {error && <p role="alert" className="error">{error}</p>}
-            <button style={{ width: "100%", marginTop: 8 }} disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
+            <button className="block" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
           </form>
-          <p style={{ marginTop: 16 }}>
+          <div className="auth-alt">
+            <span className="muted">or continue with</span>
+            <div className="auth-providers">
+              <button className="secondary" disabled title="Coming soon">Google <Soon /></button>
+              <button className="secondary" disabled title="Coming soon">Microsoft <Soon /></button>
+            </div>
+          </div>
+          <p className="auth-switch">
             <button className="link" onClick={() => { clear(); setMode(mode === "login" ? "register" : "login"); }}>
-              {mode === "login" ? "New here? Create an account" : "Have an account? Sign in"}
+              {mode === "login" ? "Don't have an account? Create an account" : "Have an account? Sign in"}
             </button>
           </p>
         </div>

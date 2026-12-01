@@ -75,13 +75,13 @@ describe("web app, end to end against the real API", () => {
     await u.click(screen.getByRole("button", { name: "Approve strategy" }));
 
     await u.click(await screen.findByRole("button", { name: "Generate calendar" }));
-    expect(await screen.findByText("Meet the roaster")).toBeInTheDocument();
+    expect((await screen.findAllByText("Meet the roaster")).length).toBeGreaterThan(0);
     await u.click(screen.getAllByRole("button", { name: "Edit" })[0]!);
     const topic = screen.getByLabelText("Topic");
     await u.clear(topic);
     await u.type(topic, "Meet our head roaster");
     await u.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Meet our head roaster")).toBeInTheDocument();
+    expect((await screen.findAllByText("Meet our head roaster")).length).toBeGreaterThan(0);
     await u.click(screen.getByRole("button", { name: "Approve calendar" }));
 
     expect(await screen.findByText("From your calendar")).toBeInTheDocument();

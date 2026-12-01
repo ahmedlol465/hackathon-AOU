@@ -19,10 +19,10 @@ LLM: set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for any OpenAI-compatible AP
 
 Use `npm run dev:api` instead of the demo API for the real LLM/DB setup. Production: `npm run build:web` creates `apps/web/dist` (static files). Serve it behind the same host as the API under `/api`, or add CORS to the API.
 
-Screens: register/login, business list and creation, AI interview chat, brand profile, strategy (generate, approve), calendar (generate, edit rows, approve), posts (request, live status, approve/reject, retry on failure), images (generate, approve/reject). Tabs show a check mark for finished steps.
+Screens: sign-in/register (dark hero + form), dashboard (real counts, upcoming content, placeholders for engagement/followers/charts), business onboarding (stepper + AI interview chat), strategy (overview + calendar side card, approve/regenerate), content studio (pipeline stepper, live progress, ideas, request form, post cards, review screen), media (image generation with large preview and thumbnails), content calendar (month grid + all-entries table, generate/edit/approve), analytics (placeholder page), settings. Anything the backend cannot do yet is shown disabled with a "coming soon" pill, never with fake data.
 
-### Design system (phase 6e: dense dashboard with sidebar)
-Warm paper background, ink outlines, hard offset shadows, bold pastel colour blocks, Fraunces (headings) and Inter (body), self-hosted via @fontsource. Tokens (colour, type scale, spacing, radius, shadow) are CSS variables at the top of `apps/web/src/styles.css`. Shared pieces are in `apps/web/src/ui.tsx` (Icon, Loading skeleton, Empty state, PageTitle). Layout: top bar with business switcher, a left journey rail (Brand, Strategy, Calendar, Posts), cards, chips and status badges. Below 900px the rail becomes a horizontal strip; below 640px it shrinks to the active step and the calendar table becomes stacked cards.
+### Design system (phase 6f: mockup redesign)
+Indigo accent (#5b4bff), dark navy sidebar with icon+label nav (Dashboard, My Business, Strategy, Content Studio, Calendar, Media, Analytics, Settings), lavender page background, white rounded cards, Inter (self-hosted via @fontsource). Tokens are CSS variables at the top of `apps/web/src/styles.css`. Shared pieces are in `apps/web/src/ui.tsx` (Icon, Loading skeleton, Empty state, PageTitle, Soon pill). `apps/web/src/data.ts` loads all data for the selected business and polls while post agents work. Top bar: search (placeholder), business switcher, notifications (placeholder), account. Below 900px the sidebar becomes a horizontal nav row; below 640px the calendar table becomes stacked cards.
 
 ## API
 - `POST /auth/register`, `POST /auth/login` -> `{ token }`

@@ -262,3 +262,8 @@ th { background: var(--paper-2); border-color: var(--line); } td.date { font-fam
 @media (max-width: 640px) { .step:not(.active) .txt { display: none; } .step .txt { display: inline; } .step.active .txt { display: inline; } .stepper { overflow-x: auto; } }
 .idea-date { min-width: 96px; }
 .image figcaption button { box-shadow: none; }
+
+/* layout fixes: grid children must be allowed to shrink (phone overflow) */
+.workspace { grid-template-columns: minmax(0, 1fr) !important; }
+.workspace > *, .content, .page { min-width: 0; }
+.biz { width: 100%; }

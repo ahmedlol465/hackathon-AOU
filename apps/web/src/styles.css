@@ -281,3 +281,8 @@ th { background: var(--paper-2); border-color: var(--line); padding: 7px 10px; }
 }
 @media (max-width: 640px) { .facts, .stats { grid-template-columns: 1fr; } .step .txt small { display: none; } .step:not(.active) .txt { display: none; } .step:not(.active) { flex: none; } }
 .crumb { justify-content: flex-start; }
+
+/* layout fixes: grid children must be allowed to shrink (phone overflow) */
+.workspace { grid-template-columns: minmax(0, 1fr) !important; }
+.workspace > *, .content, .page { min-width: 0; }
+.biz { width: 100%; }

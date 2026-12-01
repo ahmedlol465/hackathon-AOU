@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import type { Business } from "@aou/shared";
 import { api } from "../api";
 import { CalendarStep } from "./CalendarStep";
 import { InterviewStep } from "./InterviewStep";
 import { PostsStep } from "./PostsStep";
 import { StrategyStep } from "./StrategyStep";
+import { Settings } from "./Settings";
 import { Icon, Loading } from "../ui";
 
-type Tab = "brand" | "strategy" | "calendar" | "posts";
+export type Tab = "brand" | "strategy" | "calendar" | "posts" | "settings";
 export interface Progress { profile: boolean; strategyApproved: boolean; calendarApproved: boolean }
 
-export function BusinessHome({ business }: { business: Business }) {
-  const [tab, setTab] = useState<Tab>("brand");
-  const [progress, setProgress] = useState<Progress | null>(null);
+export function BusinessHome({ business, tab, setTab, progress, setProgress, onSignOut }: { business: Business; tab: Tab; setTab: (t: Tab) => void; progress: Progress | null; setProgress: (p: Progress) => void; onSignOut: () => void }) {
 
   const refresh = useCallback(async () => {
     const [profile, strategy, calendar] = await Promise.all([
@@ -22,7 +21,7 @@ export function BusinessHome({ business }: { business: Business }) {
     ]);
     setProgress({ profile, strategyApproved: strategy, calendarApproved: calendar });
     return { profile, strategy, calendar };
-  }, [business.id]);
+  }, [business.id, setProgress]);
 
   useEffect(() => {
     void refresh().then((p) => setTab(!p.profile ? "brand" : !p.strategy ? "strategy" : !p.calendar ? "calendar" : "posts"));
@@ -65,6 +64,7 @@ export function BusinessHome({ business }: { business: Business }) {
           {tab === "strategy" && <StrategyStep business={business} hasProfile={progress.profile} onChanged={refresh} onContinue={() => setTab("calendar")} />}
           {tab === "calendar" && <CalendarStep business={business} strategyApproved={progress.strategyApproved} onChanged={refresh} onContinue={() => setTab("posts")} />}
           {tab === "posts" && <PostsStep business={business} strategyApproved={progress.strategyApproved} />}
+          {tab === "settings" && <Settings business={business} onRedo={() => setTab("brand")} onSignOut={onSignOut} />}
         </>
       )}
       </div>

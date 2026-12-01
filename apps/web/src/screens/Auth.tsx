@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, setToken } from "../api";
+import { api, setToken, setUser } from "../api";
 import { useAction } from "../hooks";
 import { Icon } from "../ui";
 
@@ -13,7 +13,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const r = await run(() => (mode === "login" ? api.login(email, password) : api.register(email, password, name)));
-    if (r) { setToken(r.token); onDone(); }
+    if (r) { setToken(r.token); setUser(r.user); onDone(); }
   };
 
   return (

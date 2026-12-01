@@ -21,7 +21,7 @@ Use `npm run dev:api` instead of the demo API for the real LLM/DB setup. Product
 
 Screens: register/login, business list and creation, AI interview chat, brand profile, strategy (generate, approve), calendar (generate, edit rows, approve), posts (request, live status, approve/reject, retry on failure), images (generate, approve/reject). Tabs show a check mark for finished steps.
 
-### Design system "Studio" (phase 6c)
+### Design system (phase 6e: dense dashboard with sidebar)
 Warm paper background, ink outlines, hard offset shadows, bold pastel colour blocks, Fraunces (headings) and Inter (body), self-hosted via @fontsource. Tokens (colour, type scale, spacing, radius, shadow) are CSS variables at the top of `apps/web/src/styles.css`. Shared pieces are in `apps/web/src/ui.tsx` (Icon, Loading skeleton, Empty state, PageTitle). Layout: top bar with business switcher, a left journey rail (Brand, Strategy, Calendar, Posts), cards, chips and status badges. Below 900px the rail becomes a horizontal strip; below 640px it shrinks to the active step and the calendar table becomes stacked cards.
 
 ## API

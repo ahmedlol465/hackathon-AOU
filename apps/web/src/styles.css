@@ -286,3 +286,38 @@ th { background: var(--paper-2); border-color: var(--line); padding: 7px 10px; }
 .workspace { grid-template-columns: minmax(0, 1fr) !important; }
 .workspace > *, .content, .page { min-width: 0; }
 .biz { width: 100%; }
+
+/* ===== Sidebar (phase 6e) ===== */
+.app { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }
+.sidebar { background: #fff; border-right: 1px solid var(--line); height: 100vh; position: sticky; top: 0; display: flex; flex-direction: column; padding: 14px 12px; gap: 10px; }
+.sidebar .brandmark { padding: 4px 8px; }
+.side-scroll { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px 8px; }
+.side-label { display: flex; justify-content: space-between; align-items: center; margin: 14px 8px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
+.side-count { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.side-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.side-item { width: 100%; justify-content: flex-start; background: none; color: var(--ink-2); border: 0; padding: 7px 8px; border-radius: 6px; font-weight: 500; font-size: 13.5px; text-align: left; gap: 10px; }
+.side-item:hover:not(:disabled) { background: var(--paper-2); color: var(--ink); }
+.side-item.active { background: #eaf1ff; color: var(--coral-d); font-weight: 650; }
+.side-item.add { color: var(--coral-d); }
+.grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.mini-avatar { width: 22px; height: 22px; border-radius: 6px; background: var(--lilac); color: var(--ink); display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; }
+.mini-avatar.round { border-radius: 99px; width: 30px; height: 30px; font-size: 13px; background: #dbe7ff; }
+.side-num { width: 20px; height: 20px; border-radius: 99px; border: 1px solid var(--line); display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; background: #fff; }
+.side-num.ok { background: #16a34a; border-color: #16a34a; color: #fff; }
+.side-item.active .side-num:not(.ok) { background: var(--coral); border-color: var(--coral); color: #fff; }
+.pill-count { background: var(--coral); color: #fff; border-radius: 99px; font-size: 11px; font-weight: 700; padding: 0 7px; line-height: 18px; }
+.side-progress { height: 4px; background: var(--paper-2); border-radius: 99px; margin: 0 8px 8px; overflow: hidden; }
+.side-progress i { display: block; height: 100%; background: #16a34a; }
+.side-foot { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 4px; }
+.side-user { display: flex; align-items: center; gap: 10px; padding: 4px 8px; min-width: 0; }
+.side-user strong { display: block; font-size: 13px; line-height: 1.2; } .side-user small { display: block; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+/* The step bar duplicates the sidebar on desktop; keep it for small screens only. */
+.stepper { display: none; }
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar { height: auto; position: sticky; z-index: 10; flex-direction: row; align-items: center; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .side-scroll, .side-user { display: none; }
+  .side-foot { margin-left: auto; border: 0; padding: 0; }
+  .stepper { display: flex; }
+}
+.sidebar .brandmark { justify-content: flex-start; }

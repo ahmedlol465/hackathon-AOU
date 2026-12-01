@@ -43,6 +43,8 @@ async function raw(method: string, path: string, body?: unknown): Promise<Respon
 }
 const json = async <T,>(method: string, path: string, body?: unknown) => (await raw(method, path, body)).json() as Promise<T>;
 
+export const getUser = (): { name: string; email: string } | null => { try { return JSON.parse(localStorage.getItem("aou_user") ?? "null"); } catch { return null; } };
+export const setUser = (u: { name: string; email: string } | null) => { if (u) localStorage.setItem("aou_user", JSON.stringify({ name: u.name, email: u.email })); else localStorage.removeItem("aou_user"); };
 export interface AuthResult { token: string; user: { id: string; email: string; name: string } }
 
 export const api = {

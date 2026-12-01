@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import type { Business, BusinessInput, BrandProfile, ChatTurn, InterviewSession } from "@aou/shared";
+import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Strategy, StoredStrategy } from "@aou/shared";
 import type { Store, User } from "../store.js";
-import { brandProfiles, businesses, interviewSessions, users } from "./schema.js";
+import { brandProfiles, businesses, calendarEntries, interviewSessions, strategies, users } from "./schema.js";
 
 type DB = PgDatabase<PgQueryResultHKT>;
 type BizRow = typeof businesses.$inferSelect;
@@ -17,6 +17,11 @@ const toBiz = (r: BizRow): Business => ({
 const toSession = (r: typeof interviewSessions.$inferSelect): InterviewSession => ({
   id: r.id, businessId: r.businessId, status: r.status === "done" ? "done" : "active",
   transcript: r.transcript as ChatTurn[],
+});
+
+const toEntry = (r: typeof calendarEntries.$inferSelect): CalendarEntry => ({
+  id: r.id, businessId: r.businessId, date: r.date, channel: r.channel, pillar: r.pillar, topic: r.topic,
+  status: r.status === "approved" ? "approved" : "draft",
 });
 
 export class PgStore implements Store {
@@ -64,5 +69,37 @@ export class PgStore implements Store {
   async getProfile(businessId: string) {
     const r = (await this.db.select().from(brandProfiles).where(eq(brandProfiles.businessId, businessId)))[0];
     return r ? (r.profile as BrandProfile) : null;
+  }
+  async saveStrategy(businessId: string, strategy: Strategy, status: ApprovalStatus) {
+    await this.db.insert(strategies).values({ businessId, strategy, status })
+      .onConflictDoUpdate({ target: strategies.businessId, set: { strategy, status, updatedAt: sql`now()` } });
+  }
+  async getStrategy(businessId: string): Promise<StoredStrategy | null> {
+    const r = (await this.db.select().from(strategies).where(eq(strategies.businessId, businessId)))[0];
+    return r ? { strategy: r.strategy as Strategy, status: r.status === "approved" ? "approved" : "draft" } : null;
+  }
+  async replaceCalendar(businessId: string, entries: NewCalendarEntry[]) {
+    await this.db.delete(calendarEntries).where(eq(calendarEntries.businessId, businessId));
+    if (entries.length)
+      await this.db.insert(calendarEntries).values(entries.map((e) => ({ ...e, id: randomUUID(), businessId, status: "draft" })));
+    return this.listCalendar(businessId);
+  }
+  async listCalendar(businessId: string) {
+    return (await this.db.select().from(calendarEntries).where(eq(calendarEntries.businessId, businessId))
+      .orderBy(asc(calendarEntries.date))).map(toEntry);
+  }
+  async getEntry(id: string) {
+    const r = (await this.db.select().from(calendarEntries).where(eq(calendarEntries.id, id)))[0];
+    return r ? toEntry(r) : null;
+  }
+  async updateEntry(id: string, patch: EntryPatch) {
+    const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+    if (Object.keys(set).length) await this.db.update(calendarEntries).set(set).where(eq(calendarEntries.id, id));
+    return this.getEntry(id);
+  }
+  async approveCalendar(businessId: string) {
+    const rows = await this.db.update(calendarEntries).set({ status: "approved" })
+      .where(and(eq(calendarEntries.businessId, businessId), eq(calendarEntries.status, "draft"))).returning();
+    return rows.length;
   }
 }

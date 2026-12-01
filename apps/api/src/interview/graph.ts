@@ -16,9 +16,12 @@ const sys = (b: Business) =>
   `Ask ONE short question at a time. Cover: what they sell, audience, tone of voice, what makes them different, competitors, goals, colors.`;
 
 export function extractJson(text: string): unknown {
-  const m = text.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error("no JSON in model output");
-  return JSON.parse(m[0]);
+  const start = text.search(/[{[]/);
+  if (start < 0) throw new Error("no JSON in model output");
+  const close = text[start] === "{" ? "}" : "]";
+  const end = text.lastIndexOf(close);
+  if (end <= start) throw new Error("no JSON in model output");
+  return JSON.parse(text.slice(start, end + 1));
 }
 
 export function buildInterviewGraph(llm: LLMProvider) {

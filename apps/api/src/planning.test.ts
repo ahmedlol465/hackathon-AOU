@@ -1,0 +1,81 @@
+import request from "supertest";
+import { describe, expect, it } from "vitest";
+import { createApp } from "./app.js";
+import { MockProvider, type LlmMessage } from "./llm.js";
+import { addDays } from "./planning.js";
+import { MemoryStore } from "./store.js";
+
+const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
+const strat = { positioning: "p", pillars: [{ name: "Tips", description: "d" }, { name: "Promo", description: "d" }], channels: ["instagram", "facebook"], postsPerWeek: 3, kpis: ["reach"] };
+const cal = [
+  { day: 0, channel: "instagram", pillar: "Tips", topic: "t1" },
+  { day: 2, channel: "facebook", pillar: "Promo", topic: "t2" },
+  { day: 3, channel: "tiktok", pillar: "Tips", topic: "bad channel" },
+  { day: 4, channel: "instagram", pillar: "Nope", topic: "bad pillar" },
+  { day: 40, channel: "instagram", pillar: "Tips", topic: "out of window" },
+];
+const llmFn = (m: LlmMessage[]) => {
+  const sys = m[0]?.content ?? "";
+  if (sys.startsWith("You are a marketing strategist")) return JSON.stringify(strat);
+  if (sys.startsWith("You plan a social")) return JSON.stringify(cal);
+  return "q";
+};
+
+async function setup(withProfile = true) {
+  const store = new MemoryStore();
+  const app = createApp(store, cfg, new MockProvider(llmFn));
+  const reg = (e: string) => request(app).post("/auth/register").send({ email: e, password: "password123", name: "N" });
+  const t1 = (await reg("a@x.com")).body.token as string;
+  const t2 = (await reg("b@x.com")).body.token as string;
+  const a = { authorization: `Bearer ${t1}` };
+  const biz = (await request(app).post("/businesses").set(a).send({ name: "Cafe", industry: "food" })).body;
+  if (withProfile) await store.saveProfile(biz.id, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
+  return { app, a, b: { authorization: `Bearer ${t2}` }, biz };
+}
+
+describe("strategy + calendar", () => {
+  it("full flow: strategy -> approve -> calendar -> edit -> approve", async () => {
+    const { app, a, biz } = await setup();
+    const sp = `/businesses/${biz.id}/strategy`;
+    expect((await request(app).post(`/businesses/${biz.id}/calendar`).set(a).send({ startDate: "2026-12-07" })).body.error).toBe("strategy_not_approved");
+    expect((await request(app).post(sp).set(a)).body.status).toBe("draft");
+    expect((await request(app).post(sp + "/approve").set(a)).body.status).toBe("approved");
+    expect((await request(app).post(sp).set(a)).status).toBe(409);
+
+    const c = await request(app).post(`/businesses/${biz.id}/calendar`).set(a).send({ startDate: "2026-12-07" });
+    expect(c.status).toBe(201);
+    expect(c.body.map((e: { topic: string }) => e.topic)).toEqual(["t1", "t2"]);
+    expect(c.body[0].date).toBe("2026-12-07");
+    expect(c.body[1].date).toBe("2026-12-09");
+
+    const id = c.body[0].id as string;
+    expect((await request(app).patch(`/calendar/${id}`).set(a).send({ topic: "new" })).body.topic).toBe("new");
+    expect((await request(app).patch(`/calendar/${id}`).set(a).send({ channel: "tiktok" })).status).toBe(400);
+    expect((await request(app).patch(`/calendar/${id}`).set(a).send({ date: "2026-02-31" })).status).toBe(400);
+
+    expect((await request(app).post(`/businesses/${biz.id}/calendar/approve`).set(a)).body).toEqual({ approved: 2 });
+    expect((await request(app).patch(`/calendar/${id}`).set(a).send({ topic: "late" })).status).toBe(409);
+    expect((await request(app).post(`/businesses/${biz.id}/calendar`).set(a).send({ startDate: "2026-12-07" })).status).toBe(409);
+    expect((await request(app).post(`/businesses/${biz.id}/calendar/approve`).set(a)).status).toBe(409);
+  });
+
+  it("needs a profile first; other users get 404", async () => {
+    const { app, a, b, biz } = await setup(false);
+    expect((await request(app).post(`/businesses/${biz.id}/strategy`).set(a)).body.error).toBe("interview_required");
+    for (const [m, path] of [["post", "/strategy"], ["get", "/strategy"], ["post", "/strategy/approve"], ["get", "/calendar"], ["post", "/calendar/approve"]] as const)
+      expect((await request(app)[m](`/businesses/${biz.id}${path}`).set(b)).status).toBe(404);
+  });
+
+  it("rejects bad calendar requests", async () => {
+    const { app, a, biz } = await setup();
+    await request(app).post(`/businesses/${biz.id}/strategy`).set(a);
+    await request(app).post(`/businesses/${biz.id}/strategy/approve`).set(a);
+    for (const body of [{}, { startDate: "tomorrow" }, { startDate: "2026-13-01" }, { startDate: "2026-12-07", weeks: 9 }])
+      expect((await request(app).post(`/businesses/${biz.id}/calendar`).set(a).send(body)).status).toBe(400);
+  });
+
+  it("addDays handles month ends and bad dates", () => {
+    expect(addDays("2026-12-30", 3)).toBe("2027-01-02");
+    expect(() => addDays("2026-02-30", 0)).toThrow();
+  });
+});

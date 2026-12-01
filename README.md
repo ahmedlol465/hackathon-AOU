@@ -7,6 +7,7 @@ Stack: React, Node.js, TypeScript, LangChain.js, LangGraph.js, PostgreSQL + pgve
 Status: phase 1 complete. See `docs/`.
 
 ## Status
+Phase 3 done: strategy generation and approvable marketing calendar.
 Phase 2 done: Postgres store, AI interview (LangGraph.js), docker-compose. See `docs/RUNNING.md` for setup and what is verified.
 
 ## Phase 1 (done): foundation
@@ -18,4 +19,4 @@ Storage sits behind a `Store` interface; phase 1 uses an in-memory store, Postgr
     npm test && npm run typecheck && npm run lint
     JWT_SECRET=... npm run dev:api
 
-Next: phase 3, strategy generation and approvable marketing calendar.
+Next: phase 4, chat-requested posts with research and writer agents on BullMQ.

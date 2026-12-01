@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Business, BusinessInput, BrandProfile, ChatTurn, InterviewSession } from "@aou/shared";
+import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Strategy, StoredStrategy } from "@aou/shared";
 
 export interface User { id: string; email: string; name: string; passwordHash: string }
 
@@ -15,6 +15,14 @@ export interface Store {
   saveSession(id: string, transcript: ChatTurn[], status: "active" | "done"): Promise<void>;
   saveProfile(businessId: string, profile: BrandProfile): Promise<void>;
   getProfile(businessId: string): Promise<BrandProfile | null>;
+  saveStrategy(businessId: string, strategy: Strategy, status: ApprovalStatus): Promise<void>;
+  getStrategy(businessId: string): Promise<StoredStrategy | null>;
+  /** Replaces all calendar entries of the business. */
+  replaceCalendar(businessId: string, entries: NewCalendarEntry[]): Promise<CalendarEntry[]>;
+  listCalendar(businessId: string): Promise<CalendarEntry[]>;
+  getEntry(id: string): Promise<CalendarEntry | null>;
+  updateEntry(id: string, patch: EntryPatch): Promise<CalendarEntry | null>;
+  approveCalendar(businessId: string): Promise<number>;
 }
 
 export class MemoryStore implements Store {
@@ -22,6 +30,8 @@ export class MemoryStore implements Store {
   private businesses: Business[] = [];
   private sessions = new Map<string, InterviewSession>();
   private profiles = new Map<string, BrandProfile>();
+  private strategies = new Map<string, StoredStrategy>();
+  private entries: CalendarEntry[] = [];
   async createUser(u: Omit<User, "id">) {
     const email = u.email.toLowerCase();
     if (this.users.has(email)) return null;
@@ -49,4 +59,29 @@ export class MemoryStore implements Store {
   }
   async saveProfile(businessId: string, profile: BrandProfile) { this.profiles.set(businessId, structuredClone(profile)); }
   async getProfile(businessId: string) { const p = this.profiles.get(businessId); return p ? structuredClone(p) : null; }
+  async saveStrategy(businessId: string, strategy: Strategy, status: ApprovalStatus) {
+    this.strategies.set(businessId, structuredClone({ strategy, status }));
+  }
+  async getStrategy(businessId: string) { const x = this.strategies.get(businessId); return x ? structuredClone(x) : null; }
+  async replaceCalendar(businessId: string, entries: NewCalendarEntry[]) {
+    this.entries = this.entries.filter((e) => e.businessId !== businessId);
+    const made = entries.map((e): CalendarEntry => ({ ...e, id: randomUUID(), businessId, status: "draft" }));
+    this.entries.push(...made);
+    return this.listCalendar(businessId);
+  }
+  async listCalendar(businessId: string) {
+    return this.entries.filter((e) => e.businessId === businessId).sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({ ...e }));
+  }
+  async getEntry(id: string) { const e = this.entries.find((x) => x.id === id); return e ? { ...e } : null; }
+  async updateEntry(id: string, patch: EntryPatch) {
+    const e = this.entries.find((x) => x.id === id);
+    if (!e) return null;
+    Object.assign(e, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
+    return { ...e };
+  }
+  async approveCalendar(businessId: string) {
+    const mine = this.entries.filter((e) => e.businessId === businessId && e.status === "draft");
+    mine.forEach((e) => { e.status = "approved"; });
+    return mine.length;
+  }
 }

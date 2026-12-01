@@ -29,3 +29,19 @@ export const brandProfiles = pgTable("brand_profiles", {
   profile: jsonb("profile").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const strategies = pgTable("strategies", {
+  businessId: uuid("business_id").primaryKey(),
+  strategy: jsonb("strategy").notNull(),
+  status: text("status").notNull().default("draft"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+export const calendarEntries = pgTable("calendar_entries", {
+  id: uuid("id").primaryKey(),
+  businessId: uuid("business_id").notNull(),
+  date: text("date").notNull(),
+  channel: text("channel").notNull(),
+  pillar: text("pillar").notNull(),
+  topic: text("topic").notNull(),
+  status: text("status").notNull().default("draft"),
+});

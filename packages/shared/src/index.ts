@@ -44,3 +44,35 @@ export interface InterviewSession {
   transcript: ChatTurn[];
 }
 export const answerInput = z.object({ answer: z.string().min(1).max(4000) });
+
+export const strategy = z.object({
+  positioning: z.string(),
+  pillars: z.array(z.object({ name: z.string(), description: z.string() })).min(1).max(6),
+  channels: z.array(z.string()).min(1).max(5),
+  postsPerWeek: z.number().int().min(1).max(14),
+  kpis: z.array(z.string()).min(1),
+});
+export type Strategy = z.infer<typeof strategy>;
+export type ApprovalStatus = "draft" | "approved";
+export interface StoredStrategy { strategy: Strategy; status: ApprovalStatus }
+
+export interface CalendarEntry {
+  id: string;
+  businessId: string;
+  date: string; // YYYY-MM-DD
+  channel: string;
+  pillar: string;
+  topic: string;
+  status: ApprovalStatus;
+}
+export type NewCalendarEntry = Omit<CalendarEntry, "id" | "businessId" | "status">;
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const calendarRequest = z.object({ startDate: isoDate, weeks: z.number().int().min(1).max(4).default(4) });
+export const entryPatch = z.object({
+  date: isoDate.optional(),
+  channel: z.string().min(1).optional(),
+  pillar: z.string().min(1).optional(),
+  topic: z.string().min(1).max(300).optional(),
+});
+export type EntryPatch = z.infer<typeof entryPatch>;

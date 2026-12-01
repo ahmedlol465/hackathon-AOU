@@ -47,4 +47,28 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     await s.saveProfile(b.id, { ...profile, summary: "s2" });
     expect((await s.getProfile(b.id))?.summary).toBe("s2");
   });
+
+  it("strategy and calendar", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const b = await s.createBusiness(u.id, { name: "Shop", industry: "retail" });
+    const strat = { positioning: "p", pillars: [{ name: "Tips", description: "d" }], channels: ["instagram"], postsPerWeek: 3, kpis: ["reach"] };
+    expect(await s.getStrategy(b.id)).toBeNull();
+    await s.saveStrategy(b.id, strat, "draft");
+    await s.saveStrategy(b.id, strat, "approved");
+    expect((await s.getStrategy(b.id))?.status).toBe("approved");
+
+    const made = await s.replaceCalendar(b.id, [
+      { date: "2026-12-10", channel: "instagram", pillar: "Tips", topic: "b" },
+      { date: "2026-12-03", channel: "instagram", pillar: "Tips", topic: "a" },
+    ]);
+    expect(made.map((e) => e.topic)).toEqual(["a", "b"]);
+    expect(made.every((e) => e.status === "draft")).toBe(true);
+    const upd = await s.updateEntry(made[0]!.id, { topic: "a2" });
+    expect(upd?.topic).toBe("a2");
+    expect(upd?.date).toBe("2026-12-03");
+    expect((await s.getEntry(made[1]!.id))?.topic).toBe("b");
+    expect(await s.approveCalendar(b.id)).toBe(2);
+    expect(await s.approveCalendar(b.id)).toBe(0);
+    expect((await s.replaceCalendar(b.id, [])).length).toBe(0);
+  });
 });

@@ -29,6 +29,7 @@ if (process.env.DATABASE_URL) {
 }
 
 const llmCfg = llmConfigFromEnv();
+if (!llmCfg) console.warn("*** LLM_API_KEY is not set: every AI feature (interview, strategy, calendar, posts) will fail. Add it to .env, load .env, and restart. Or run `npm run demo:api` for a no-key demo. ***");
 const llm: LLMProvider = llmCfg
   ? new OpenAICompatibleProvider(llmCfg)
   : { complete: async () => { throw new Error("LLM_API_KEY not set"); } };

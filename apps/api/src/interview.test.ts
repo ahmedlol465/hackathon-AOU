@@ -67,6 +67,14 @@ describe("interview", () => {
     expect(r.status).toBe(502);
     expect(r.body).toEqual({ error: "llm_failed" });
   });
+
+  it("says so plainly when no LLM key is configured", async () => {
+    const none = { complete: async () => { throw new Error("LLM_API_KEY not set"); } };
+    const ctx = await setup(none as never);
+    const r = await request(ctx.app).post(`/businesses/${ctx.biz.id}/interview`).set({ authorization: `Bearer ${ctx.t1}` });
+    expect(r.status).toBe(503);
+    expect(r.body).toEqual({ error: "llm_not_configured" });
+  });
 });
 
 describe("llm adapter", () => {

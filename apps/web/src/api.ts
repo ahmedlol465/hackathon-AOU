@@ -12,6 +12,7 @@ const MESSAGES: Record<string, string> = {
   email_taken: "That email is already registered.",
   invalid_credentials: "Wrong email or password.",
   invalid_input: "Please check the fields and try again.",
+  llm_not_configured: "The AI is not set up: the server has no LLM_API_KEY. Add your key to .env, load it and restart the API (see docs/DEPLOY.md), or use npm run demo:api for a no-key demo.",
   llm_failed: "The AI model did not answer. Try again in a moment.",
   image_failed: "Image generation failed. Try again later.",
   interview_required: "Finish the interview first.",

@@ -71,6 +71,7 @@ export function createApp(store: Store, config: Config, llm: LLMProvider, queue:
   const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
   const llmError = (res: Response, e: unknown) => {
     console.error("llm route error", (e as Error).message);
+    if ((e as Error).message === "LLM_API_KEY not set") { res.status(503).json({ error: "llm_not_configured" }); return; }
     res.status(502).json({ error: "llm_failed" });
   };
 

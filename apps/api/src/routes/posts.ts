@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { postRequest } from "@aou/shared";
+import { postContent, postRequest } from "@aou/shared";
 import type { AppContext } from "../http/context.js";
 import type { Http } from "../http/helpers.js";
 import type { AuthedRequest } from "../http/helpers.js";
@@ -44,5 +44,25 @@ export function postRoutes(app: Express, ctx: AppContext, h: Http) {
     await store.updatePost(p.id, { status: "queued", error: null });
     await queue.enqueue(p.id);
     res.status(202).json({ ...p, status: "queued", error: null });
+  });
+
+  // Manual edit of the draft text (headline, body, hashtags, image prompt) while it awaits review.
+  app.put("/posts/:pid/content", requireAuth, async (req: AuthedRequest, res) => {
+    const p = await ownPost(req, res); if (!p) return;
+    if (p.status !== "draft_ready") return void res.status(409).json({ error: "not_reviewable", status: p.status });
+    const parsed = postContent.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "invalid_input" });
+    await store.updatePost(p.id, { content: parsed.data });
+    res.json({ ...p, content: parsed.data });
+  });
+
+  // Regenerate: throw the draft away and run the agent pipeline again from the same request.
+  app.post("/posts/:pid/regenerate", requireAuth, async (req: AuthedRequest, res) => {
+    const p = await ownPost(req, res); if (!p) return;
+    if (p.status !== "draft_ready" && p.status !== "rejected") return void res.status(409).json({ error: "not_reviewable", status: p.status });
+    const reset = { status: "queued" as const, research: null, content: null, firstDraft: null, personaNotes: null, error: null };
+    await store.updatePost(p.id, reset);
+    await queue.enqueue(p.id);
+    res.status(202).json({ ...p, ...reset });
   });
 }

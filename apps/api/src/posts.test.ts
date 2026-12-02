@@ -163,6 +163,59 @@ describe("posts", () => {
     expect(p?.personaNotes).toBeNull();
   });
 
+  it("edit content updates a ready draft and rejects invalid or mistimed edits", async () => {
+    const { app, a, b, biz, queue, store } = await setup(good);
+    const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu" });
+    const edited = { headline: "Edited headline", body: "Edited body", hashtags: ["#new"], imagePrompt: "edited prompt" };
+    expect((await request(app).put(`/posts/${r.body.id}/content`).set(a).send(edited)).status).toBe(409); // not ready yet
+    await queue.drain();
+    const ok = await request(app).put(`/posts/${r.body.id}/content`).set(a).send(edited);
+    expect(ok.status).toBe(200);
+    expect(ok.body.content.headline).toBe("Edited headline");
+    expect((await store.getPost(r.body.id))?.content).toEqual(edited);
+    expect((await request(app).put(`/posts/${r.body.id}/content`).set(a).send({ headline: "x" })).status).toBe(400);
+    expect((await request(app).put(`/posts/${r.body.id}/content`).set(b).send(edited)).status).toBe(404);
+    await request(app).post(`/posts/${r.body.id}/approve`).set(a);
+    expect((await request(app).put(`/posts/${r.body.id}/content`).set(a).send(edited)).status).toBe(409); // approved posts are not editable
+  });
+
+  it("regenerate clears the draft and reruns the pipeline; rejected posts too, approved never", async () => {
+    let creatives = 0;
+    const { app, a, biz, queue, store } = await setup((m: LlmMessage[]) => {
+      const s = m[0]?.content ?? "";
+      if (s.startsWith("You are a marketing researcher")) return "- hook";
+      if (s.startsWith("You are a local culture advisor")) return "- culture note";
+      if (s.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: false, issue: "" });
+      if (s.startsWith("You are an audience strategist")) return "[]";
+      if (s.startsWith("You are a copywriter")) creatives++;
+      return JSON.stringify({ ...content, headline: `Take ${creatives}` });
+    });
+    const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu" });
+    await queue.drain();
+    expect((await store.getPost(r.body.id))?.content?.headline).toBe("Take 1");
+
+    const reg = await request(app).post(`/posts/${r.body.id}/regenerate`).set(a);
+    expect(reg.status).toBe(202);
+    expect(reg.body.status).toBe("queued");
+    expect(reg.body.content).toBeNull();
+    expect(queue.jobs).toEqual([r.body.id]); // re-enqueued after the reset
+    await queue.drain();
+    const fresh = await store.getPost(r.body.id);
+    expect(fresh?.status).toBe("draft_ready");
+    expect(fresh?.content?.headline).toBe("Take 2");
+    expect(creatives).toBe(2);
+
+    await request(app).post(`/posts/${r.body.id}/approve`).set(a);
+    expect((await request(app).post(`/posts/${r.body.id}/regenerate`).set(a)).status).toBe(409);
+
+    const r2 = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "another post" });
+    await queue.drain();
+    await request(app).post(`/posts/${r2.body.id}/reject`).set(a);
+    expect((await request(app).post(`/posts/${r2.body.id}/regenerate`).set(a)).status).toBe(202);
+    await queue.drain();
+    expect((await store.getPost(r2.body.id))?.status).toBe("draft_ready");
+  });
+
   it("channel match is case-insensitive and stores the canonical form", async () => {
     const { app, a, biz, store } = await setup(good);
     await store.saveStrategy(biz.id, { ...strat, channels: ["Instagram", "Facebook"] }, "approved");

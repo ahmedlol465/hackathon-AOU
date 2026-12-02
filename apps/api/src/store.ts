@@ -28,7 +28,7 @@ export interface Store {
   getEntry(id: string): Promise<CalendarEntry | null>;
   updateEntry(id: string, patch: EntryPatch): Promise<CalendarEntry | null>;
   approveCalendar(businessId: string): Promise<number>;
-  createPost(businessId: string, request: string, channel: string | null): Promise<Post>;
+  createPost(businessId: string, request: string, channel: string | null, publishAt?: string | null): Promise<Post>;
   getPost(id: string): Promise<Post | null>;
   listPosts(businessId: string): Promise<Post[]>;
   updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error" | "publishedAt" | "externalUrl">>): Promise<void>;
@@ -120,8 +120,8 @@ export class MemoryStore implements Store {
     mine.forEach((e) => { e.status = "approved"; });
     return mine.length;
   }
-  async createPost(businessId: string, request: string, channel: string | null) {
-    const p: Post = { id: randomUUID(), businessId, request, channel, status: "queued" as PostStatus, research: null, content: null, error: null, publishedAt: null, externalUrl: null };
+  async createPost(businessId: string, request: string, channel: string | null, publishAt: string | null = null) {
+    const p: Post = { id: randomUUID(), businessId, request, channel, status: "queued" as PostStatus, research: null, content: null, error: null, publishedAt: null, publishAt, externalUrl: null };
     this.posts.push(p);
     return { ...p };
   }

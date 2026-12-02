@@ -33,7 +33,8 @@ const toPost = (r: typeof posts.$inferSelect): Post => ({
   id: r.id, businessId: r.businessId, request: r.request, channel: r.channel,
   status: POST_STATUSES.find((s) => s === r.status) ?? "failed",
   research: r.research, content: (r.content as PostContent | null) ?? null, error: r.error,
-  publishedAt: r.publishedAt ? r.publishedAt.toISOString() : null, externalUrl: r.externalUrl,
+  publishedAt: r.publishedAt ? r.publishedAt.toISOString() : null,
+  publishAt: r.publishAt ? r.publishAt.toISOString() : null, externalUrl: r.externalUrl,
 });
 
 export class PgStore implements Store {
@@ -129,8 +130,8 @@ export class PgStore implements Store {
       .where(and(eq(calendarEntries.businessId, businessId), eq(calendarEntries.status, "draft"))).returning();
     return rows.length;
   }
-  async createPost(businessId: string, request: string, channel: string | null) {
-    const [r] = await this.db.insert(posts).values({ id: randomUUID(), businessId, request, channel }).returning();
+  async createPost(businessId: string, request: string, channel: string | null, publishAt?: string | null) {
+    const [r] = await this.db.insert(posts).values({ id: randomUUID(), businessId, request, channel, publishAt: publishAt ? new Date(publishAt) : null }).returning();
     return toPost(r!);
   }
   async getPost(id: string) {

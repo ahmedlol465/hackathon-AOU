@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import type { Business, CalendarEntry } from "@aou/shared";
 import { api } from "../../api";
 import { WORKING, type BizData, type Page } from "../../data";
@@ -6,6 +6,7 @@ import { Locked } from "../Locked";
 import { useAction } from "../../hooks";
 import { Empty, Icon, Loading } from "../../ui";
 import { PostCard } from "./PostCard";
+import { PostChat } from "./PostChat";
 import { Review } from "./Review";
 
 const STEPS = ["Request", "Research", "Analyze", "Create"];
@@ -13,8 +14,6 @@ const PROGRESS_LINES = ["Understanding your request", "Researching trends and co
 const STAGE: Record<string, number> = { queued: 1, researching: 2, writing: 3, draft_ready: 4, approved: 4, published: 4, rejected: 4, failed: 1 };
 
 export function Studio({ business, d, refresh, go }: { business: Business; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
-  const [request, setRequest] = useState("");
-  const [channel, setChannel] = useState("");
   const [reviewId, setReviewId] = useState<string | null>(null);
   const { busy, error, run } = useAction();
 
@@ -30,12 +29,8 @@ export function Studio({ business, d, refresh, go }: { business: Business; d: Bi
   const reviewPost = posts.find((p) => p.id === reviewId) ?? null;
   if (reviewPost) return <Review post={reviewPost} onBack={() => setReviewId(null)} onChange={refresh} />;
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (await run(() => api.requestPost(business.id, request.trim(), channel || undefined))) { setRequest(""); await refresh(); }
-  };
   const fromIdea = async (e: CalendarEntry) => {
-    if (await run(() => api.requestPost(business.id, `${e.topic} (${e.pillar})`, e.channel))) await refresh();
+    if (await run(() => api.requestPost(business.id, `${e.topic} (${e.pillar})`, { channel: e.channel }))) await refresh();
   };
 
   return (
@@ -72,13 +67,8 @@ export function Studio({ business, d, refresh, go }: { business: Business; d: Bi
               </ul>
             </div>
           )}
-          <form className="card" onSubmit={submit}>
-            <div className="card-head"><h3><Icon name="pen" /> What kind of post would you like to create?</h3></div>
-            <label>What should the post be about?<textarea value={request} onChange={(e) => setRequest(e.target.value)} rows={3} minLength={3} maxLength={1000} required placeholder="e.g. Announce our new winter menu with a warm, cozy feel" /></label>
-            <label>Channel<select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Default ({channels[0] ?? "first channel"})</option>{channels.map((c) => <option key={c}>{c}</option>)}</select></label>
-            {error && <p role="alert" className="error">{error}</p>}
-            <button disabled={busy || request.trim().length < 3}>{busy ? "Sending..." : "Create post"}</button>
-          </form>
+          <PostChat business={business} channels={channels} onCreated={refresh} />
+          {error && <p role="alert" className="error">{error}</p>}
           {posts.length === 0 ? <Empty icon="pen" title="No posts yet">Describe what you want above and the AI will research and write a draft.</Empty> : [...posts].reverse().map((p) => <PostCard key={p.id} post={p} onChange={() => void refresh()} onReview={() => setReviewId(p.id)} />)}
         </div>
         <aside className="card live">

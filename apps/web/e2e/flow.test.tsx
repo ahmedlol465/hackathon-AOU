@@ -85,8 +85,10 @@ describe("web app, end to end against the real API", () => {
     await u.click(screen.getByRole("button", { name: "Approve calendar" }));
 
     expect(await screen.findByText("From your calendar")).toBeInTheDocument();
-    await u.type(await screen.findByLabelText(/What should the post be about/), "Announce the winter menu");
-    await u.click(screen.getByRole("button", { name: "Create post" }));
+    await u.type(await screen.findByLabelText("Post topic"), "Announce the winter menu");
+    await u.click(screen.getByRole("button", { name: "Send" }));
+    await u.click(await screen.findByRole("button", { name: "Post now" }));
+    await u.click(await screen.findByRole("button", { name: "instagram" }));
     const card = await screen.findByTestId("post");
     expect(await within(card).findByText("Warm winter", {}, { timeout: 8000 })).toBeInTheDocument();
     expect(within(card).getByText("Ready for review")).toBeInTheDocument();

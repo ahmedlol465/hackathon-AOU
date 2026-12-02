@@ -17,7 +17,7 @@ export function postRoutes(app: Express, ctx: AppContext, h: Http) {
     const wanted = parsed.data.channel?.toLowerCase();
     const canonical = wanted ? st.strategy.channels.find((c) => c.toLowerCase() === wanted) : null;
     if (wanted && !canonical) return void res.status(400).json({ error: "unknown_channel" });
-    const post = await store.createPost(b.id, parsed.data.request, canonical ?? null);
+    const post = await store.createPost(b.id, parsed.data.request, canonical ?? null, parsed.data.publishAt ?? null);
     await queue.enqueue(post.id);
     res.status(202).json(post);
   });

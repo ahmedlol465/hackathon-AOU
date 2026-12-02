@@ -122,12 +122,16 @@ export interface Post {
   content: PostContent | null;
   error: string | null;
   publishedAt: string | null;
+  /** When the user asked to publish later (ISO datetime); null means post now. */
+  publishAt: string | null;
   /** Link to the post on the platform, when the publisher returns one. */
   externalUrl: string | null;
 }
 export const postRequest = z.object({
   request: z.string().min(3).max(1000),
   channel: z.string().min(1).optional(),
+  /** ISO datetime to publish later; omitted means post now. */
+  publishAt: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "invalid datetime").optional(),
 });
 
 export interface PostImage {

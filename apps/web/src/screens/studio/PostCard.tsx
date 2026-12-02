@@ -27,6 +27,7 @@ export function PostCard({ post, onChange, onReview }: { post: Post; onChange: (
     <article className="card post" data-testid="post">
       <div className="post-head">
         <span className="badge brand">{post.channel ?? "default channel"}</span>
+        {post.publishAt && <span className="badge" title="Scheduled publish time">{new Date(post.publishAt).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}</span>}
         <span className="req" title={post.request}>{post.request}</span>
         <span className={post.status === "approved" || post.status === "published" ? "badge ok" : post.status === "failed" ? "badge bad" : post.status === "draft_ready" ? "badge warn" : "badge"}>{LABEL[post.status] ?? post.status}</span>
       </div>

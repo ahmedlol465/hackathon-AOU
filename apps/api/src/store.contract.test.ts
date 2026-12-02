@@ -77,13 +77,17 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     const b = await s.createBusiness(u.id, { name: "P", industry: "x" });
     const p = await s.createPost(b.id, "write about X", null);
     expect(p.status).toBe("queued");
+    expect(p.publishAt).toBeNull();
+    const later = await s.createPost(b.id, "write about Y", "instagram", "2027-01-05T18:30:00.000Z");
+    expect(later.channel).toBe("instagram");
+    expect(later.publishAt).toBe("2027-01-05T18:30:00.000Z");
     await s.updatePost(p.id, { status: "draft_ready", research: "r", content: { headline: "h", body: "b", hashtags: [], imagePrompt: "i" } });
     const got = (await s.getPost(p.id))!;
     expect(got.status).toBe("draft_ready");
     expect(got.content?.headline).toBe("h");
     await s.updatePost(p.id, { status: "failed", error: "boom" });
     expect((await s.getPost(p.id))?.content?.headline).toBe("h");
-    expect((await s.listPosts(b.id)).map((x) => x.id)).toEqual([p.id]);
+    expect((await s.listPosts(b.id)).map((x) => x.id)).toEqual([p.id, later.id]);
     expect(await s.getPost("00000000-0000-0000-0000-000000000000")).toBeNull();
   });
 

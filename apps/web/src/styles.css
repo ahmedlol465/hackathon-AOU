@@ -424,3 +424,9 @@ button:active:not(:disabled) { transform: scale(.97); }
 .graph-label { font-size: 11px; fill: var(--ink-2); font-weight: 600; }
 .graph-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); align-items: center; margin-top: 6px; }
 .graph-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 99px; margin-right: 5px; }
+
+/* Post chat */
+.quick-replies { display: flex; gap: var(--s2); flex-wrap: wrap; margin: 0 0 var(--s3); }
+.quick-replies input[type="datetime-local"] { width: auto; margin: 0; }
+.chat { max-height: 320px; overflow-y: auto; }
+button.small { padding: 6px 10px; font-size: 12px; }

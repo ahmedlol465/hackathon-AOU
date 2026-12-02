@@ -29,7 +29,7 @@ A short map of how mysm is put together, and where to change things.
       api.ts               The only place the web app talks HTTP; maps error codes to messages
       data.ts, hooks.ts    Data loading for the selected business, shared hooks
       screens/             One file (or folder) per sidebar page
-      screens/studio/      Studio page split into Studio, PostCard, ImageCard, Review, MetricsForm
+      screens/studio/      Studio page split into Studio, PostChat, PostCard, ImageCard, Review, MetricsForm
       screens/GraphView.tsx  Radial SVG picture of the business knowledge graph
       screens/Creating.tsx   "Creating your experience" progress screen after the interview
       screens/plan/          Plan page (Plan, CalendarGrid, Entries): calendar left, strategy right

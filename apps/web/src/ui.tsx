@@ -7,6 +7,8 @@ const PATHS: Record<string, string> = {
   check: "M5 12.5l4.5 4.5L19 7.5",
   out: "M15 4h4a1 1 0 011 1v14a1 1 0 01-1 1h-4M10 16l-4-4 4-4M6 12h10",
   arrow: "M5 12h14M13 6l6 6-6 6",
+  lock: "M7 11V8a5 5 0 0110 0v3M6 11h12v9H6z",
+  dot: "M12 15a3 3 0 100-6 3 3 0 000 6z",
   user: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0",
   chat: "M4 5h16v11H9l-5 4V5z",
   target: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 16a4 4 0 100-8 4 4 0 000 8z",

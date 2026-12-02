@@ -399,3 +399,8 @@ button:active:not(:disabled) { transform: scale(.97); }
 .metrics-form .wide { grid-column: 1 / -1; }
 .metrics-view { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
 .metrics-view strong { color: var(--ink); }
+
+.lock-steps { list-style: none; padding: 0; margin: 10px auto 14px; display: inline-flex; flex-direction: column; gap: 6px; text-align: left; font-size: 13px; }
+.lock-steps li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.lock-steps li.ok { color: #1a8f55; }
+.lock-steps li.now { color: var(--accent); font-weight: 600; }

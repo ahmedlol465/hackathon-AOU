@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Business, CalendarEntry, Post, PostImage, PostMetrics } from "@aou/shared";
 import { api } from "../api";
-import { WORKING, type BizData } from "../data";
+import { WORKING, type BizData, type Page } from "../data";
+import { Locked } from "./Locked";
 import { useAction } from "../hooks";
 import { Empty, Icon, Loading, Soon } from "../ui";
 
@@ -174,14 +175,14 @@ function Review({ post, onBack, onChange }: { post: Post; onBack: () => void; on
   );
 }
 
-export function Studio({ business, d, refresh }: { business: Business; d: BizData; refresh: () => Promise<void> }) {
+export function Studio({ business, d, refresh, go }: { business: Business; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
   const [request, setRequest] = useState("");
   const [channel, setChannel] = useState("");
   const [reviewId, setReviewId] = useState<string | null>(null);
   const { busy, error, run } = useAction();
 
   if (!d.loaded) return <Loading />;
-  if (d.strategy?.status !== "approved") return <Empty icon="wand" title="Approve the strategy first">Then you can ask the AI for posts.</Empty>;
+  if (d.strategy?.status !== "approved") return <Locked d={d} need="strategy" title="Content Studio" go={go} />;
 
   const channels = d.strategy.strategy.channels;
   const ideas = d.calendar.slice(0, 4);

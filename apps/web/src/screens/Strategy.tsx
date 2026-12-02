@@ -2,20 +2,14 @@ import type { Business } from "@aou/shared";
 import { api } from "../api";
 import type { BizData, Page } from "../data";
 import { useAction } from "../hooks";
-import { Empty, Icon, Loading } from "../ui";
+import { Icon, Loading } from "../ui";
+import { Locked } from "./Locked";
 import { fmtDate } from "./Dashboard";
 
 export function Strategy({ business, d, refresh, go }: { business: Business; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
   const { busy, error, run } = useAction();
   if (!d.loaded) return <Loading />;
-  if (!d.profile) {
-    return (
-      <Empty icon="chat" title="Finish the interview first">
-        <p>Once your brand profile is ready, the AI can propose a strategy.</p>
-        <button onClick={() => go("business")}>Go to My Business</button>
-      </Empty>
-    );
-  }
+  if (!d.profile) return <Locked d={d} need="profile" title="Strategy" go={go} />;
 
   const s = d.strategy;
   const generate = async () => { if (await run(() => api.makeStrategy(business.id))) await refresh(); };

@@ -133,9 +133,9 @@ export function App() {
               {page === "dashboard" && <Dashboard name={user?.name ?? "there"} business={current} d={d} go={go} />}
               {page === "business" && <BusinessPage business={current} d={d} refresh={refresh} go={go} />}
               {page === "strategy" && <StrategyPage business={current} d={d} refresh={refresh} go={go} />}
-              {page === "studio" && <Studio business={current} d={d} refresh={refresh} />}
+              {page === "studio" && <Studio business={current} d={d} refresh={refresh} go={go} />}
               {page === "calendar" && <CalendarPage business={current} d={d} refresh={refresh} go={go} />}
-              {page === "media" && <Media d={d} refresh={refresh} />}
+              {page === "media" && <Media d={d} refresh={refresh} go={go} />}
               {page === "analytics" && <Analytics business={current} />}
               {page === "settings" && <Settings business={current} onRedo={() => go("business")} onSignOut={signOut} />}
             </>

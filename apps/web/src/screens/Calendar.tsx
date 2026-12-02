@@ -3,7 +3,8 @@ import type { Business, CalendarEntry, Strategy } from "@aou/shared";
 import { api } from "../api";
 import type { BizData, Page } from "../data";
 import { useAction } from "../hooks";
-import { Empty, Icon, Loading, Soon } from "../ui";
+import { Icon, Loading, Soon } from "../ui";
+import { Locked } from "./Locked";
 
 export function nextMonday(from = new Date()): string {
   const d = new Date(Date.UTC(from.getFullYear(), from.getMonth(), from.getDate()));
@@ -96,10 +97,7 @@ export function CalendarPage({ business, d, refresh, go }: { business: Business;
   const strategyApproved = d.strategy?.status === "approved";
   if (!strategyApproved && entries.length === 0) {
     return (
-      <Empty icon="cal" title="Approve the strategy first">
-        <p>Then the AI can plan your calendar.</p>
-        <button onClick={() => go("strategy")}>Go to Strategy</button>
-      </Empty>
+      <Locked d={d} need="strategy" title="Calendar" go={go} />
     );
   }
 

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import type { PostImage } from "@aou/shared";
 import { api } from "../api";
-import type { BizData } from "../data";
+import type { BizData, Page } from "../data";
+import { Locked } from "./Locked";
 import { useAction } from "../hooks";
 import { Empty, Icon, Loading, Soon } from "../ui";
 
-export function Media({ d, refresh }: { d: BizData; refresh: () => Promise<void> }) {
+export function Media({ d, refresh, go }: { d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
   const [pid, setPid] = useState<string | null>(null);
   const [images, setImages] = useState<PostImage[] | null>(null);
   const [sel, setSel] = useState(0);
@@ -38,9 +39,11 @@ export function Media({ d, refresh }: { d: BizData; refresh: () => Promise<void>
   if (!d.loaded) return <Loading />;
   if (!post) {
     return (
+      d.strategy?.status !== "approved" ? <Locked d={d} need="strategy" title="Media" go={go} /> : (
       <Empty icon="image" title="No posts ready for images yet">
         <p>Images are generated for posts that are drafted or approved. Create a post in the Content Studio first.</p>
-      </Empty>
+        <button onClick={() => go("studio")}>Go to Content Studio</button>
+      </Empty>)
     );
   }
 

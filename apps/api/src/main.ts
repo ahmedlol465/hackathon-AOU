@@ -10,6 +10,7 @@ import type { ImageProvider } from "./images.js";
 import { embeddingConfigFromEnv, OpenAIEmbeddingProvider, type EmbeddingProvider } from "./embeddings.js";
 import { loadConfig } from "./lib/config.js";
 import { DbBlobs, FsBlobs, type ImageBlobs } from "./media.js";
+import { publishersFromEnv } from "./publishers.js";
 import { llmConfigFromEnv, OpenAICompatibleProvider, type LLMProvider } from "./llm.js";
 import { MemoryStore, type Store } from "./store.js";
 
@@ -58,4 +59,7 @@ const blobs: ImageBlobs = config.imageStorageDir
   ? await FsBlobs.open(config.imageStorageDir)
   : (console.warn("IMAGE_STORAGE_DIR not set: image bytes are stored in the database"), new DbBlobs());
 
-createApp(store, config, llm, queue, imageProvider, blobs).listen(config.port, () => console.log(`api on :${config.port}`));
+const publishers = publishersFromEnv();
+if (!publishers.size) console.warn("no platform credentials (META_*): publishing marks posts published manually");
+
+createApp(store, config, llm, queue, imageProvider, blobs, publishers).listen(config.port, () => console.log(`api on :${config.port}`));

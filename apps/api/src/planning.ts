@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { strategy as strategySchema, type BrandProfile, type Business, type NewCalendarEntry, type Strategy } from "@aou/shared";
+import { KNOWN_CHANNELS, normalizeChannel, strategy as strategySchema, type BrandProfile, type Business, type Channel, type NewCalendarEntry, type Strategy } from "@aou/shared";
 import { extractJson } from "./interview/graph.js";
 import type { LLMProvider } from "./llm.js";
 
@@ -11,11 +11,14 @@ async function jsonWithRetry<T>(llm: LLMProvider, messages: Parameters<LLMProvid
   throw new Error(`generation failed: ${(err as Error).message}`);
 }
 
-export function generateStrategy(llm: LLMProvider, b: Business, p: BrandProfile): Promise<Strategy> {
-  return jsonWithRetry(llm, [
-    { role: "system", content: "You are a marketing strategist. Return ONLY JSON with keys: positioning (string), pillars ([{name, description}], max 6), channels (string[], max 5), postsPerWeek (integer 1-14), kpis (string[])." },
+export async function generateStrategy(llm: LLMProvider, b: Business, p: BrandProfile): Promise<Strategy> {
+  const parsed = await jsonWithRetry(llm, [
+    { role: "system", content: `You are a marketing strategist. Return ONLY JSON with keys: positioning (string), pillars ([{name, description}], max 6), channels (string[], max 5, from: ${KNOWN_CHANNELS.join(", ")}), postsPerWeek (integer 1-14), kpis (string[]).` },
     { role: "user", content: `Business: ${b.name} (${b.industry})\nBrand profile: ${JSON.stringify(p)}` },
   ], (x) => strategySchema.parse(x));
+  // LLMs return free-form channel names; normalize to canonical ids, dedupe, never trust unknowns.
+  const channels = [...new Set(parsed.channels.map(normalizeChannel).filter((c): c is Channel => c !== null))];
+  return { ...parsed, channels: channels.length ? channels : ["instagram", "facebook"] };
 }
 
 const MAX_ENTRIES = 60;
@@ -40,6 +43,7 @@ export async function generateCalendar(llm: LLMProvider, b: Business, s: Strateg
   const pillars = new Set(s.pillars.map((p) => p.name));
   const channels = new Set(s.channels);
   const entries = raw
+    .map((e) => ({ ...e, channel: normalizeChannel(e.channel) ?? e.channel.toLowerCase() }))
     .filter((e) => e.day >= 0 && e.day < weeks * 7 && pillars.has(e.pillar) && channels.has(e.channel))
     .slice(0, MAX_ENTRIES)
     .map((e) => ({ date: addDays(startDate, e.day), channel: e.channel, pillar: e.pillar, topic: e.topic }))

@@ -2,7 +2,8 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { MockProvider, type LlmMessage } from "./llm.js";
-import { addDays } from "./planning.js";
+import { addDays, generateCalendar, generateStrategy } from "./planning.js";
+import { normalizeChannel } from "@aou/shared";
 import { MockImageProvider } from "./images.js";
 import { InlineQueue } from "./queue.js";
 import { MemoryStore } from "./store.js";
@@ -79,5 +80,37 @@ describe("strategy + calendar", () => {
   it("addDays handles month ends and bad dates", () => {
     expect(addDays("2026-12-30", 3)).toBe("2027-01-02");
     expect(() => addDays("2026-02-30", 0)).toThrow();
+  });
+});
+
+describe("channel normalization", () => {
+  it("maps free-form LLM channel names to canonical ids", () => {
+    expect(normalizeChannel("Instagram Reels/Stories")).toBe("instagram");
+    expect(normalizeChannel("Facebook")).toBe("facebook");
+    expect(normalizeChannel("TikTok")).toBe("tiktok");
+    expect(normalizeChannel("WhatsApp Business")).toBe("whatsapp");
+    expect(normalizeChannel("Email newsletter")).toBe("email");
+    expect(normalizeChannel("smoke signals")).toBeNull();
+  });
+
+  it("generateStrategy normalizes channels, dedupes, drops unknowns", async () => {
+    const llm = new MockProvider([JSON.stringify({ ...strat, channels: ["Instagram Reels/Stories", "instagram", "TikTok", "smoke signals"] })]);
+    const s = await generateStrategy(llm, { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "" }, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
+    expect(s.channels).toEqual(["instagram", "tiktok"]);
+  });
+
+  it("generateStrategy falls back to instagram+facebook when nothing normalizes", async () => {
+    const llm = new MockProvider([JSON.stringify({ ...strat, channels: ["smoke signals"] })]);
+    const s = await generateStrategy(llm, { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "" }, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
+    expect(s.channels).toEqual(["instagram", "facebook"]);
+  });
+
+  it("generateCalendar tolerates LLM channel casing/variants", async () => {
+    const llm = new MockProvider([JSON.stringify([
+      { day: 0, channel: "Instagram Reels", pillar: "Tips", topic: "good" },
+      { day: 1, channel: "TikTok", pillar: "Tips", topic: "dropped" },
+    ])]);
+    const out = await generateCalendar(llm, { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "" }, strat, "2026-01-05", 1);
+    expect(out.map((e) => [e.channel, e.topic])).toEqual([["instagram", "good"]]);
   });
 });

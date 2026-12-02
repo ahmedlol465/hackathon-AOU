@@ -28,7 +28,7 @@ export interface Store {
   createPost(businessId: string, request: string, channel: string | null): Promise<Post>;
   getPost(id: string): Promise<Post | null>;
   listPosts(businessId: string): Promise<Post[]>;
-  updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error">>): Promise<void>;
+  updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error" | "publishedAt" | "externalUrl">>): Promise<void>;
   createImage(postId: string, prompt: string, mime: string, data: Buffer): Promise<PostImage>;
   /** Replaces the stored bytes of an image (used when the primary blob backend fails). */
   updateImageData(id: string, data: Buffer): Promise<void>;
@@ -110,13 +110,13 @@ export class MemoryStore implements Store {
     return mine.length;
   }
   async createPost(businessId: string, request: string, channel: string | null) {
-    const p: Post = { id: randomUUID(), businessId, request, channel, status: "queued" as PostStatus, research: null, content: null, error: null };
+    const p: Post = { id: randomUUID(), businessId, request, channel, status: "queued" as PostStatus, research: null, content: null, error: null, publishedAt: null, externalUrl: null };
     this.posts.push(p);
     return { ...p };
   }
   async getPost(id: string) { const p = this.posts.find((x) => x.id === id); return p ? structuredClone(p) : null; }
   async listPosts(businessId: string) { return this.posts.filter((p) => p.businessId === businessId).map((p) => structuredClone(p)); }
-  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error">>) {
+  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error" | "publishedAt" | "externalUrl">>) {
     const p = this.posts.find((x) => x.id === id);
     if (p) Object.assign(p, structuredClone(patch));
   }

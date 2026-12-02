@@ -55,6 +55,8 @@ export const posts = pgTable("posts", {
   research: text("research"),
   content: jsonb("content"),
   error: text("error"),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  externalUrl: text("external_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

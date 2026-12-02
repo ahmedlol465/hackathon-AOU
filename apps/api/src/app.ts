@@ -8,13 +8,14 @@ import { buildInterviewGraph } from "./interview/graph.js";
 import type { LLMProvider } from "./llm.js";
 import { brandImagePrompt, type ImageProvider } from "./images.js";
 import { DbBlobs, extForMime, type ImageBlobs } from "./media.js";
+import { ManualPublisher, type Publisher } from "./publishers.js";
 import type { PostQueue } from "./queue.js";
 import type { Store } from "./store.js";
 import { buildZip, type ZipEntry } from "./lib/zip.js";
 
 type AuthedRequest = Request & { userId?: string };
 
-export function createApp(store: Store, config: Config, llm: LLMProvider, queue: PostQueue, images: ImageProvider, blobs: ImageBlobs = new DbBlobs()) {
+export function createApp(store: Store, config: Config, llm: LLMProvider, queue: PostQueue, images: ImageProvider, blobs: ImageBlobs = new DbBlobs(), publishers: Map<string, Publisher> = new Map()) {
   const app = express();
   const graph = buildInterviewGraph(llm);
   app.use(express.json({ limit: "100kb" }));
@@ -69,7 +70,7 @@ export function createApp(store: Store, config: Config, llm: LLMProvider, queue:
   };
   const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
   const llmError = (res: Response, e: unknown) => {
-    console.error("interview error", (e as Error).message);
+    console.error("llm route error", (e as Error).message);
     res.status(502).json({ error: "llm_failed" });
   };
 
@@ -197,8 +198,11 @@ export function createApp(store: Store, config: Config, llm: LLMProvider, queue:
     if (!parsed.success) return void res.status(400).json({ error: "invalid_input" });
     const st = await store.getStrategy(b.id);
     if (st?.status !== "approved" || !(await store.getProfile(b.id))) return void res.status(409).json({ error: "strategy_not_approved" });
-    if (parsed.data.channel && !st.strategy.channels.includes(parsed.data.channel)) return void res.status(400).json({ error: "unknown_channel" });
-    const post = await store.createPost(b.id, parsed.data.request, parsed.data.channel ?? null);
+    // Channels come from the LLM, so casing varies ("Instagram"); match case-insensitively and store the canonical form.
+    const wanted = parsed.data.channel?.toLowerCase();
+    const canonical = wanted ? st.strategy.channels.find((c) => c.toLowerCase() === wanted) : null;
+    if (wanted && !canonical) return void res.status(400).json({ error: "unknown_channel" });
+    const post = await store.createPost(b.id, parsed.data.request, canonical ?? null);
     await queue.enqueue(post.id);
     res.status(202).json(post);
   });
@@ -274,6 +278,32 @@ export function createApp(store: Store, config: Config, llm: LLMProvider, queue:
     const data = (await blobs.get(x.image.id)) ?? x.data;
     if (!data.length) return void res.status(404).json({ error: "image_data_missing" });
     res.type(x.image.mime).send(data);
+  });
+
+  // Publish an approved post: platform adapter when the channel is configured, manual mark otherwise.
+  app.post("/posts/:pid/publish", requireAuth, async (req: AuthedRequest, res) => {
+    const p = await ownPost(req, res); if (!p) return;
+    if (p.status !== "approved") return void res.status(409).json({ error: "not_publishable", status: p.status });
+    const st = await store.getStrategy(p.businessId);
+    const channel = p.channel ?? st?.strategy.channels[0] ?? "";
+    const publisher = publishers.get(channel) ?? new ManualPublisher(channel);
+    const approved = (await store.listImages(p.id)).filter((i) => i.status === "approved");
+    const imgs = [];
+    for (const i of approved) {
+      const x = await store.getImage(i.id);
+      const data = (await blobs.get(i.id)) ?? x?.data ?? Buffer.alloc(0);
+      if (data.length) imgs.push({ data, mime: i.mime });
+    }
+    try {
+      const result = await publisher.publish({ content: p.content!, channel, images: imgs });
+      const publishedAt = new Date().toISOString();
+      await store.updatePost(p.id, { status: "published", publishedAt, externalUrl: result.externalUrl, error: null });
+      res.json({ ...p, status: "published", publishedAt, externalUrl: result.externalUrl, error: null });
+    } catch (e) {
+      const message = (e as Error).message.slice(0, 300);
+      await store.updatePost(p.id, { error: message });
+      res.status(502).json({ error: "publish_failed", message });
+    }
   });
 
   // Publish-ready bundle: caption, hashtags, image prompt, metadata and the images as a zip.

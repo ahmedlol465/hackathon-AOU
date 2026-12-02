@@ -57,9 +57,9 @@ describe("OpenAICompatibleProvider", () => {
     expect(llmConfigFromEnv({})).toBeNull();
     const c = llmConfigFromEnv({ LLM_API_KEY: "k" })!;
     expect(c.baseUrl).toBe("https://openrouter.ai/api/v1");
-    expect(c.model).toBe("meta-llama/llama-3.3-70b-instruct:free");
+    expect(c.model).toBe("baidu/ernie-5.5-flash-preview:free");
     expect(c.timeoutMs).toBe(30_000);
-    expect(c.retries).toBe(2);
+    expect(c.retries).toBe(3);
     const c2 = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_TIMEOUT_MS: "5000", LLM_RETRIES: "0", LLM_MODEL: "x" })!;
     expect(c2).toMatchObject({ timeoutMs: 5000, retries: 0, model: "x" });
   });

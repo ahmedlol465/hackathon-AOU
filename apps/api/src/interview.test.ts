@@ -81,7 +81,7 @@ describe("llm adapter", () => {
     expect(seen?.url).toBe("https://x.test/v1/chat/completions");
     expect(JSON.parse(String(seen?.init.body)).model).toBe("m");
     const failing = (async () => new Response("x", { status: 429 })) as unknown as typeof fetch;
-    await expect(new OpenAICompatibleProvider({ baseUrl: "https://x.test", apiKey: "k", model: "m" }, failing).complete([])).rejects.toThrow("429");
+    await expect(new OpenAICompatibleProvider({ baseUrl: "https://x.test", apiKey: "k", model: "m" }, failing, () => Promise.resolve()).complete([])).rejects.toThrow("429");
   });
   it("extractJson", () => { expect(extractJson('x {"a":1} y')).toEqual({ a: 1 }); expect(extractJson("ok [1,2] done")).toEqual([1, 2]); expect(() => extractJson("none")).toThrow(); });
 });

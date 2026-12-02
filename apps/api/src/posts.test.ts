@@ -50,6 +50,15 @@ describe("posts", () => {
     expect((await request(app).get(`/businesses/${biz.id}/posts`).set(a)).body).toHaveLength(1);
   });
 
+  it("channel match is case-insensitive and stores the canonical form", async () => {
+    const { app, a, biz, store } = await setup(good);
+    await store.saveStrategy(biz.id, { ...strat, channels: ["Instagram", "Facebook"] }, "approved");
+    const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "valid one", channel: "instagram" });
+    expect(r.status).toBe(202);
+    expect(r.body.channel).toBe("Instagram");
+    expect((await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "valid one", channel: "tiktok" })).body.error).toBe("unknown_channel");
+  });
+
   it("guards: needs approved strategy, valid channel, owner only", async () => {
     const un = await setup(good, false);
     expect((await request(un.app).post(`/businesses/${un.biz.id}/posts`).set(un.a).send({ request: "something" })).body.error).toBe("strategy_not_approved");

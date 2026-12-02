@@ -10,7 +10,7 @@ Needs Node 22+ and Docker.
 
 On start the API applies `apps/api/migrations/*.sql` once each (tracked in `_migrations`). Without `DATABASE_URL` it falls back to an in-memory store.
 
-LLM: set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for any OpenAI-compatible API (OpenRouter, Groq, Gemini's OpenAI endpoint). Defaults to OpenRouter free models. `LLM_TIMEOUT_MS` (default 30000) caps one request; `LLM_RETRIES` (default 2) retries 429/5xx/network errors with backoff. Every call is logged to `llm_usage` (model, tokens, latency, ok) and aggregated at `GET /usage`. Keep keys in `.env`, never commit them.
+LLM: set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for any OpenAI-compatible API (OpenRouter, Groq, Gemini's OpenAI endpoint). Defaults to an OpenRouter free model (free models churn - list current ones at `GET https://openrouter.ai/api/v1/models` with your key; ids ending in `:free`). `LLM_TIMEOUT_MS` (default 30000) caps one request; `LLM_RETRIES` (default 2) retries 429/5xx/network errors with backoff. Every call is logged to `llm_usage` (model, tokens, latency, ok) and aggregated at `GET /usage`. Keep keys in `.env`, never commit them.
 
 Embeddings: set `EMBEDDING_MODEL` (any OpenAI-compatible /embeddings model; falls back to the LLM base URL and key) to embed each finished post's topic. Stored per business in `content_embeddings` as a JSON vector with cosine similarity computed in JS - no pgvector needed at MVP scale, works on plain Postgres. Migration 0002 (pgvector + HNSW index) stays as the scale path and is NOT verified here (no Docker; PGlite has no pgvector). Redis/BullMQ (`REDIS_URL`) is likewise written but unverified in this environment - without it, post jobs run in-process.
 

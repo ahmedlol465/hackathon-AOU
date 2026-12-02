@@ -10,9 +10,9 @@ export function llmConfigFromEnv(env: NodeJS.ProcessEnv = process.env): LlmConfi
   return {
     baseUrl: env.LLM_BASE_URL ?? "https://openrouter.ai/api/v1",
     apiKey: env.LLM_API_KEY,
-    model: env.LLM_MODEL ?? "meta-llama/llama-3.3-70b-instruct:free",
+    model: env.LLM_MODEL ?? "baidu/ernie-5.5-flash-preview:free",
     timeoutMs: Number(env.LLM_TIMEOUT_MS ?? 30_000),
-    retries: Number(env.LLM_RETRIES ?? 2),
+    retries: Number(env.LLM_RETRIES ?? 3),
   };
 }
 
@@ -69,7 +69,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
         err = e;
         const retryable = (e as { retryable?: boolean }).retryable ?? !(e instanceof Error && e.message.startsWith("LLM request failed: 4"));
         if (attempt >= retries || !retryable) break;
-        await this.sleep(200 * 2 ** attempt);
+        await this.sleep(1000 * 4 ** attempt); // 1s, 4s, 16s - upstream rate limits need real seconds
       }
     }
     this.onUsage?.({

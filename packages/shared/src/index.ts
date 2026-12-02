@@ -53,6 +53,23 @@ export const strategy = z.object({
   kpis: z.array(z.string()).min(1),
 });
 export type Strategy = z.infer<typeof strategy>;
+
+/** Canonical channel ids. LLMs return free-form channel names ("Instagram Reels/Stories"); everything normalizes to these. */
+export const KNOWN_CHANNELS = ["instagram", "facebook", "tiktok", "linkedin", "x", "youtube", "email", "whatsapp", "blog"] as const;
+export type Channel = (typeof KNOWN_CHANNELS)[number];
+export function normalizeChannel(raw: string): Channel | null {
+  const s = raw.toLowerCase();
+  if (/insta|\big\b/.test(s)) return "instagram";
+  if (s.includes("facebook") || s.includes("meta")) return "facebook";
+  if (s.includes("tiktok")) return "tiktok";
+  if (s.includes("linkedin")) return "linkedin";
+  if (s.includes("twitter") || /\bx\b/.test(s)) return "x";
+  if (s.includes("youtube") || s.includes("shorts")) return "youtube";
+  if (s.includes("email") || s.includes("newsletter")) return "email";
+  if (s.includes("whatsapp")) return "whatsapp";
+  if (s.includes("blog") || s.includes("website")) return "blog";
+  return null;
+}
 export type ApprovalStatus = "draft" | "approved";
 export interface StoredStrategy { strategy: Strategy; status: ApprovalStatus }
 
@@ -77,7 +94,7 @@ export const entryPatch = z.object({
 });
 export type EntryPatch = z.infer<typeof entryPatch>;
 
-export type PostStatus = "queued" | "researching" | "writing" | "draft_ready" | "approved" | "rejected" | "failed";
+export type PostStatus = "queued" | "researching" | "writing" | "draft_ready" | "approved" | "rejected" | "failed" | "published";
 export const postContent = z.object({
   headline: z.string(),
   body: z.string(),
@@ -94,6 +111,9 @@ export interface Post {
   research: string | null;
   content: PostContent | null;
   error: string | null;
+  publishedAt: string | null;
+  /** Link to the post on the platform, when the publisher returns one. */
+  externalUrl: string | null;
 }
 export const postRequest = z.object({
   request: z.string().min(3).max(1000),

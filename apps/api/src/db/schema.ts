@@ -55,6 +55,8 @@ export const posts = pgTable("posts", {
   status: text("status").notNull().default("queued"),
   research: text("research"),
   content: jsonb("content"),
+  firstDraft: jsonb("first_draft"),
+  personaNotes: jsonb("persona_notes"),
   error: text("error"),
   publishedAt: timestamp("published_at", { withTimezone: true }),
   publishAt: timestamp("publish_at", { withTimezone: true }),

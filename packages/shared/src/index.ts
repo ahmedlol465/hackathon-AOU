@@ -104,7 +104,13 @@ export const entryPatch = z.object({
 });
 export type EntryPatch = z.infer<typeof entryPatch>;
 
-export type PostStatus = "queued" | "researching" | "writing" | "draft_ready" | "approved" | "rejected" | "failed" | "published";
+export type PostStatus = "queued" | "researching" | "writing" | "reviewing" | "draft_ready" | "approved" | "rejected" | "failed" | "published";
+/** An audience persona the strategist derives to review a draft (spec: 1-3 persona sub-agents). */
+export const audiencePersona = z.object({ name: z.string().min(1).max(80), segment: z.string().min(1).max(300) });
+export type AudiencePersona = z.infer<typeof audiencePersona>;
+/** One persona's verdict on the draft, kept so the user can see why the post changed. */
+export const personaNote = z.object({ persona: z.string(), opinion: z.string() });
+export type PersonaNote = z.infer<typeof personaNote>;
 export const postContent = z.object({
   headline: z.string(),
   body: z.string(),
@@ -120,6 +126,10 @@ export interface Post {
   status: PostStatus;
   research: string | null;
   content: PostContent | null;
+  /** The combined draft before persona review; null when the personas left it unchanged. */
+  firstDraft: PostContent | null;
+  /** What each persona said about the draft, in the order they reviewed it. */
+  personaNotes: PersonaNote[] | null;
   error: string | null;
   publishedAt: string | null;
   /** When the user asked to publish later (ISO datetime); null means post now. */

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostContent, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
+import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PersonaNote, PostContent, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
 import type { Store, User } from "../store.js";
 import { cosineSimilarity } from "../embeddings.js";
 import type { StoredEmbedding } from "../store.js";
@@ -28,11 +28,13 @@ const toEntry = (r: typeof calendarEntries.$inferSelect): CalendarEntry => ({
   status: r.status === "approved" ? "approved" : "draft",
 });
 
-const POST_STATUSES = ["queued", "researching", "writing", "draft_ready", "approved", "rejected", "failed", "published"] as const;
+const POST_STATUSES = ["queued", "researching", "writing", "reviewing", "draft_ready", "approved", "rejected", "failed", "published"] as const;
 const toPost = (r: typeof posts.$inferSelect): Post => ({
   id: r.id, businessId: r.businessId, request: r.request, channel: r.channel,
   status: POST_STATUSES.find((s) => s === r.status) ?? "failed",
-  research: r.research, content: (r.content as PostContent | null) ?? null, error: r.error,
+  research: r.research, content: (r.content as PostContent | null) ?? null,
+  firstDraft: (r.firstDraft as PostContent | null) ?? null,
+  personaNotes: (r.personaNotes as PersonaNote[] | null) ?? null, error: r.error,
   publishedAt: r.publishedAt ? r.publishedAt.toISOString() : null,
   publishAt: r.publishAt ? r.publishAt.toISOString() : null, externalUrl: r.externalUrl,
 });
@@ -141,7 +143,7 @@ export class PgStore implements Store {
   async listPosts(businessId: string) {
     return (await this.db.select().from(posts).where(eq(posts.businessId, businessId)).orderBy(asc(posts.createdAt))).map(toPost);
   }
-  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error" | "publishedAt" | "externalUrl">>) {
+  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "externalUrl">>) {
     const { publishedAt, ...rest } = patch;
     const set = { ...rest, ...(publishedAt !== undefined ? { publishedAt: publishedAt ? new Date(publishedAt) : null } : {}) };
     if (Object.keys(set).length) await this.db.update(posts).set(set).where(eq(posts.id, id));

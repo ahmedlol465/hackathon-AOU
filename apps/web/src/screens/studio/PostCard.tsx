@@ -7,7 +7,7 @@ import { Icon } from "../../ui";
 import { ImageCard } from "./ImageCard";
 import { MetricsForm } from "./MetricsForm";
 
-const LABEL: Record<string, string> = { queued: "Queued", researching: "Researching", writing: "Writing", draft_ready: "Ready for review", approved: "Approved", rejected: "Rejected", failed: "Failed", published: "Published" };
+const LABEL: Record<string, string> = { queued: "Queued", researching: "Researching", writing: "Writing", reviewing: "Persona review", draft_ready: "Ready for review", approved: "Approved", rejected: "Rejected", failed: "Failed", published: "Published" };
 
 export function PostCard({ post, onChange, onReview }: { post: Post; onChange: () => void; onReview: () => void }) {
   const [images, setImages] = useState<PostImage[]>([]);
@@ -21,6 +21,8 @@ export function PostCard({ post, onChange, onReview }: { post: Post; onChange: (
   const publish = async () => { if (await run(() => api.publishPost(post.id))) onChange(); };
   const [metrics, setMetrics] = useState<PostMetrics | null>(null);
   const [editing, setEditing] = useState(false);
+  const [showFirst, setShowFirst] = useState(false);
+  const shown = showFirst && post.firstDraft ? post.firstDraft : post.content;
   useEffect(() => { if (post.status === "published") void api.metrics(post.id).then(setMetrics, () => setMetrics(null)); }, [post.id, post.status]);
 
   return (
@@ -37,12 +39,28 @@ export function PostCard({ post, onChange, onReview }: { post: Post; onChange: (
           <div className={hasImages ? "post-body" : "post-body single"}>
             <div>
               {WORKING.has(post.status) && <p className="working"><span className="spinner" /> The AI agents are working on this. It updates by itself.</p>}
-              {post.content && (
+              {shown && (
                 <div className="draft">
-                  <h4>{post.content.headline}</h4>
-                  <p style={{ whiteSpace: "pre-wrap" }}>{post.content.body}</p>
-                  {post.content.hashtags.length > 0 && <p className="hashtags">{post.content.hashtags.join(" ")}</p>}
+                  {showFirst && post.firstDraft && <span className="badge">First draft, before personas</span>}
+                  <h4>{shown.headline}</h4>
+                  <p style={{ whiteSpace: "pre-wrap" }}>{shown.body}</p>
+                  {shown.hashtags.length > 0 && <p className="hashtags">{shown.hashtags.join(" ")}</p>}
                 </div>
+              )}
+              {post.personaNotes && post.personaNotes.length > 0 && (
+                <details className="persona-notes">
+                  <summary>Persona review ({post.personaNotes.length})</summary>
+                  <ul>
+                    {post.personaNotes.map((n, i) => (
+                      <li key={i}><strong>{n.persona}</strong>{n.opinion ? `: ${n.opinion}` : " approved it"}</li>
+                    ))}
+                  </ul>
+                  {post.firstDraft && (
+                    <button className="secondary small" onClick={() => setShowFirst(!showFirst)}>
+                      {showFirst ? "Show updated post" : "Show first draft"}
+                    </button>
+                  )}
+                </details>
               )}
               {post.status === "failed" && (<><p className="error">{post.error}</p><button onClick={retry} disabled={busy}>Retry</button></>)}
               {post.status === "approved" && (

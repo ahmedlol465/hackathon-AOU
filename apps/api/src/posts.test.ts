@@ -67,7 +67,8 @@ describe("posts", () => {
       if (s.startsWith("You are a marketing researcher")) return "- hook";
       if (s.startsWith("You are a local culture advisor")) return "- culture note";
       if (s.startsWith("You are a strict marketing editor")) { combines++; return JSON.stringify(combines === 1 ? { conflict: true, issue: "ignores the culture note" } : { conflict: false, issue: "" }); }
-      creatives++;
+      if (s.startsWith("You are an audience strategist")) return "[]";
+      if (s.startsWith("You are a copywriter")) creatives++;
       return JSON.stringify(content);
     });
     const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu" });
@@ -85,7 +86,8 @@ describe("posts", () => {
       if (s.startsWith("You are a marketing researcher")) return "- hook";
       if (s.startsWith("You are a local culture advisor")) return "- culture note";
       if (s.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: true, issue: "still conflicting" });
-      creatives++;
+      if (s.startsWith("You are an audience strategist")) return "[]";
+      if (s.startsWith("You are a copywriter")) creatives++;
       return JSON.stringify(content);
     });
     const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu" });
@@ -93,6 +95,72 @@ describe("posts", () => {
     const p = await store.getPost(r.body.id);
     expect(p?.status).toBe("draft_ready");
     expect(creatives).toBe(3);
+  });
+
+  it("personas review the combined draft; an objection regenerates it before the next persona", async () => {
+    const content2 = { ...content, headline: "Better" };
+    let creatives = 0;
+    const { app, a, biz, queue, store, llm } = await setup((m: LlmMessage[]) => {
+      const s = m[0]?.content ?? "";
+      if (s.startsWith("You are a marketing researcher")) return "- hook";
+      if (s.startsWith("You are a local culture advisor")) return "- culture note";
+      if (s.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: false, issue: "" });
+      if (s.startsWith("You are an audience strategist")) return JSON.stringify([{ name: "Sara", segment: "busy student" }, { name: "Omar", segment: "young parent" }]);
+      if (s.startsWith("You are a persona reviewer")) {
+        return s.includes("Sara") ? JSON.stringify({ approve: false, opinion: "too generic for students" }) : JSON.stringify({ approve: true, opinion: "works for me" });
+      }
+      creatives++;
+      return JSON.stringify(creatives === 1 ? content : content2);
+    });
+    const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu" });
+    await queue.drain();
+    const p = await store.getPost(r.body.id);
+    expect(p?.status).toBe("draft_ready");
+    expect(creatives).toBe(2); // initial draft + regeneration after Sara's objection
+    expect(p?.firstDraft?.headline).toBe("Hello"); // combined draft kept for comparison
+    expect(p?.content?.headline).toBe("Better"); // user sees the updated one after
+    expect(p?.personaNotes).toEqual([
+      { persona: "Sara", opinion: "too generic for students" },
+      { persona: "Omar", opinion: "works for me" },
+    ]);
+    // the second persona reviewed the regenerated draft, not the first one
+    const omar = llm.calls.find((c) => c[0]?.content.includes("Omar"));
+    expect(omar?.[1]?.content).toContain("Better");
+  });
+
+  it("personas that all approve leave the draft unchanged (no first draft stored)", async () => {
+    const { app, a, biz, queue, store } = await setup((m: LlmMessage[]) => {
+      const s = m[0]?.content ?? "";
+      if (s.startsWith("You are a marketing researcher")) return "- hook";
+      if (s.startsWith("You are a local culture advisor")) return "- culture note";
+      if (s.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: false, issue: "" });
+      if (s.startsWith("You are an audience strategist")) return JSON.stringify([{ name: "Sara", segment: "busy student" }]);
+      if (s.startsWith("You are a persona reviewer")) return JSON.stringify({ approve: true, opinion: "" });
+      return JSON.stringify(content);
+    });
+    const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu" });
+    await queue.drain();
+    const p = await store.getPost(r.body.id);
+    expect(p?.status).toBe("draft_ready");
+    expect(p?.firstDraft).toBeNull();
+    expect(p?.personaNotes).toEqual([{ persona: "Sara", opinion: "" }]);
+  });
+
+  it("a broken strategist or persona never fails the post", async () => {
+    const { app, a, biz, queue, store } = await setup((m: LlmMessage[]) => {
+      const s = m[0]?.content ?? "";
+      if (s.startsWith("You are a marketing researcher")) return "- hook";
+      if (s.startsWith("You are a local culture advisor")) return "- culture note";
+      if (s.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: false, issue: "" });
+      if (s.startsWith("You are an audience strategist")) return "not json at all";
+      return JSON.stringify(content);
+    });
+    const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu" });
+    await queue.drain();
+    const p = await store.getPost(r.body.id);
+    expect(p?.status).toBe("draft_ready");
+    expect(p?.firstDraft).toBeNull();
+    expect(p?.personaNotes).toBeNull();
   });
 
   it("channel match is case-insensitive and stores the canonical form", async () => {

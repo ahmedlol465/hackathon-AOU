@@ -7,6 +7,7 @@ Stack: React, Node.js, TypeScript, LangChain.js, LangGraph.js, PostgreSQL + pgve
 Status: phase 1 complete. See `docs/`.
 
 ## Status
+Phase 22 done: persona sub-agents - 1-3 audience personas derived per post review the combined draft one by one; the creative regenerates after each objection. The user sees the combined post first, then the updated one, with each persona's note and a first-draft compare on the post card.
 Phase 6 done: React web app covering the whole flow (`apps/web`).
 Phase 11 done: learning loop (post metrics + insights + performance/similarity feedback into generation).
 Phase 10 done: publishing (manual by default, Meta Facebook adapter behind env, Instagram flagged).

@@ -115,6 +115,19 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     expect((await s.listUsage(1)).map((r) => r.latencyMs)).toEqual([2]);
   });
 
+  it("post publishing fields: publishedAt + externalUrl roundtrip", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const b = await s.createBusiness(u.id, { name: "P", industry: "x" });
+    const p = await s.createPost(b.id, "req", "instagram");
+    expect(p.publishedAt).toBeNull();
+    const at = new Date().toISOString();
+    await s.updatePost(p.id, { status: "published", publishedAt: at, externalUrl: "https://facebook.com/1" });
+    const got = (await s.getPost(p.id))!;
+    expect(got.status).toBe("published");
+    expect(got.externalUrl).toBe("https://facebook.com/1");
+    expect(new Date(got.publishedAt!).getTime()).toBeCloseTo(new Date(at).getTime(), -3);
+  });
+
   it("embeddings: saved per business, similarEmbeddings ranks by cosine and isolates businesses", async () => {
     const u = (await s.findUserByEmail("a@x.com"))!;
     const b1 = await s.createBusiness(u.id, { name: "E1", industry: "x" });

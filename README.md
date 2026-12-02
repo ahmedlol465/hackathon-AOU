@@ -8,6 +8,7 @@ Status: phase 1 complete. See `docs/`.
 
 ## Status
 Phase 6 done: React web app covering the whole flow (`apps/web`).
+Phase 10 done: publishing (manual by default, Meta Facebook adapter behind env, Instagram flagged).
 Phase 9 done: embedding provider + content_embeddings storage + similarity search (JS cosine, pgvector path flagged).
 Phase 8 done: LLM client hardening (timeouts, retries) + per-call usage logging (GET /usage).
 Phase 7 done: image bytes can live outside the DB (IMAGE_STORAGE_DIR) and posts export as a publish-ready zip.

@@ -5,11 +5,11 @@ import { WORKING, type BizData } from "../data";
 import { useAction } from "../hooks";
 import { Empty, Icon, Loading, Soon } from "../ui";
 
-const LABEL: Record<string, string> = { queued: "Queued", researching: "Researching", writing: "Writing", draft_ready: "Ready for review", approved: "Approved", rejected: "Rejected", failed: "Failed" };
+const LABEL: Record<string, string> = { queued: "Queued", researching: "Researching", writing: "Writing", draft_ready: "Ready for review", approved: "Approved", rejected: "Rejected", failed: "Failed", published: "Published" };
 const STEPS = ["Request", "Research", "Analyze", "Create"];
 const PROGRESS_LINES = ["Understanding your request", "Researching trends and competitors", "Analyzing the research", "Writing the post"];
 // Real pipeline: queued -> researching -> writing -> draft_ready. Map it onto the 4 display stages.
-const STAGE: Record<string, number> = { queued: 1, researching: 2, writing: 3, draft_ready: 4, approved: 4, rejected: 4, failed: 1 };
+const STAGE: Record<string, number> = { queued: 1, researching: 2, writing: 3, draft_ready: 4, approved: 4, published: 4, rejected: 4, failed: 1 };
 
 export function ImageCard({ img, onChange }: { img: PostImage; onChange: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -31,22 +31,23 @@ export function ImageCard({ img, onChange }: { img: PostImage; onChange: () => v
 function PostCard({ post, onChange, onReview }: { post: Post; onChange: () => void; onReview: () => void }) {
   const [images, setImages] = useState<PostImage[]>([]);
   const { busy, error, run } = useAction();
-  const loadImages = useCallback(async () => { if (post.status === "draft_ready" || post.status === "approved") setImages(await api.images(post.id).catch(() => [])); }, [post.id, post.status]);
+  const loadImages = useCallback(async () => { if (post.status === "draft_ready" || post.status === "approved" || post.status === "published") setImages(await api.images(post.id).catch(() => [])); }, [post.id, post.status]);
   useEffect(() => { void loadImages(); }, [loadImages]);
 
   const review = async (a: "approve" | "reject") => { if (await run(() => api.reviewPost(post.id, a))) onChange(); };
   const retry = async () => { if (await run(() => api.retryPost(post.id))) onChange(); };
   const makeImage = async () => { if (await run(() => api.makeImage(post.id))) await loadImages(); };
+  const publish = async () => { if (await run(() => api.publishPost(post.id))) onChange(); };
 
   return (
     <article className="card post" data-testid="post">
       <div className="post-head">
         <span className="badge brand">{post.channel ?? "default channel"}</span>
         <span className="req" title={post.request}>{post.request}</span>
-        <span className={post.status === "approved" ? "badge ok" : post.status === "failed" ? "badge bad" : post.status === "draft_ready" ? "badge warn" : "badge"}>{LABEL[post.status] ?? post.status}</span>
+        <span className={post.status === "approved" || post.status === "published" ? "badge ok" : post.status === "failed" ? "badge bad" : post.status === "draft_ready" ? "badge warn" : "badge"}>{LABEL[post.status] ?? post.status}</span>
       </div>
       {(() => {
-        const hasImages = post.status === "draft_ready" || post.status === "approved";
+        const hasImages = post.status === "draft_ready" || post.status === "approved" || post.status === "published";
         return (
           <div className={hasImages ? "post-body" : "post-body single"}>
             <div>
@@ -59,6 +60,15 @@ function PostCard({ post, onChange, onReview }: { post: Post; onChange: () => vo
                 </div>
               )}
               {post.status === "failed" && (<><p className="error">{post.error}</p><button onClick={retry} disabled={busy}>Retry</button></>)}
+              {post.status === "approved" && (
+                <div className="post-actions">
+                  <button onClick={publish} disabled={busy}>Publish</button>
+                </div>
+              )}
+              {post.status === "published" && (
+                <p className="muted note"><Icon name="check" size={13} /> Published{post.publishedAt ? ` on ${new Date(post.publishedAt).toLocaleDateString()}` : ""}.{post.externalUrl ? <> <a href={post.externalUrl} target="_blank" rel="noreferrer">View on platform</a>.</> : " No platform connected - use Export to post it yourself."}</p>
+              )}
+              {post.status === "approved" && post.error && <p role="alert" className="error">{post.error}</p>}
               {post.status === "draft_ready" && (
                 <div className="post-actions">
                   <button onClick={() => review("approve")} disabled={busy}>Approve post</button>

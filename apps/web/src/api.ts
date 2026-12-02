@@ -71,6 +71,7 @@ export const api = {
   images: (pid: string) => json<PostImage[]>("GET", `/posts/${pid}/images`),
   makeImage: (pid: string) => json<PostImage>("POST", `/posts/${pid}/images`),
   reviewImage: (id: string, action: "approve" | "reject") => json<PostImage>("POST", `/images/${id}/${action}`),
+  publishPost: (postId: string) => json<Post>("POST", `/posts/${postId}/publish`),
   imageBlobUrl: async (id: string) => URL.createObjectURL(await (await raw("GET", `/images/${id}`)).blob()),
   /** Authenticated download of the publish-ready zip. Caller revokes the URL. */
   exportBlobUrl: async (postId: string) => URL.createObjectURL(await (await raw("GET", `/posts/${postId}/export`)).blob()),

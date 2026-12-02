@@ -1,4 +1,4 @@
-import type { Business, BrandProfile, CalendarEntry, Post, PostImage, PostMetrics, PostMetricsInput, StoredStrategy } from "@aou/shared";
+import type { Business, BusinessGraph, BusinessInput, BrandProfile, CalendarEntry, Post, PostImage, PostMetrics, PostMetricsInput, StoredStrategy } from "@aou/shared";
 
 const TOKEN_KEY = "aou_token";
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -52,7 +52,8 @@ export const api = {
   register: (email: string, password: string, name: string) => json<AuthResult>("POST", "/auth/register", { email, password, name }),
   login: (email: string, password: string) => json<AuthResult>("POST", "/auth/login", { email, password }),
   listBusinesses: () => json<Business[]>("GET", "/businesses"),
-  createBusiness: (b: { name: string; industry: string; description?: string }) => json<Business>("POST", "/businesses", b),
+  createBusiness: (b: BusinessInput) => json<Business>("POST", "/businesses", b),
+  graph: (id: string) => json<BusinessGraph>("GET", `/businesses/${id}/graph`),
   startInterview: (bid: string) => json<{ sessionId: string; question: string }>("POST", `/businesses/${bid}/interview`),
   answer: (sid: string, answer: string) =>
     json<{ done: false; question: string } | { done: true; profile: BrandProfile }>("POST", `/interviews/${sid}/answer`, { answer }),

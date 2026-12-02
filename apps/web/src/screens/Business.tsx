@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Business as BusinessType } from "@aou/shared";
 import type { BizData, Page } from "../data";
 import { Icon, Loading } from "../ui";
+import { GraphView } from "./GraphView";
 import { InterviewStep } from "./InterviewStep";
 
 export function Business({ business, d, refresh, go }: { business: BusinessType; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
@@ -39,6 +40,7 @@ export function Business({ business, d, refresh, go }: { business: BusinessType;
         </div>
         <InterviewStep business={business} hasProfile={hasProfile} onChanged={refresh} onContinue={() => go("strategy")} onProgress={setAnswered} />
       </div>
+      {hasProfile && <GraphView businessId={business.id} version={d.profile} />}
     </>
   );
 }

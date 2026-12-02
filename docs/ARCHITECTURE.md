@@ -22,6 +22,7 @@ A short map of how mysm is put together, and where to change things.
       embeddings.ts        EmbeddingProvider interface + adapter
       media.ts             ImageBlobs interface (database or disk storage)
       interview/, planning.ts, post-agents.ts   The LangGraph agents and generators
+      graph/build.ts         Turns the intake form + interview answers into the knowledge graph (deterministic, no LLM)
     apps/api/migrations/   SQL files, applied once each on startup
     apps/web/src/
       App.tsx              Shell: sidebar, top bar, page switch
@@ -29,6 +30,7 @@ A short map of how mysm is put together, and where to change things.
       data.ts, hooks.ts    Data loading for the selected business, shared hooks
       screens/             One file (or folder) per sidebar page
       screens/studio/      Studio page split into Studio, PostCard, ImageCard, Review, MetricsForm
+      screens/GraphView.tsx  Radial SVG picture of the business knowledge graph
       screens/Locked.tsx   The "this page is locked, here is the step that unlocks it" card
       ui.tsx, styles.css   Icons, small shared components, design tokens
 

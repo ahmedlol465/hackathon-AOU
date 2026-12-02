@@ -68,6 +68,7 @@ describe("web app, end to end against the real API", () => {
       await u.click(screen.getByRole("button", { name: "Send" }));
     }
     expect(await within(await screen.findByTestId("profile")).findByText("Cozy cafe")).toBeInTheDocument();
+    expect(await screen.findByText("What the AI knows")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Continue to strategy" }));
 
     await u.click(await screen.findByRole("button", { name: "Generate strategy" }));

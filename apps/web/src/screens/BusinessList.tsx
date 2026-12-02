@@ -4,15 +4,28 @@ import { api } from "../api";
 import { useAction } from "../hooks";
 import { Empty, Icon, Loading, PageTitle } from "../ui";
 
+const COUNTRIES: [string, string][] = [["EG", "Egypt"], ["SA", "Saudi Arabia"], ["AE", "United Arab Emirates"], ["JO", "Jordan"], ["KW", "Kuwait"], ["MA", "Morocco"], ["TR", "Turkey"], ["GB", "United Kingdom"], ["US", "United States"], ["DE", "Germany"], ["FR", "France"], ["IN", "India"]];
+
 export function BusinessList({ businesses, onOpen, onCreated }: { businesses: Business[] | null; onOpen: (b: Business) => void; onCreated: (b: Business) => void }) {
   const [name, setName] = useState("");
   const [industry, setIndustry] = useState("");
   const [description, setDescription] = useState("");
+  const [country, setCountry] = useState("");
+  const [offerings, setOfferings] = useState("");
+  const [audience, setAudience] = useState("");
+  const [tone, setTone] = useState("");
+  const [notes, setNotes] = useState("");
   const { busy, error, run } = useAction();
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
-    const b = await run(() => api.createBusiness({ name, industry, ...(description ? { description } : {}) }));
+    const intake = Object.fromEntries(Object.entries({ offerings, audience, tone, notes }).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]));
+    const b = await run(() => api.createBusiness({
+      name, industry,
+      ...(description.trim() ? { description: description.trim() } : {}),
+      ...(country ? { country } : {}),
+      ...(Object.keys(intake).length ? { intake } : {}),
+    }));
     if (b) onCreated(b);
   };
 
@@ -38,7 +51,20 @@ export function BusinessList({ businesses, onOpen, onCreated }: { businesses: Bu
           <label>Business name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></label>
           <label>Industry<input value={industry} onChange={(e) => setIndustry(e.target.value)} required maxLength={80} placeholder="e.g. coffee shop, fashion, dental clinic" /></label>
         </div>
-        <label>What do you do? (optional)<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} rows={3} /></label>
+        <div className="grid-2">
+          <label>Country<select value={country} onChange={(e) => setCountry(e.target.value)}>
+            <option value="">Select a country</option>
+            {COUNTRIES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          </select></label>
+          <label>What do you sell? (products or services)<input value={offerings} onChange={(e) => setOfferings(e.target.value)} maxLength={1000} placeholder="e.g. specialty coffee, pastries" /></label>
+        </div>
+        <label>What do you do? (optional)<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} rows={2} /></label>
+        <div className="grid-2">
+          <label>Who are your customers?<input value={audience} onChange={(e) => setAudience(e.target.value)} maxLength={500} placeholder="e.g. students, remote workers" /></label>
+          <label>How should your brand sound?<input value={tone} onChange={(e) => setTone(e.target.value)} maxLength={300} placeholder="e.g. warm, playful" /></label>
+        </div>
+        <label>Anything else the AI should know? (optional)<textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} rows={2} /></label>
+        <p className="muted small">The AI interview uses this, so it only asks about what is missing.</p>
         {error && <p role="alert" className="error">{error}</p>}
         <button disabled={busy}>{busy ? "Saving..." : "Register business"}</button>
       </form>

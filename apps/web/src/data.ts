@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Business, BrandProfile, CalendarEntry, Post, StoredStrategy } from "@aou/shared";
 import { api } from "./api";
 
-export type Page = "dashboard" | "business" | "strategy" | "studio" | "calendar" | "media" | "analytics" | "settings";
+export type Page = "dashboard" | "business" | "creating" | "plan" | "studio" | "media" | "analytics" | "settings";
 export const WORKING = new Set(["queued", "researching", "writing"]);
 
 export interface BizData {
@@ -19,7 +19,12 @@ export const progressOf = (d: BizData) => ({
   strategy: d.strategy?.status === "approved",
   calendar: d.calendar.length > 0 && d.calendar.every((e) => e.status === "approved"),
 });
-export const nextPage = (d: BizData): Page => { const p = progressOf(d); return !p.profile ? "business" : !p.strategy ? "strategy" : !p.calendar ? "calendar" : "studio"; };
+export const nextPage = (d: BizData): Page => {
+  if (!d.profile) return "business";
+  if (!d.strategy) return "creating";
+  if (d.strategy.status !== "approved") return "plan";
+  return progressOf(d).calendar ? "studio" : "plan";
+};
 
 /** Loads everything the screens need for one business, and keeps posts fresh while the agents work. */
 export function useBusinessData(business: Business | null) {

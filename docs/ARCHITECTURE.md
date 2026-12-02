@@ -31,6 +31,8 @@ A short map of how mysm is put together, and where to change things.
       screens/             One file (or folder) per sidebar page
       screens/studio/      Studio page split into Studio, PostCard, ImageCard, Review, MetricsForm
       screens/GraphView.tsx  Radial SVG picture of the business knowledge graph
+      screens/Creating.tsx   "Creating your experience" progress screen after the interview
+      screens/plan/          Plan page (Plan, CalendarGrid, Entries): calendar left, strategy right
       screens/Locked.tsx   The "this page is locked, here is the step that unlocks it" card
       ui.tsx, styles.css   Icons, small shared components, design tokens
 

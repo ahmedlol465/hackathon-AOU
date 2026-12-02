@@ -10,8 +10,7 @@ export const fmtDate = (iso: string) => {
 
 const NEXT_MSG: Partial<Record<Page, string>> = {
   business: "finish your brand interview",
-  strategy: "review and approve your strategy",
-  calendar: "generate and approve your calendar",
+  creating: "create your marketing plan",
 };
 
 export function Dashboard({ name, business, d, go }: { name: string; business: Business; d: BizData; go: (p: Page) => void }) {
@@ -20,6 +19,7 @@ export function Dashboard({ name, business, d, go }: { name: string; business: B
   const next = nextPage(d);
   const upcoming = [...d.calendar].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
   const ready = d.posts.filter((p) => p.status === "draft_ready").length;
+  const planMsg = prog.strategy ? "generate and approve your calendar" : "review and approve your strategy";
 
   const stats: { icon: string; label: string; value: string | null }[] = [
     { icon: "pen", label: "Total content", value: String(d.posts.length) },
@@ -41,9 +41,9 @@ export function Dashboard({ name, business, d, go }: { name: string; business: B
         </span>
       </div>
 
-      {NEXT_MSG[next] && (
+      {(NEXT_MSG[next] ?? (next === "plan" ? planMsg : undefined)) && (
         <div className="nextup">
-          <span>Next: {NEXT_MSG[next]}</span>
+          <span>Next: {NEXT_MSG[next] ?? planMsg}</span>
           <button onClick={() => go(next)}>Go there <Icon name="arrow" size={15} /></button>
         </div>
       )}
@@ -75,7 +75,7 @@ export function Dashboard({ name, business, d, go }: { name: string; business: B
           </div>
         </div>
         <div className="card">
-          <div className="card-head"><h3><Icon name="cal" /> Upcoming content</h3>{upcoming.length > 0 && <button className="link" onClick={() => go("calendar")}>View all</button>}</div>
+          <div className="card-head"><h3><Icon name="cal" /> Upcoming content</h3>{upcoming.length > 0 && <button className="link" onClick={() => go("plan")}>View all</button>}</div>
           {upcoming.length === 0 ? (
             <p className="muted">Nothing scheduled yet. {prog.strategy ? "Generate your calendar to fill this." : "Approve your strategy first."}</p>
           ) : (

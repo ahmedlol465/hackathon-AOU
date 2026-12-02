@@ -38,7 +38,7 @@ export function Business({ business, d, refresh, go }: { business: BusinessType;
           <Icon name="bot" size={84} />
           <p>The AI interviews you, then builds your brand profile.</p>
         </div>
-        <InterviewStep business={business} hasProfile={hasProfile} onChanged={refresh} onContinue={() => go("strategy")} onProgress={setAnswered} />
+        <InterviewStep business={business} hasProfile={hasProfile} onChanged={refresh} onContinue={() => go("creating")} onProgress={setAnswered} />
       </div>
       {hasProfile && <GraphView businessId={business.id} version={d.profile} />}
     </>

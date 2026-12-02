@@ -5,7 +5,7 @@ type Need = "profile" | "strategy" | "post";
 
 const STEPS: { key: Need; page: Page; label: string; button: string }[] = [
   { key: "profile", page: "business", label: "1. Finish the interview (brand profile)", button: "Go to My Business" },
-  { key: "strategy", page: "strategy", label: "2. Generate and approve the strategy", button: "Go to Strategy" },
+  { key: "strategy", page: "plan", label: "2. Create and approve your plan", button: "Go to Plan" },
 ];
 
 const done = (d: BizData, k: Need) => (k === "profile" ? !!d.profile : k === "strategy" ? d.strategy?.status === "approved" : d.posts.length > 0);

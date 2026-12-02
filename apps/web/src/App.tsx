@@ -6,20 +6,19 @@ import { Auth } from "./screens/Auth";
 import { Analytics } from "./screens/Analytics";
 import { Business as BusinessPage } from "./screens/Business";
 import { BusinessList } from "./screens/BusinessList";
-import { CalendarPage } from "./screens/Calendar";
+import { Creating } from "./screens/Creating";
 import { Dashboard } from "./screens/Dashboard";
 import { Media } from "./screens/Media";
 import { Settings } from "./screens/Settings";
-import { Strategy as StrategyPage } from "./screens/Strategy";
+import { Plan } from "./screens/plan/Plan";
 import { Studio } from "./screens/studio/Studio";
 import { Icon, Soon } from "./ui";
 
 const NAV: { key: Page; label: string; icon: string }[] = [
   { key: "dashboard", label: "Dashboard", icon: "grid" },
   { key: "business", label: "My Business", icon: "store" },
-  { key: "strategy", label: "Strategy", icon: "target" },
+  { key: "plan", label: "Plan", icon: "cal" },
   { key: "studio", label: "Content Studio", icon: "wand" },
-  { key: "calendar", label: "Calendar", icon: "cal" },
   { key: "media", label: "Media", icon: "image" },
   { key: "analytics", label: "Analytics", icon: "chart" },
   { key: "settings", label: "Settings", icon: "gear" },
@@ -132,9 +131,9 @@ export function App() {
             <>
               {page === "dashboard" && <Dashboard name={user?.name ?? "there"} business={current} d={d} go={go} />}
               {page === "business" && <BusinessPage business={current} d={d} refresh={refresh} go={go} />}
-              {page === "strategy" && <StrategyPage business={current} d={d} refresh={refresh} go={go} />}
+              {page === "creating" && <Creating business={current} d={d} refresh={refresh} go={go} />}
+              {page === "plan" && <Plan business={current} d={d} refresh={refresh} go={go} />}
               {page === "studio" && <Studio business={current} d={d} refresh={refresh} go={go} />}
-              {page === "calendar" && <CalendarPage business={current} d={d} refresh={refresh} go={go} />}
               {page === "media" && <Media d={d} refresh={refresh} go={go} />}
               {page === "analytics" && <Analytics business={current} />}
               {page === "settings" && <Settings business={current} onRedo={() => go("business")} onSignOut={signOut} />}

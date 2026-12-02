@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { cosineSimilarity } from "./embeddings.js";
 import type { UsageRecord } from "./llm.js";
-import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostImage, PostMetrics, PostMetricsInput, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
+import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostImage, PostMetrics, PostMetricsInput, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
 
 export interface User { id: string; email: string; name: string; passwordHash: string }
 
@@ -15,6 +15,9 @@ export interface Store {
   createSession(businessId: string, transcript: ChatTurn[]): Promise<InterviewSession>;
   getSession(id: string): Promise<InterviewSession | null>;
   saveSession(id: string, transcript: ChatTurn[], status: "active" | "done"): Promise<void>;
+  /** Replaces the business knowledge graph. */
+  saveGraph(businessId: string, graph: BusinessGraph): Promise<void>;
+  getGraph(businessId: string): Promise<BusinessGraph | null>;
   saveProfile(businessId: string, profile: BrandProfile): Promise<void>;
   getProfile(businessId: string): Promise<BrandProfile | null>;
   saveStrategy(businessId: string, strategy: Strategy, status: ApprovalStatus): Promise<void>;
@@ -87,6 +90,9 @@ export class MemoryStore implements Store {
     const s = this.sessions.get(id);
     if (s) { s.transcript = structuredClone(transcript); s.status = status; }
   }
+  private graphs = new Map<string, BusinessGraph>();
+  async saveGraph(businessId: string, g: BusinessGraph) { this.graphs.set(businessId, structuredClone(g)); }
+  async getGraph(businessId: string) { const g = this.graphs.get(businessId); return g ? structuredClone(g) : null; }
   async saveProfile(businessId: string, profile: BrandProfile) { this.profiles.set(businessId, structuredClone(profile)); }
   async getProfile(businessId: string) { const p = this.profiles.get(businessId); return p ? structuredClone(p) : null; }
   async saveStrategy(businessId: string, strategy: Strategy, status: ApprovalStatus) {

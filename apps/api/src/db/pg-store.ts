@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostContent, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
+import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostContent, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
 import type { Store, User } from "../store.js";
 import { cosineSimilarity } from "../embeddings.js";
 import type { StoredEmbedding } from "../store.js";
-import { brandProfiles, businesses, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
+import { brandProfiles, businesses, graphEdges, graphNodes, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
 import type { UsageRecord } from "../llm.js";
 
 type DB = PgDatabase<PgQueryResultHKT>;
@@ -15,6 +15,7 @@ const toBiz = (r: BizRow): Business => ({
   ...(r.website ? { website: r.website } : {}),
   ...(r.country ? { country: r.country } : {}),
   ...(r.description ? { description: r.description } : {}),
+  ...(r.intake ? { intake: r.intake as Business["intake"] } : {}),
   createdAt: r.createdAt.toISOString(),
 });
 const toSession = (r: typeof interviewSessions.$inferSelect): InterviewSession => ({
@@ -51,7 +52,7 @@ export class PgStore implements Store {
   async createBusiness(ownerId: string, input: BusinessInput) {
     const [r] = await this.db.insert(businesses).values({
       id: randomUUID(), ownerId, name: input.name, industry: input.industry,
-      website: input.website ?? null, country: input.country ?? null, description: input.description ?? null,
+      website: input.website ?? null, country: input.country ?? null, description: input.description ?? null, intake: input.intake ?? null,
     }).returning();
     return toBiz(r!);
   }
@@ -72,6 +73,21 @@ export class PgStore implements Store {
   }
   async saveSession(id: string, transcript: ChatTurn[], status: "active" | "done") {
     await this.db.update(interviewSessions).set({ transcript, status }).where(eq(interviewSessions.id, id));
+  }
+  async saveGraph(businessId: string, g: BusinessGraph) {
+    await this.db.delete(graphEdges).where(eq(graphEdges.businessId, businessId));
+    await this.db.delete(graphNodes).where(eq(graphNodes.businessId, businessId));
+    if (g.nodes.length) await this.db.insert(graphNodes).values(g.nodes.map((n) => ({ id: n.id, businessId, type: n.type, label: n.label })));
+    if (g.edges.length) await this.db.insert(graphEdges).values(g.edges.map((e) => ({ id: randomUUID(), businessId, fromId: e.from, toId: e.to, relation: e.relation })));
+  }
+  async getGraph(businessId: string): Promise<BusinessGraph | null> {
+    const nodes = await this.db.select().from(graphNodes).where(eq(graphNodes.businessId, businessId));
+    if (nodes.length === 0) return null;
+    const edges = await this.db.select().from(graphEdges).where(eq(graphEdges.businessId, businessId));
+    return {
+      nodes: nodes.map((n) => ({ id: n.id, type: n.type as BusinessGraph["nodes"][number]["type"], label: n.label })),
+      edges: edges.map((e) => ({ from: e.fromId, to: e.toId, relation: e.relation })),
+    };
   }
   async saveProfile(businessId: string, profile: BrandProfile) {
     await this.db.insert(brandProfiles).values({ businessId, profile })

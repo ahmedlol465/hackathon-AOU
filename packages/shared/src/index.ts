@@ -10,12 +10,22 @@ export type RegisterInput = z.infer<typeof registerInput>;
 export const loginInput = z.object({ email: z.string().email(), password: z.string().min(1) });
 export type LoginInput = z.infer<typeof loginInput>;
 
+/** What the owner tells us on the sign-up form, before the AI interview. */
+export const intake = z.object({
+  offerings: z.string().max(1000).optional(),
+  audience: z.string().max(500).optional(),
+  tone: z.string().max(300).optional(),
+  notes: z.string().max(2000).optional(),
+});
+export type Intake = z.infer<typeof intake>;
+
 export const businessInput = z.object({
   name: z.string().min(1).max(120),
   industry: z.string().min(1).max(80),
   website: z.string().url().optional(),
   country: z.string().length(2).optional(),
   description: z.string().max(2000).optional(),
+  intake: intake.optional(),
 });
 export type BusinessInput = z.infer<typeof businessInput>;
 
@@ -141,3 +151,10 @@ export interface PostMetrics extends PostMetricsInput {
   businessId: string;
   recordedAt: string;
 }
+
+/** Knowledge graph of a business: what it sells, who it targets, who it competes with. */
+export const GRAPH_NODE_TYPES = ["business", "product", "audience", "competitor", "goal", "tone", "value", "location"] as const;
+export type GraphNodeType = (typeof GRAPH_NODE_TYPES)[number];
+export interface GraphNode { id: string; type: GraphNodeType; label: string }
+export interface GraphEdge { from: string; to: string; relation: string }
+export interface BusinessGraph { nodes: GraphNode[]; edges: GraphEdge[] }

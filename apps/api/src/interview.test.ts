@@ -39,6 +39,23 @@ describe("interview", () => {
     expect((await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "more" })).status).toBe(409);
   });
 
+  it("uses the sign-up form in the interview prompt and builds the graph when done", async () => {
+    const seen: string[] = [];
+    let n = 0;
+    const p = new MockProvider((m) => { seen.push(m[0]!.content); return isProfileCall(m) ? profileJson : `question ${++n}`; });
+    const { app, t1 } = await setup(p);
+    const auth = { authorization: `Bearer ${t1}` };
+    const biz = (await request(app).post("/businesses").set(auth).send({ name: "Luna", industry: "coffee", country: "EG", intake: { offerings: "latte, croissant", audience: "students" } })).body;
+    expect((await request(app).get(`/businesses/${biz.id}/graph`).set(auth)).status).toBe(404);
+    const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
+    expect(seen[0]).toContain("Sells: latte, croissant");
+    expect(seen[0]).toContain("Do NOT ask about anything it answers");
+    for (let i = 0; i < MAX_QUESTIONS; i++) await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "a" });
+    const g = (await request(app).get(`/businesses/${biz.id}/graph`).set(auth)).body;
+    expect(g.nodes.map((x: { label: string }) => x.label)).toEqual(expect.arrayContaining(["Luna", "latte", "croissant", "students", "Egypt"]));
+    expect((await request(app).get(`/businesses/${biz.id}/graph`).set({ authorization: "Bearer bad" })).status).toBe(401);
+  });
+
   it("other users cannot touch it; no profile yet is 404", async () => {
     const { app, t1, t2, biz } = await setup();
     const a2 = { authorization: `Bearer ${t2}` };

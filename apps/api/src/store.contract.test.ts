@@ -157,4 +157,16 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     expect(hits[0]!.similarity).toBeGreaterThan(hits[1]!.similarity);
     expect((await s.similarEmbeddings(b1.id, [1, 0], 1)).map((h) => h.refId)).toEqual(["p-close"]);
   });
+
+  it("graph and intake roundtrip", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const b = await s.createBusiness(u.id, { name: "G", industry: "food", intake: { offerings: "latte", tone: "warm" } });
+    expect((await s.getBusiness(b.id))?.intake).toEqual({ offerings: "latte", tone: "warm" });
+    expect(await s.getGraph(b.id)).toBeNull();
+    const a = "11111111-1111-4111-8111-111111111111", c = "22222222-2222-4222-8222-222222222222";
+    await s.saveGraph(b.id, { nodes: [{ id: a, type: "business", label: "G" }, { id: c, type: "product", label: "latte" }], edges: [{ from: a, to: c, relation: "sells" }] });
+    expect((await s.getGraph(b.id))?.edges).toEqual([{ from: a, to: c, relation: "sells" }]);
+    await s.saveGraph(b.id, { nodes: [{ id: a, type: "business", label: "G2" }], edges: [] });
+    expect((await s.getGraph(b.id))?.nodes).toHaveLength(1);
+  });
 });

@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { answerInput, businessInput } from "@aou/shared";
 import { buildInterviewGraph } from "../interview/graph.js";
+import { buildGraph } from "../graph/build.js";
 import type { AppContext } from "../http/context.js";
 import type { Http } from "../http/helpers.js";
 import type { AuthedRequest } from "../http/helpers.js";
@@ -44,6 +45,7 @@ export function businessRoutes(app: Express, ctx: AppContext, h: Http) {
       const out = await graph.invoke({ business: b, transcript, nextQuestion: null, profile: null });
       if (out.profile) {
         await store.saveProfile(b.id, out.profile);
+        await store.saveGraph(b.id, buildGraph(b, out.profile));
         await store.saveSession(s.id, transcript, "done");
         return void res.json({ done: true, profile: out.profile });
       }
@@ -60,5 +62,20 @@ export function businessRoutes(app: Express, ctx: AppContext, h: Http) {
     const p = await store.getProfile(b.id);
     if (!p) return void res.status(404).json({ error: "no_profile" });
     res.json(p);
+  });
+
+  // The business knowledge graph. Built when the interview finishes; older profiles are backfilled on first read.
+  app.get("/businesses/:id/graph", requireAuth, async (req: AuthedRequest, res) => {
+    const id = String(req.params.id);
+    const b = isUuid(id) ? await ownBusiness(req, id) : null;
+    if (!b) return void res.status(404).json({ error: "not_found" });
+    let g = await store.getGraph(b.id);
+    if (!g) {
+      const p = await store.getProfile(b.id);
+      if (!p) return void res.status(404).json({ error: "no_graph" });
+      g = buildGraph(b, p);
+      await store.saveGraph(b.id, g);
+    }
+    res.json(g);
   });
 }

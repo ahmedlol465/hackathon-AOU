@@ -15,6 +15,7 @@ export const businesses = pgTable("businesses", {
   website: text("website"),
   country: text("country"),
   description: text("description"),
+  intake: jsonb("intake"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 export const interviewSessions = pgTable("interview_sessions", {
@@ -99,4 +100,18 @@ export const postMetrics = pgTable("post_metrics", {
   shares: integer("shares").notNull().default(0),
   notes: text("notes"),
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const graphNodes = pgTable("graph_nodes", {
+  id: uuid("id").primaryKey(),
+  businessId: uuid("business_id").notNull(),
+  type: text("type").notNull(),
+  label: text("label").notNull(),
+});
+export const graphEdges = pgTable("graph_edges", {
+  id: uuid("id").primaryKey(),
+  businessId: uuid("business_id").notNull(),
+  fromId: uuid("from_id").notNull(),
+  toId: uuid("to_id").notNull(),
+  relation: text("relation").notNull(),
 });

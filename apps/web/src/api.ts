@@ -1,4 +1,4 @@
-import type { Business, BusinessGraph, BusinessInput, BrandProfile, CalendarEntry, Post, PostImage, PostMetrics, PostMetricsInput, StoredStrategy } from "@aou/shared";
+import type { Business, BusinessGraph, BusinessInput, BrandProfile, CalendarEntry, Post, PostContent, PostImage, PostMetrics, PostMetricsInput, StoredStrategy } from "@aou/shared";
 
 const TOKEN_KEY = "aou_token";
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -24,6 +24,7 @@ const MESSAGES: Record<string, string> = {
   unknown_pillar: "That pillar is not in your strategy.",
   image_limit: "Maximum of 5 images per post.",
   post_not_ready: "The post draft is not ready yet.",
+  not_reviewable: "The post is not ready for review yet.",
   unauthorized: "Please sign in again.",
 };
 export const errorMessage = (e: unknown) =>
@@ -70,6 +71,8 @@ export const api = {
   post: (id: string) => json<Post>("GET", `/posts/${id}`),
   reviewPost: (id: string, action: "approve" | "reject") => json<Post>("POST", `/posts/${id}/${action}`),
   retryPost: (id: string) => json<Post>("POST", `/posts/${id}/retry`),
+  editPost: (id: string, content: PostContent) => json<Post>("PUT", `/posts/${id}/content`, content),
+  regeneratePost: (id: string) => json<Post>("POST", `/posts/${id}/regenerate`),
   images: (pid: string) => json<PostImage[]>("GET", `/posts/${pid}/images`),
   makeImage: (pid: string) => json<PostImage>("POST", `/posts/${pid}/images`),
   reviewImage: (id: string, action: "approve" | "reject") => json<PostImage>("POST", `/images/${id}/${action}`),

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import type { Post, PostImage } from "@aou/shared";
+import type { Post, PostContent, PostImage } from "@aou/shared";
 import { api } from "../../api";
 import { useAction } from "../../hooks";
-import { Icon, Soon } from "../../ui";
+import { Icon } from "../../ui";
 
 export function Review({ post, onBack, onChange }: { post: Post; onBack: () => void; onChange: () => Promise<void> }) {
   const [images, setImages] = useState<PostImage[] | null>(null);
@@ -17,6 +17,22 @@ export function Review({ post, onBack, onChange }: { post: Post; onBack: () => v
     return () => { if (u) URL.revokeObjectURL(u); };
   }, [firstId]);
   const review = async (a: "approve" | "reject") => { if (await run(() => api.reviewPost(post.id, a))) { await onChange(); onBack(); } };
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<PostContent | null>(null);
+  const [tags, setTags] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const startEdit = () => {
+    if (!post.content) return;
+    setDraft({ ...post.content });
+    setTags(post.content.hashtags.join(" "));
+    setEditing(true);
+  };
+  const saveEdit = async () => {
+    if (!draft) return;
+    const content = { ...draft, hashtags: tags.split(/[\s,]+/).filter(Boolean) };
+    if (await run(() => api.editPost(post.id, content))) { setEditing(false); await onChange(); }
+  };
+  const regenerate = async () => { if (await run(() => api.regeneratePost(post.id))) { await onChange(); onBack(); } };
   const exportPost = async () => {
     const u = await api.exportBlobUrl(post.id);
     const a = document.createElement("a");
@@ -52,7 +68,14 @@ export function Review({ post, onBack, onChange }: { post: Post; onBack: () => v
             <div className="fact"><dt>Platform</dt><dd><span className="badge brand">{post.channel ?? "default channel"}</span></dd></div>
             <div className="fact"><dt>Request</dt><dd>{post.request}</dd></div>
           </dl>
-          {post.content && (
+          {editing && draft ? (
+            <div className="edit-form">
+              <label>Headline<input value={draft.headline} onChange={(e) => setDraft({ ...draft, headline: e.target.value })} aria-label="Headline" /></label>
+              <label>Post text<textarea rows={6} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} aria-label="Post text" /></label>
+              <label>Hashtags<input value={tags} onChange={(e) => setTags(e.target.value)} aria-label="Hashtags" placeholder="#winter #coffee" /></label>
+              <label>Image prompt<textarea rows={2} value={draft.imagePrompt} onChange={(e) => setDraft({ ...draft, imagePrompt: e.target.value })} aria-label="Image prompt" /></label>
+            </div>
+          ) : post.content && (
             <div className="draft">
               <h4>{post.content.headline}</h4>
               <p style={{ whiteSpace: "pre-wrap" }}>{post.content.body}</p>
@@ -60,8 +83,23 @@ export function Review({ post, onBack, onChange }: { post: Post; onBack: () => v
             </div>
           )}
           <div className="actions">
-            <span className="soon-wrap"><button className="secondary" disabled title="Coming soon">Edit Content</button><Soon /></span>
-            <span className="soon-wrap"><button className="secondary" disabled title="Coming soon">Regenerate</button><Soon /></span>
+            {editing ? (
+              <>
+                <button onClick={() => void saveEdit()} disabled={busy || !draft?.headline.trim() || !draft.body.trim() || !draft.imagePrompt.trim()}>Save changes</button>
+                <button className="secondary" onClick={() => setEditing(false)} disabled={busy}>Cancel</button>
+              </>
+            ) : confirming ? (
+              <>
+                <span className="muted">Replace this draft with a fresh one from the agents?</span>
+                <button className="secondary danger" onClick={() => void regenerate()} disabled={busy}>Yes, regenerate</button>
+                <button className="secondary" onClick={() => setConfirming(false)} disabled={busy}>Keep it</button>
+              </>
+            ) : (
+              <>
+                <button className="secondary" onClick={startEdit} disabled={busy || !post.content}>Edit Content</button>
+                <button className="secondary" onClick={() => setConfirming(true)} disabled={busy}>Regenerate</button>
+              </>
+            )}
           </div>
         </div>
       </div>

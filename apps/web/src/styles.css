@@ -430,3 +430,9 @@ button:active:not(:disabled) { transform: scale(.97); }
 .quick-replies input[type="datetime-local"] { width: auto; margin: 0; }
 .chat { max-height: 320px; overflow-y: auto; }
 button.small { padding: 6px 10px; font-size: 12px; }
+
+/* persona review notes on a ready post */
+.persona-notes { margin-top: var(--s3); font-size: 13px; color: var(--muted); }
+.persona-notes summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.persona-notes ul { margin: var(--s2) 0; padding-left: 18px; display: grid; gap: 4px; }
+.persona-notes button { margin-top: var(--s2); }

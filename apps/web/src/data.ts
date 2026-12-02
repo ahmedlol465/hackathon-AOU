@@ -3,7 +3,7 @@ import type { Business, BrandProfile, CalendarEntry, Post, StoredStrategy } from
 import { api } from "./api";
 
 export type Page = "dashboard" | "business" | "creating" | "plan" | "studio" | "media" | "analytics" | "settings";
-export const WORKING = new Set(["queued", "researching", "writing"]);
+export const WORKING = new Set(["queued", "researching", "writing", "reviewing"]);
 
 export interface BizData {
   loaded: boolean;

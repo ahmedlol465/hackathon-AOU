@@ -22,7 +22,7 @@ A short map of how mysm is put together, and where to change things.
       embeddings.ts        EmbeddingProvider interface + adapter
       media.ts             ImageBlobs interface (database or disk storage)
       interview/, planning.ts   The LangGraph interview and the strategy/calendar generators
-      post-agents.ts           Post pipeline: market, culture (thaqafa), creative and combine sub-agents in one LangGraph graph
+      post-agents.ts           Post pipeline: market, culture (thaqafa), creative, combine, then 1-3 persona reviewers in one LangGraph graph; a persona objection regenerates the draft (posts.first_draft keeps the pre-persona version, posts.persona_notes the verdicts)
       graph/build.ts         Turns the intake form + interview answers into the knowledge graph (deterministic, no LLM)
     apps/api/migrations/   SQL files, applied once each on startup
     apps/web/src/

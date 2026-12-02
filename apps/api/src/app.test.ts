@@ -39,3 +39,18 @@ describe("api", () => {
     expect((await request(app).post("/businesses").set("authorization", `Bearer ${t1}`).send({ name: "" })).status).toBe(400);
   });
 });
+
+describe("GET /usage", () => {
+  it("aggregates logged LLM usage per model; requires auth", async () => {
+    const store = new MemoryStore();
+    const app2 = createApp(store, cfg, new MockProvider(["unused"]), new InlineQueue(), new MockImageProvider());
+    expect((await request(app2).get("/usage")).status).toBe(401);
+    const a = { authorization: `Bearer ${(await request(app2).post("/auth/register").send({ email: "u@x.com", password: "password123", name: "U" })).body.token}` };
+    await store.logUsage({ at: new Date().toISOString(), model: "m1", promptTokens: 10, completionTokens: 5, latencyMs: 100, ok: true, error: null });
+    await store.logUsage({ at: new Date().toISOString(), model: "m1", promptTokens: null, completionTokens: null, latencyMs: 0, ok: false, error: "LLM request failed: 503" });
+    const r = await request(app2).get("/usage").set(a);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ calls: 2, errors: 1, byModel: { m1: { calls: 2, promptTokens: 10, completionTokens: 5, errors: 1 } } });
+    expect(r.body.recent).toHaveLength(2);
+  });
+});

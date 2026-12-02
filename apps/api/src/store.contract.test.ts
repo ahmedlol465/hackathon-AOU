@@ -102,4 +102,16 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     expect([...(await s.getImage(img.id))!.data]).toEqual([9, 9]);
     await s.updateImageData("00000000-0000-0000-0000-000000000000", Buffer.from([1])); // no-op, no throw
   });
+
+  it("llm usage: log and list newest first", async () => {
+    const u = (n: number, ok = true) => ({
+      at: new Date(2026, 0, n).toISOString(), model: "m", promptTokens: n, completionTokens: null, latencyMs: n, ok, error: ok ? null : "boom",
+    });
+    await s.logUsage(u(1));
+    await s.logUsage(u(2, false));
+    const rows = await s.listUsage();
+    expect(rows.map((r) => r.latencyMs)).toEqual([2, 1]);
+    expect(rows[0]).toMatchObject({ model: "m", promptTokens: 2, completionTokens: null, ok: false, error: "boom" });
+    expect((await s.listUsage(1)).map((r) => r.latencyMs)).toEqual([2]);
+  });
 });

@@ -3,7 +3,7 @@ export interface LlmMessage { role: "system" | "user" | "assistant"; content: st
 /** Provider-agnostic. Any OpenAI-compatible API (OpenRouter, Groq, Gemini free tier...) fits. */
 export interface LLMProvider { complete(messages: LlmMessage[]): Promise<string> }
 
-export interface LlmConfig { baseUrl: string; apiKey: string; model: string }
+export interface LlmConfig { baseUrl: string; apiKey: string; model: string; timeoutMs?: number; retries?: number }
 
 export function llmConfigFromEnv(env: NodeJS.ProcessEnv = process.env): LlmConfig | null {
   if (!env.LLM_API_KEY) return null;
@@ -11,22 +11,73 @@ export function llmConfigFromEnv(env: NodeJS.ProcessEnv = process.env): LlmConfi
     baseUrl: env.LLM_BASE_URL ?? "https://openrouter.ai/api/v1",
     apiKey: env.LLM_API_KEY,
     model: env.LLM_MODEL ?? "meta-llama/llama-3.3-70b-instruct:free",
+    timeoutMs: Number(env.LLM_TIMEOUT_MS ?? 30_000),
+    retries: Number(env.LLM_RETRIES ?? 2),
   };
 }
 
+/** One LLM call's cost/latency record. Token counts are null when the provider omits them. */
+export interface UsageRecord {
+  at: string;
+  model: string;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  latencyMs: number;
+  ok: boolean;
+  error: string | null;
+}
+
 export class OpenAICompatibleProvider implements LLMProvider {
-  constructor(private cfg: LlmConfig, private fetchFn: typeof fetch = fetch) {}
+  /** Called once per finished call (success or failure) with tokens and latency - the base for cost tracking. */
+  onUsage?: (r: UsageRecord) => void;
+  constructor(
+    private cfg: LlmConfig,
+    private fetchFn: typeof fetch = fetch,
+    private sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  ) {}
   async complete(messages: LlmMessage[]) {
-    const res = await this.fetchFn(`${this.cfg.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${this.cfg.apiKey}` },
-      body: JSON.stringify({ model: this.cfg.model, messages, temperature: 0.4 }),
+    const retries = this.cfg.retries ?? 2;
+    const timeoutMs = this.cfg.timeoutMs ?? 30_000;
+    const url = `${this.cfg.baseUrl.replace(/\/$/, "")}/chat/completions`;
+    let err: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const started = Date.now();
+      try {
+        const res = await this.fetchFn(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${this.cfg.apiKey}` },
+          body: JSON.stringify({ model: this.cfg.model, messages, temperature: 0.4 }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!res.ok) {
+          const retryable = res.status === 429 || res.status >= 500;
+          throw Object.assign(new Error(`LLM request failed: ${res.status}`), { retryable });
+        }
+        const data = (await res.json()) as {
+          choices?: { message?: { content?: string } }[];
+          usage?: { prompt_tokens?: number; completion_tokens?: number };
+        };
+        const text = data.choices?.[0]?.message?.content;
+        if (!text) throw new Error("LLM returned no content");
+        this.onUsage?.({
+          at: new Date().toISOString(), model: this.cfg.model,
+          promptTokens: data.usage?.prompt_tokens ?? null, completionTokens: data.usage?.completion_tokens ?? null,
+          latencyMs: Date.now() - started, ok: true, error: null,
+        });
+        return text;
+      } catch (e) {
+        err = e;
+        const retryable = (e as { retryable?: boolean }).retryable ?? !(e instanceof Error && e.message.startsWith("LLM request failed: 4"));
+        if (attempt >= retries || !retryable) break;
+        await this.sleep(200 * 2 ** attempt);
+      }
+    }
+    this.onUsage?.({
+      at: new Date().toISOString(), model: this.cfg.model,
+      promptTokens: null, completionTokens: null,
+      latencyMs: 0, ok: false, error: (err as Error).message.slice(0, 300),
     });
-    if (!res.ok) throw new Error(`LLM request failed: ${res.status}`);
-    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const text = data.choices?.[0]?.message?.content;
-    if (!text) throw new Error("LLM returned no content");
-    return text;
+    throw err;
   }
 }
 

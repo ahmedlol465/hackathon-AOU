@@ -10,7 +10,7 @@ Needs Node 22+ and Docker.
 
 On start the API applies `apps/api/migrations/*.sql` once each (tracked in `_migrations`). Without `DATABASE_URL` it falls back to an in-memory store.
 
-LLM: set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for any OpenAI-compatible API (OpenRouter, Groq, Gemini's OpenAI endpoint). Keep keys in `.env`, never commit them.
+LLM: set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for any OpenAI-compatible API (OpenRouter, Groq, Gemini's OpenAI endpoint). Defaults to OpenRouter free models. `LLM_TIMEOUT_MS` (default 30000) caps one request; `LLM_RETRIES` (default 2) retries 429/5xx/network errors with backoff. Every call is logged to `llm_usage` (model, tokens, latency, ok) and aggregated at `GET /usage`. Keep keys in `.env`, never commit them.
 
 Image storage: by default generated image bytes live in the `post_images` DB row. Set `IMAGE_STORAGE_DIR=/path/to/dir` to write bytes to disk instead (the row keeps metadata only; a failed disk write falls back to the DB copy). The directory needs its own backup - a deleted file means the image is gone.
 
@@ -43,6 +43,7 @@ Post pipeline: queued -> researching -> writing -> draft_ready (research agent, 
 
 - `POST /posts/:pid/images` (post must be `draft_ready`; max 5 per post) -> draft image, `GET /posts/:pid/images`, `GET /images/:iid` (bytes), `POST /images/:iid/approve|reject`
 - `GET /posts/:pid/export` (needs generated content) -> publish-ready zip: caption.txt, hashtags.txt, image-prompt.txt, meta.json, image-N-<status>.<ext>. Also an "Export" button on the review screen.
+- `GET /usage` -> LLM usage totals per model (calls, tokens, errors) + 20 most recent calls
 
 Images: the prompt is the writer's imagePrompt plus the brand colours and tone, with a no-text rule. Provider is an interface (`ImageProvider`). The Cloudflare Workers AI adapter (`@cf/black-forest-labs/flux-1-schnell`, 4 steps, JPEG) is used when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set; otherwise the server returns 502 `image_failed`. Select the model with `CLOUDFLARE_IMAGE_MODEL`: `@cf/black-forest-labs/flux-1-schnell` (default) or `@cf/black-forest-labs/flux-2-klein-4b` (FLUX.2, Apache-2.0, multipart API). `flux-2-dev` and `flux-2-klein-9b` are non-commercial and the server refuses to start with them. Cloudflare free plan: 10,000 Neurons per day (https://developers.cloudflare.com/workers-ai/platform/pricing/). FLUX.1 schnell is Apache-2.0, which allows commercial use (https://github.com/black-forest-labs/flux/blob/main/model_licenses/LICENSE-FLUX1-schnell). Images are stored as base64 in Postgres for now, which is fine for a start but should move to object storage before real traffic.
 

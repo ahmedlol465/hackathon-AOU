@@ -8,6 +8,7 @@ Status: phase 1 complete. See `docs/`.
 
 ## Status
 Phase 6 done: React web app covering the whole flow (`apps/web`).
+Phase 8 done: LLM client hardening (timeouts, retries) + per-call usage logging (GET /usage).
 Phase 7 done: image bytes can live outside the DB (IMAGE_STORAGE_DIR) and posts export as a publish-ready zip.
 Phase 5b done: Cloudflare Workers AI (FLUX.1 schnell) image adapter.
 Phase 5 done: brand-aware image generation (provider interface + mock) and image approval.

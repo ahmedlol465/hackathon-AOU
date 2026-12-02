@@ -30,6 +30,9 @@ const llmCfg = llmConfigFromEnv();
 const llm: LLMProvider = llmCfg
   ? new OpenAICompatibleProvider(llmCfg)
   : { complete: async () => { throw new Error("LLM_API_KEY not set"); } };
+if (llm instanceof OpenAICompatibleProvider) {
+  llm.onUsage = (r) => { void store.logUsage(r).catch((e) => console.error("usage log failed", (e as Error).message)); };
+}
 
 let queue: PostQueue;
 if (process.env.REDIS_URL) {

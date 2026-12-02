@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { UsageRecord } from "./llm.js";
 import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostImage, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
 
 export interface User { id: string; email: string; name: string; passwordHash: string }
@@ -33,6 +34,10 @@ export interface Store {
   getImage(id: string): Promise<{ image: PostImage; data: Buffer } | null>;
   listImages(postId: string): Promise<PostImage[]>;
   setImageStatus(id: string, status: PostImage["status"]): Promise<void>;
+  /** Records one LLM call's usage (cost tracking). */
+  logUsage(u: UsageRecord): Promise<void>;
+  /** Newest first. */
+  listUsage(limit?: number): Promise<UsageRecord[]>;
 }
 
 export class MemoryStore implements Store {
@@ -44,6 +49,7 @@ export class MemoryStore implements Store {
   private entries: CalendarEntry[] = [];
   private posts: Post[] = [];
   private images = new Map<string, { image: PostImage; data: Buffer }>();
+  private usage: UsageRecord[] = [];
   async createUser(u: Omit<User, "id">) {
     const email = u.email.toLowerCase();
     if (this.users.has(email)) return null;
@@ -116,4 +122,6 @@ export class MemoryStore implements Store {
   async updateImageData(id: string, data: Buffer) { const x = this.images.get(id); if (x) x.data = data; }
   async listImages(postId: string) { return [...this.images.values()].filter((x) => x.image.postId === postId).map((x) => ({ ...x.image })); }
   async setImageStatus(id: string, status: PostImage["status"]) { const x = this.images.get(id); if (x) x.image.status = status; }
+  async logUsage(u: UsageRecord) { this.usage.unshift(u); }
+  async listUsage(limit = 1000) { return this.usage.slice(0, limit); }
 }

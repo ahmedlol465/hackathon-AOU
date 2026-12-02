@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostContent, PostImage, Strategy, StoredStrategy } from "@aou/shared";
 import type { Store, User } from "../store.js";
-import { brandProfiles, businesses, calendarEntries, interviewSessions, postImages, posts, strategies, users } from "./schema.js";
+import { brandProfiles, businesses, calendarEntries, interviewSessions, llmUsage, postImages, posts, strategies, users } from "./schema.js";
+import type { UsageRecord } from "../llm.js";
 
 type DB = PgDatabase<PgQueryResultHKT>;
 type BizRow = typeof businesses.$inferSelect;
@@ -142,5 +143,19 @@ export class PgStore implements Store {
   }
   async setImageStatus(id: string, status: PostImage["status"]) {
     await this.db.update(postImages).set({ status }).where(eq(postImages.id, id));
+  }
+  async logUsage(u: UsageRecord) {
+    await this.db.insert(llmUsage).values({
+      id: randomUUID(), at: new Date(u.at), model: u.model,
+      promptTokens: u.promptTokens, completionTokens: u.completionTokens,
+      latencyMs: u.latencyMs, ok: u.ok, error: u.error,
+    });
+  }
+  async listUsage(limit = 1000): Promise<UsageRecord[]> {
+    const rows = await this.db.select().from(llmUsage).orderBy(desc(llmUsage.at)).limit(limit);
+    return rows.map((r) => ({
+      at: r.at.toISOString(), model: r.model, promptTokens: r.promptTokens,
+      completionTokens: r.completionTokens, latencyMs: r.latencyMs, ok: r.ok, error: r.error,
+    }));
   }
 }

@@ -9,8 +9,8 @@ import { PostCard } from "./PostCard";
 import { PostChat } from "./PostChat";
 import { Review } from "./Review";
 
-const STEPS = ["Request", "Research", "Analyze", "Create"];
-const PROGRESS_LINES = ["Understanding your request", "Researching trends and competitors", "Analyzing the research", "Writing the post"];
+const STEPS = ["Request", "Market", "Culture", "Create"];
+const PROGRESS_LINES = ["Understanding your request", "Analyzing the market", "Checking local culture", "Writing and combining"];
 const STAGE: Record<string, number> = { queued: 1, researching: 2, writing: 3, draft_ready: 4, approved: 4, published: 4, rejected: 4, failed: 1 };
 
 export function Studio({ business, d, refresh, go }: { business: Business; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {

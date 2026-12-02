@@ -42,7 +42,7 @@ Indigo accent (#5b4bff), dark navy sidebar with icon+label nav (Dashboard, My Bu
 - `POST /businesses/:id/posts` `{ request, channel? }` (needs approved strategy) -> 202, job queued; `GET .../posts`, `GET /posts/:id`
 - `POST /posts/:id/approve|reject` (only when `draft_ready`), `POST /posts/:id/retry` (only when `failed`)
 
-Post pipeline: queued -> researching -> writing -> draft_ready (research agent, then writer agent as one LangGraph graph). Set `REDIS_URL` to run jobs on BullMQ with 2 attempts; without it jobs run in-process. The result includes `content.imagePrompt` for the image phase.
+Post pipeline: queued -> researching -> writing -> draft_ready, one LangGraph graph of sub-agents: market analysis -> thaqafa local-culture check (labeled AI guidance, not religious or legal advice) -> creative writer -> combine step that checks the draft against the market and culture notes and sends it back to the creative on a conflict (max 3 drafts, then the last one is kept). Set `REDIS_URL` to run jobs on BullMQ with 2 attempts; without it jobs run in-process. The result includes `content.imagePrompt` for the image phase.
 
 - `POST /posts/:pid/images` (post must be `draft_ready`; max 5 per post) -> draft image, `GET /posts/:pid/images`, `GET /images/:iid` (bytes), `POST /images/:iid/approve|reject`
 - `GET /posts/:pid/export` (needs generated content) -> publish-ready zip: caption.txt, hashtags.txt, image-prompt.txt, meta.json, image-N-<status>.<ext>. Also an "Export" button on the review screen.

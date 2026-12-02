@@ -23,7 +23,9 @@ const llm = new MockProvider((m: LlmMessage[]) => {
   if (s.startsWith("You are a marketing strategist")) return JSON.stringify(strategy);
   if (s.startsWith("You plan a social")) return JSON.stringify(entries);
   if (s.startsWith("You are a marketing researcher")) return "- hook";
+  if (s.startsWith("You are a local culture advisor")) return "- cozy vibes fit";
   if (s.startsWith("You are a copywriter")) return JSON.stringify(post);
+  if (s.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: false, issue: "" });
   return `Question ${++n}?`;
 });
 

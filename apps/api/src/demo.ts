@@ -26,7 +26,9 @@ const llm = new MockProvider((m: LlmMessage[]) => {
   if (sys.startsWith("You are a marketing strategist")) return JSON.stringify(strategy);
   if (sys.startsWith("You plan a social")) return JSON.stringify(cal);
   if (sys.startsWith("You are a marketing researcher")) return "- Winter drinks trend in the evening\n- Cozy visuals do well on Instagram";
+  if (sys.startsWith("You are a local culture advisor")) return "- Warm, family-friendly framing fits Egypt\n- Avoid alcohol references; keep food halal-friendly";
   if (sys.startsWith("You are a copywriter")) return JSON.stringify(post);
+  if (sys.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: false, issue: "" });
   return QUESTIONS[q++ % QUESTIONS.length]!;
 });
 

@@ -26,7 +26,13 @@ async function setup(llmFn: (m: LlmMessage[]) => string, approved = true) {
   await store.saveStrategy(biz.id, strat, approved ? "approved" : "draft");
   return { app, a, b, biz, queue, store, handler, llm };
 }
-const good = (m: LlmMessage[]) => (m[0]?.content.startsWith("You are a marketing researcher") ? "- hook" : JSON.stringify(content));
+const good = (m: LlmMessage[]) => {
+  const s = m[0]?.content ?? "";
+  if (s.startsWith("You are a marketing researcher")) return "- hook";
+  if (s.startsWith("You are a local culture advisor")) return "- culture note";
+  if (s.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: false, issue: "" });
+  return JSON.stringify(content);
+};
 
 describe("posts", () => {
   it("request -> queued -> research+write -> draft_ready -> approve", async () => {
@@ -40,14 +46,53 @@ describe("posts", () => {
     await queue.drain();
     const p = (await request(app).get(`/posts/${r.body.id}`).set(a)).body;
     expect(p.status).toBe("draft_ready");
-    expect(p.research).toBe("- hook");
+    expect(p.research).toContain("- hook");
+    expect(p.research).toContain("- culture note");
+    expect(p.research).toContain("not religious or legal advice");
     expect(p.content.headline).toBe("Hello");
     expect(llm.calls[0]?.[1]?.content).toContain("Channel: instagram");
-    expect(llm.calls[1]?.[1]?.content).toContain("Research:\n- hook");
+    expect(llm.calls[1]?.[1]?.content).toContain("Market analysis:\n- hook");
+    expect(llm.calls[2]?.[1]?.content).toContain("Market analysis:\n- hook");
+    expect(llm.calls[3]?.[1]?.content).toContain("Draft:");
 
     expect((await request(app).post(`/posts/${p.id}/approve`).set(a)).body.status).toBe("approved");
     expect((await request(app).post(`/posts/${p.id}/reject`).set(a)).status).toBe(409);
     expect((await request(app).get(`/businesses/${biz.id}/posts`).set(a)).body).toHaveLength(1);
+  });
+
+  it("a combine conflict regenerates the draft, then accepts", async () => {
+    let combines = 0, creatives = 0;
+    const { app, a, biz, queue, store } = await setup((m: LlmMessage[]) => {
+      const s = m[0]?.content ?? "";
+      if (s.startsWith("You are a marketing researcher")) return "- hook";
+      if (s.startsWith("You are a local culture advisor")) return "- culture note";
+      if (s.startsWith("You are a strict marketing editor")) { combines++; return JSON.stringify(combines === 1 ? { conflict: true, issue: "ignores the culture note" } : { conflict: false, issue: "" }); }
+      creatives++;
+      return JSON.stringify(content);
+    });
+    const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu" });
+    await queue.drain();
+    const p = await store.getPost(r.body.id);
+    expect(p?.status).toBe("draft_ready");
+    expect(combines).toBe(2);
+    expect(creatives).toBe(2);
+  });
+
+  it("a persistent conflict stops after 3 drafts instead of looping", async () => {
+    let creatives = 0;
+    const { app, a, biz, queue, store } = await setup((m: LlmMessage[]) => {
+      const s = m[0]?.content ?? "";
+      if (s.startsWith("You are a marketing researcher")) return "- hook";
+      if (s.startsWith("You are a local culture advisor")) return "- culture note";
+      if (s.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: true, issue: "still conflicting" });
+      creatives++;
+      return JSON.stringify(content);
+    });
+    const r = await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu" });
+    await queue.drain();
+    const p = await store.getPost(r.body.id);
+    expect(p?.status).toBe("draft_ready");
+    expect(creatives).toBe(3);
   });
 
   it("channel match is case-insensitive and stores the canonical form", async () => {

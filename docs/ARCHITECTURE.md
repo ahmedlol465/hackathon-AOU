@@ -21,7 +21,8 @@ A short map of how mysm is put together, and where to change things.
       publishers.ts        Publisher interface + manual and Meta adapters
       embeddings.ts        EmbeddingProvider interface + adapter
       media.ts             ImageBlobs interface (database or disk storage)
-      interview/, planning.ts, post-agents.ts   The LangGraph agents and generators
+      interview/, planning.ts   The LangGraph interview and the strategy/calendar generators
+      post-agents.ts           Post pipeline: market, culture (thaqafa), creative and combine sub-agents in one LangGraph graph
       graph/build.ts         Turns the intake form + interview answers into the knowledge graph (deterministic, no LLM)
     apps/api/migrations/   SQL files, applied once each on startup
     apps/web/src/

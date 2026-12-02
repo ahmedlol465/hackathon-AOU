@@ -11,7 +11,7 @@ import { Dashboard } from "./screens/Dashboard";
 import { Media } from "./screens/Media";
 import { Settings } from "./screens/Settings";
 import { Strategy as StrategyPage } from "./screens/Strategy";
-import { Studio } from "./screens/Studio";
+import { Studio } from "./screens/studio/Studio";
 import { Icon, Soon } from "./ui";
 
 const NAV: { key: Page; label: string; icon: string }[] = [

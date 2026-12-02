@@ -1,0 +1,91 @@
+import { useCallback, useEffect, useState } from "react";
+import type { Post, PostImage, PostMetrics } from "@aou/shared";
+import { api } from "../../api";
+import { WORKING } from "../../data";
+import { useAction } from "../../hooks";
+import { Icon } from "../../ui";
+import { ImageCard } from "./ImageCard";
+import { MetricsForm } from "./MetricsForm";
+
+const LABEL: Record<string, string> = { queued: "Queued", researching: "Researching", writing: "Writing", draft_ready: "Ready for review", approved: "Approved", rejected: "Rejected", failed: "Failed", published: "Published" };
+
+export function PostCard({ post, onChange, onReview }: { post: Post; onChange: () => void; onReview: () => void }) {
+  const [images, setImages] = useState<PostImage[]>([]);
+  const { busy, error, run } = useAction();
+  const loadImages = useCallback(async () => { if (post.status === "draft_ready" || post.status === "approved" || post.status === "published") setImages(await api.images(post.id).catch(() => [])); }, [post.id, post.status]);
+  useEffect(() => { void loadImages(); }, [loadImages]);
+
+  const review = async (a: "approve" | "reject") => { if (await run(() => api.reviewPost(post.id, a))) onChange(); };
+  const retry = async () => { if (await run(() => api.retryPost(post.id))) onChange(); };
+  const makeImage = async () => { if (await run(() => api.makeImage(post.id))) await loadImages(); };
+  const publish = async () => { if (await run(() => api.publishPost(post.id))) onChange(); };
+  const [metrics, setMetrics] = useState<PostMetrics | null>(null);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { if (post.status === "published") void api.metrics(post.id).then(setMetrics, () => setMetrics(null)); }, [post.id, post.status]);
+
+  return (
+    <article className="card post" data-testid="post">
+      <div className="post-head">
+        <span className="badge brand">{post.channel ?? "default channel"}</span>
+        <span className="req" title={post.request}>{post.request}</span>
+        <span className={post.status === "approved" || post.status === "published" ? "badge ok" : post.status === "failed" ? "badge bad" : post.status === "draft_ready" ? "badge warn" : "badge"}>{LABEL[post.status] ?? post.status}</span>
+      </div>
+      {(() => {
+        const hasImages = post.status === "draft_ready" || post.status === "approved" || post.status === "published";
+        return (
+          <div className={hasImages ? "post-body" : "post-body single"}>
+            <div>
+              {WORKING.has(post.status) && <p className="working"><span className="spinner" /> The AI agents are working on this. It updates by itself.</p>}
+              {post.content && (
+                <div className="draft">
+                  <h4>{post.content.headline}</h4>
+                  <p style={{ whiteSpace: "pre-wrap" }}>{post.content.body}</p>
+                  {post.content.hashtags.length > 0 && <p className="hashtags">{post.content.hashtags.join(" ")}</p>}
+                </div>
+              )}
+              {post.status === "failed" && (<><p className="error">{post.error}</p><button onClick={retry} disabled={busy}>Retry</button></>)}
+              {post.status === "approved" && (
+                <div className="post-actions">
+                  <button onClick={publish} disabled={busy}>Publish</button>
+                </div>
+              )}
+              {post.status === "published" && (
+                <>
+                  <p className="muted note"><Icon name="check" size={13} /> Published{post.publishedAt ? ` on ${new Date(post.publishedAt).toLocaleDateString()}` : ""}.{post.externalUrl ? <> <a href={post.externalUrl} target="_blank" rel="noreferrer">View on platform</a>.</> : " No platform connected - use Export to post it yourself."}</p>
+                  {metrics && !editing ? (
+                    <div className="metrics-view">
+                      <span>Reach <strong>{metrics.reach.toLocaleString()}</strong></span>
+                      <span>Likes <strong>{metrics.likes}</strong></span>
+                      <span>Comments <strong>{metrics.comments}</strong></span>
+                      <span>Shares <strong>{metrics.shares}</strong></span>
+                      {metrics.notes && <span>{metrics.notes}</span>}
+                      <button className="secondary" onClick={() => setEditing(true)}>Edit results</button>
+                    </div>
+                  ) : editing || !metrics ? (
+                    <MetricsForm postId={post.id} initial={metrics} busy={busy} onSaved={(m) => { setMetrics(m); setEditing(false); }} />
+                  ) : null}
+                </>
+              )}
+              {post.status === "approved" && post.error && <p role="alert" className="error">{post.error}</p>}
+              {post.status === "draft_ready" && (
+                <div className="post-actions">
+                  <button onClick={() => review("approve")} disabled={busy}>Approve post</button>
+                  <button className="secondary" onClick={onReview}>Review</button>
+                  <button className="secondary" onClick={() => review("reject")} disabled={busy}>Reject</button>
+                </div>
+              )}
+              {error && <p role="alert" className="error">{error}</p>}
+            </div>
+            {hasImages && (
+              <div className="images">
+                {images.map((i) => <ImageCard key={i.id} img={i} onChange={loadImages} />)}
+                {images.length === 0 && <div className="image-empty"><Icon name="image" size={28} /><span>No image yet</span></div>}
+                {images.length < 5 && <button className={images.length ? "secondary" : ""} onClick={makeImage} disabled={busy}>{busy ? "Generating image..." : images.length ? "Generate another image" : "Generate image"}</button>}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+    </article>
+  );
+}

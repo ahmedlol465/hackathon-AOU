@@ -8,6 +8,7 @@ import { makePostHandler } from "./post-agents.js";
 import { CloudflareImageProvider, cloudflareConfigFromEnv } from "./cloudflare-images.js";
 import type { ImageProvider } from "./images.js";
 import { loadConfig } from "./lib/config.js";
+import { DbBlobs, FsBlobs, type ImageBlobs } from "./media.js";
 import { llmConfigFromEnv, OpenAICompatibleProvider, type LLMProvider } from "./llm.js";
 import { MemoryStore, type Store } from "./store.js";
 
@@ -46,4 +47,8 @@ const imageProvider: ImageProvider = cfCfg
   ? new CloudflareImageProvider(cfCfg)
   : { generate: async () => { throw new Error("CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN not set"); } };
 
-createApp(store, config, llm, queue, imageProvider).listen(config.port, () => console.log(`api on :${config.port}`));
+const blobs: ImageBlobs = config.imageStorageDir
+  ? await FsBlobs.open(config.imageStorageDir)
+  : (console.warn("IMAGE_STORAGE_DIR not set: image bytes are stored in the database"), new DbBlobs());
+
+createApp(store, config, llm, queue, imageProvider, blobs).listen(config.port, () => console.log(`api on :${config.port}`));

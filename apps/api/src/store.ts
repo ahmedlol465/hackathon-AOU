@@ -28,6 +28,8 @@ export interface Store {
   listPosts(businessId: string): Promise<Post[]>;
   updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "error">>): Promise<void>;
   createImage(postId: string, prompt: string, mime: string, data: Buffer): Promise<PostImage>;
+  /** Replaces the stored bytes of an image (used when the primary blob backend fails). */
+  updateImageData(id: string, data: Buffer): Promise<void>;
   getImage(id: string): Promise<{ image: PostImage; data: Buffer } | null>;
   listImages(postId: string): Promise<PostImage[]>;
   setImageStatus(id: string, status: PostImage["status"]): Promise<void>;
@@ -111,6 +113,7 @@ export class MemoryStore implements Store {
     return { ...image };
   }
   async getImage(id: string) { const x = this.images.get(id); return x ? { image: { ...x.image }, data: x.data } : null; }
+  async updateImageData(id: string, data: Buffer) { const x = this.images.get(id); if (x) x.data = data; }
   async listImages(postId: string) { return [...this.images.values()].filter((x) => x.image.postId === postId).map((x) => ({ ...x.image })); }
   async setImageStatus(id: string, status: PostImage["status"]) { const x = this.images.get(id); if (x) x.image.status = status; }
 }

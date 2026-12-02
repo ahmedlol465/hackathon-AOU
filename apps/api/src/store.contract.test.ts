@@ -98,5 +98,8 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     await s.setImageStatus(img.id, "approved");
     expect((await s.listImages(p.id)).map((x) => x.status)).toEqual(["approved"]);
     expect(await s.getImage("00000000-0000-0000-0000-000000000000")).toBeNull();
+    await s.updateImageData(img.id, Buffer.from([9, 9]));
+    expect([...(await s.getImage(img.id))!.data]).toEqual([9, 9]);
+    await s.updateImageData("00000000-0000-0000-0000-000000000000", Buffer.from([1])); // no-op, no throw
   });
 });

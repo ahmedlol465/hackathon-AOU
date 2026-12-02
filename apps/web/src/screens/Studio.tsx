@@ -95,6 +95,14 @@ function Review({ post, onBack, onChange }: { post: Post; onBack: () => void; on
     return () => { if (u) URL.revokeObjectURL(u); };
   }, [firstId]);
   const review = async (a: "approve" | "reject") => { if (await run(() => api.reviewPost(post.id, a))) { await onChange(); onBack(); } };
+  const exportPost = async () => {
+    const u = await api.exportBlobUrl(post.id);
+    const a = document.createElement("a");
+    a.href = u;
+    a.download = `post-${post.id}.zip`;
+    a.click();
+    URL.revokeObjectURL(u);
+  };
 
   return (
     <>
@@ -105,6 +113,7 @@ function Review({ post, onBack, onChange }: { post: Post; onBack: () => void; on
           <p className="muted">Review the AI-generated content before it goes out.</p>
         </div>
         <div className="actions title-actions">
+          {post.content && <button className="secondary" onClick={() => void exportPost()} disabled={busy}>Export</button>}
           <button className="secondary danger" onClick={() => review("reject")} disabled={busy}>Reject</button>
           <button onClick={() => review("approve")} disabled={busy}>Approve</button>
         </div>

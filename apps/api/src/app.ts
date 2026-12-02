@@ -7,12 +7,14 @@ import { hashPassword, verifyPassword } from "./lib/password.js";
 import { buildInterviewGraph } from "./interview/graph.js";
 import type { LLMProvider } from "./llm.js";
 import { brandImagePrompt, type ImageProvider } from "./images.js";
+import { DbBlobs, extForMime, type ImageBlobs } from "./media.js";
 import type { PostQueue } from "./queue.js";
 import type { Store } from "./store.js";
+import { buildZip, type ZipEntry } from "./lib/zip.js";
 
 type AuthedRequest = Request & { userId?: string };
 
-export function createApp(store: Store, config: Config, llm: LLMProvider, queue: PostQueue, images: ImageProvider) {
+export function createApp(store: Store, config: Config, llm: LLMProvider, queue: PostQueue, images: ImageProvider, blobs: ImageBlobs = new DbBlobs()) {
   const app = express();
   const graph = buildInterviewGraph(llm);
   app.use(express.json({ limit: "100kb" }));
@@ -241,7 +243,15 @@ export function createApp(store: Store, config: Config, llm: LLMProvider, queue:
     const prompt = brandImagePrompt(p.content.imagePrompt, profile);
     try {
       const g = await images.generate(prompt);
-      const img = await store.createImage(p.id, prompt, g.mime, g.data);
+      const img = await store.createImage(p.id, prompt, g.mime, blobs.keepDbCopy ? g.data : Buffer.alloc(0));
+      if (!blobs.keepDbCopy) {
+        try {
+          await blobs.put(img.id, g.data, extForMime(g.mime));
+        } catch {
+          // blob write failed: fall back to keeping the bytes in the DB row
+          await store.updateImageData(img.id, g.data);
+        }
+      }
       res.status(201).json(img);
     } catch (e) {
       console.error("image error", (e as Error).message);
@@ -261,7 +271,31 @@ export function createApp(store: Store, config: Config, llm: LLMProvider, queue:
   };
   app.get("/images/:iid", requireAuth, async (req: AuthedRequest, res) => {
     const x = await ownImage(req, res); if (!x) return;
-    res.type(x.image.mime).send(x.data);
+    const data = (await blobs.get(x.image.id)) ?? x.data;
+    if (!data.length) return void res.status(404).json({ error: "image_data_missing" });
+    res.type(x.image.mime).send(data);
+  });
+
+  // Publish-ready bundle: caption, hashtags, image prompt, metadata and the images as a zip.
+  app.get("/posts/:pid/export", requireAuth, async (req: AuthedRequest, res) => {
+    const p = await ownPost(req, res); if (!p) return;
+    if (!p.content) return void res.status(409).json({ error: "post_not_ready", status: p.status });
+    const entries: ZipEntry[] = [
+      { name: "caption.txt", data: Buffer.from(`${p.content.headline}\n\n${p.content.body}\n`) },
+      { name: "hashtags.txt", data: Buffer.from(`${p.content.hashtags.join(" ")}\n`) },
+      { name: "image-prompt.txt", data: Buffer.from(`${p.content.imagePrompt}\n`) },
+      { name: "meta.json", data: Buffer.from(JSON.stringify({ id: p.id, businessId: p.businessId, request: p.request, channel: p.channel, status: p.status }, null, 2)) },
+    ];
+    const imgs = await store.listImages(p.id);
+    for (let i = 0; i < imgs.length; i++) {
+      const img = imgs[i]!;
+      const x = await store.getImage(img.id);
+      const data = (await blobs.get(img.id)) ?? x?.data ?? Buffer.alloc(0);
+      if (data.length) entries.push({ name: `image-${i + 1}-${img.status}${extForMime(img.mime)}`, data });
+    }
+    res.type("application/zip")
+      .set("content-disposition", `attachment; filename="post-${p.id}.zip"`)
+      .send(buildZip(entries));
   });
   for (const [path, status] of [["approve", "approved"], ["reject", "rejected"]] as const) {
     app.post(`/images/:iid/${path}`, requireAuth, async (req: AuthedRequest, res) => {

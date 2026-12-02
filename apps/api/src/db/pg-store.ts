@@ -137,6 +137,9 @@ export class PgStore implements Store {
   async listImages(postId: string) {
     return (await this.db.select().from(postImages).where(eq(postImages.postId, postId)).orderBy(asc(postImages.createdAt))).map((r) => this.toImage(r));
   }
+  async updateImageData(id: string, data: Buffer) {
+    await this.db.update(postImages).set({ dataBase64: data.toString("base64") }).where(eq(postImages.id, id));
+  }
   async setImageStatus(id: string, status: PostImage["status"]) {
     await this.db.update(postImages).set({ status }).where(eq(postImages.id, id));
   }

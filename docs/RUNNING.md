@@ -12,6 +12,8 @@ On start the API applies `apps/api/migrations/*.sql` once each (tracked in `_mig
 
 LLM: set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for any OpenAI-compatible API (OpenRouter, Groq, Gemini's OpenAI endpoint). Keep keys in `.env`, never commit them.
 
+Image storage: by default generated image bytes live in the `post_images` DB row. Set `IMAGE_STORAGE_DIR=/path/to/dir` to write bytes to disk instead (the row keeps metadata only; a failed disk write falls back to the DB copy). The directory needs its own backup - a deleted file means the image is gone.
+
 ## Web app (React + Vite)
 
     npm run demo:api     # terminal 1: API on :3000 with in-memory data, a scripted fake LLM and placeholder images (no keys)
@@ -22,7 +24,7 @@ Use `npm run dev:api` instead of the demo API for the real LLM/DB setup. Product
 Screens: sign-in/register (dark hero + form), dashboard (real counts, upcoming content, placeholders for engagement/followers/charts), business onboarding (stepper + AI interview chat), strategy (overview + calendar side card, approve/regenerate), content studio (pipeline stepper, live progress, ideas, request form, post cards, review screen), media (image generation with large preview and thumbnails), content calendar (month grid + all-entries table, generate/edit/approve), analytics (placeholder page), settings. Anything the backend cannot do yet is shown disabled with a "coming soon" pill, never with fake data.
 
 ### Design system (phase 6f: mockup redesign)
-Indigo accent (#5b4bff), dark navy sidebar with icon+label nav (Dashboard, My Business, Strategy, Content Studio, Calendar, Media, Analytics, Settings), lavender page background, white rounded cards, Inter (self-hosted via @fontsource). Tokens are CSS variables at the top of `apps/web/src/styles.css`. Shared pieces are in `apps/web/src/ui.tsx` (Icon, Loading skeleton, Empty state, PageTitle, Soon pill). `apps/web/src/data.ts` loads all data for the selected business and polls while post agents work. Top bar: search (placeholder), business switcher, notifications (placeholder), account. Below 900px the sidebar becomes a horizontal nav row; below 640px the calendar table becomes stacked cards.
+Indigo accent (#5b4bff), dark navy sidebar with icon+label nav (Dashboard, My Business, Strategy, Content Studio, Calendar, Media, Analytics, Settings), lavender page background, white rounded cards, Inter (self-hosted via @fontsource). Tokens are CSS variables at the top of `apps/web/src/styles.css`. Shared pieces are in `apps/web/src/ui.tsx` (Icon, Loading skeleton, Empty state, PageTitle, Soon pill). `apps/web/src/data.ts` loads all data for the selected business and polls while post agents work. Top bar: search (placeholder), business switcher, notifications (placeholder), account. Below 900px the sidebar becomes a left slide-out drawer (hamburger bar shows brand + current business; the drawer also holds the business switcher and account). Below 640px the calendar table becomes stacked cards. Motion: page fade, drawer slide, hover/press and progress transitions, all CSS and disabled under prefers-reduced-motion.
 
 ## API
 - `POST /auth/register`, `POST /auth/login` -> `{ token }`
@@ -40,6 +42,7 @@ Indigo accent (#5b4bff), dark navy sidebar with icon+label nav (Dashboard, My Bu
 Post pipeline: queued -> researching -> writing -> draft_ready (research agent, then writer agent as one LangGraph graph). Set `REDIS_URL` to run jobs on BullMQ with 2 attempts; without it jobs run in-process. The result includes `content.imagePrompt` for the image phase.
 
 - `POST /posts/:pid/images` (post must be `draft_ready`; max 5 per post) -> draft image, `GET /posts/:pid/images`, `GET /images/:iid` (bytes), `POST /images/:iid/approve|reject`
+- `GET /posts/:pid/export` (needs generated content) -> publish-ready zip: caption.txt, hashtags.txt, image-prompt.txt, meta.json, image-N-<status>.<ext>. Also an "Export" button on the review screen.
 
 Images: the prompt is the writer's imagePrompt plus the brand colours and tone, with a no-text rule. Provider is an interface (`ImageProvider`). The Cloudflare Workers AI adapter (`@cf/black-forest-labs/flux-1-schnell`, 4 steps, JPEG) is used when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set; otherwise the server returns 502 `image_failed`. Select the model with `CLOUDFLARE_IMAGE_MODEL`: `@cf/black-forest-labs/flux-1-schnell` (default) or `@cf/black-forest-labs/flux-2-klein-4b` (FLUX.2, Apache-2.0, multipart API). `flux-2-dev` and `flux-2-klein-9b` are non-commercial and the server refuses to start with them. Cloudflare free plan: 10,000 Neurons per day (https://developers.cloudflare.com/workers-ai/platform/pricing/). FLUX.1 schnell is Apache-2.0, which allows commercial use (https://github.com/black-forest-labs/flux/blob/main/model_licenses/LICENSE-FLUX1-schnell). Images are stored as base64 in Postgres for now, which is fine for a start but should move to object storage before real traffic.
 

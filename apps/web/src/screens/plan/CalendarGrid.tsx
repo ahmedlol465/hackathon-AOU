@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { CalendarEntry } from "@aou/shared";
-import { Icon, Soon } from "../../ui";
+import { Icon } from "../../ui";
 
 export function nextMonday(from = new Date()): string {
   const d = new Date(Date.UTC(from.getFullYear(), from.getMonth(), from.getDate()));
@@ -52,24 +52,87 @@ function MonthGrid({ entries, view }: { entries: CalendarEntry[]; view: Month })
   );
 }
 
-/** Month calendar with navigation, showing how the content is posted. */
+const DAY_MS = 86400000;
+const toDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const toIso = (d: Date) => d.toISOString().slice(0, 10);
+/** Sunday-start week, matching the month grid header. */
+const startOfWeek = (iso: string) => { const d = toDate(iso); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return toIso(d); };
+const shiftWeek = (iso: string, by: number) => toIso(new Date(toDate(iso).getTime() + by * 7 * DAY_MS));
+const WEEK_LABEL = (start: string) => {
+  const a = toDate(start);
+  const b = new Date(a.getTime() + 6 * DAY_MS);
+  const fmt = (d: Date, withYear: boolean) => d.toLocaleString("en", { month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
+  return `${fmt(a, false)} - ${fmt(b, true)}`;
+};
+const DAY_NAME = (iso: string) => toDate(iso).toLocaleString("en", { weekday: "short", timeZone: "UTC" });
+
+function WeekGrid({ entries, week }: { entries: CalendarEntry[]; week: string }) {
+  const byDate = new Map<string, CalendarEntry[]>();
+  for (const e of entries) byDate.set(e.date, [...(byDate.get(e.date) ?? []), e]);
+  return (
+    <div className="month">
+      <div className="month-grid week-grid">
+        {Array.from({ length: 7 }, (_, i) => {
+          const date = toIso(new Date(toDate(week).getTime() + i * DAY_MS));
+          const items = byDate.get(date) ?? [];
+          return (
+            <div key={date} className="day week-day">
+              <span className="day-num">{DAY_NAME(date)} {Number(date.slice(8, 10))}</span>
+              {items.map((e) => (
+                <span key={e.id} className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}`} title={`${e.topic} (${e.channel}, ${e.pillar})`}>
+                  {e.topic}
+                </span>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ListView({ entries }: { entries: CalendarEntry[] }) {
+  const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+  return (
+    <ul className="plan-list">
+      {sorted.map((e) => (
+        <li key={e.id}>
+          <span className="idea-date">{e.date}</span>
+          <span className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}`}>{e.channel}</span>
+          <span className="plan-list-topic">{e.topic}<small className="muted"> {e.pillar}</small></span>
+          <span className={e.status === "approved" ? "badge ok" : "badge warn"}>{e.status === "approved" ? "Approved" : "Draft"}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Content calendar with month, week and list views. */
 export function CalendarCard({ entries }: { entries: CalendarEntry[] }) {
+  const [tab, setTab] = useState<"month" | "week" | "list">("month");
   const [view, setView] = useState<Month>(() => parseMonth(entries[0]!.date));
+  const [week, setWeek] = useState<string>(() => startOfWeek(entries[0]!.date));
+  const prev = () => (tab === "week" ? setWeek(shiftWeek(week, -1)) : setView(shift(view, -1)));
+  const next = () => (tab === "week" ? setWeek(shiftWeek(week, 1)) : setView(shift(view, 1)));
+  const label = tab === "week" ? WEEK_LABEL(week) : tab === "month" ? MONTH_NAME(view.y, view.m) : "All entries";
+  const TABS = [["month", "Month"], ["week", "Week"], ["list", "List"]] as const;
   return (
     <div className="card plan-cal-card" data-testid="calendar">
       <div className="cal-toolbar">
         <div className="month-nav">
-          <button className="icon-btn" onClick={() => setView(shift(view, -1))} aria-label="Previous month"><Icon name="arrow" size={15} /></button>
-          <strong>{MONTH_NAME(view.y, view.m)}</strong>
-          <button className="icon-btn flip" onClick={() => setView(shift(view, 1))} aria-label="Next month"><Icon name="arrow" size={15} /></button>
+          {tab !== "list" && <button className="icon-btn" onClick={prev} aria-label={tab === "week" ? "Previous week" : "Previous month"}><Icon name="arrow" size={15} /></button>}
+          <strong>{label}</strong>
+          {tab !== "list" && <button className="icon-btn flip" onClick={next} aria-label={tab === "week" ? "Next week" : "Next month"}><Icon name="arrow" size={15} /></button>}
         </div>
         <div className="seg" role="tablist" aria-label="Calendar view">
-          <button className="seg-item active" role="tab" aria-selected="true">Month</button>
-          <button className="seg-item" role="tab" disabled title="Coming soon">Week <Soon /></button>
-          <button className="seg-item" role="tab" disabled title="Coming soon">List <Soon /></button>
+          {TABS.map(([key, name]) => (
+            <button key={key} className={`seg-item${tab === key ? " active" : ""}`} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{name}</button>
+          ))}
         </div>
       </div>
-      <MonthGrid entries={entries} view={view} />
+      {tab === "month" && <MonthGrid entries={entries} view={view} />}
+      {tab === "week" && <WeekGrid entries={entries} week={week} />}
+      {tab === "list" && <ListView entries={entries} />}
     </div>
   );
 }

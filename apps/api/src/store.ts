@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { cosineSimilarity } from "./embeddings.js";
 import type { UsageRecord } from "./llm.js";
 import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostImage, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
 
@@ -38,7 +39,13 @@ export interface Store {
   logUsage(u: UsageRecord): Promise<void>;
   /** Newest first. */
   listUsage(limit?: number): Promise<UsageRecord[]>;
+  /** Stores an embedding for a piece of content (post, calendar entry...). */
+  saveEmbedding(businessId: string, kind: string, refId: string, vector: number[]): Promise<void>;
+  /** The business's embeddings most similar to `vector`, best first, with a cosine similarity score. */
+  similarEmbeddings(businessId: string, vector: number[], limit?: number): Promise<StoredEmbedding[]>;
 }
+
+export interface StoredEmbedding { id: string; businessId: string; kind: string; refId: string; vector: number[]; similarity: number }
 
 export class MemoryStore implements Store {
   private users = new Map<string, User>();
@@ -124,4 +131,15 @@ export class MemoryStore implements Store {
   async setImageStatus(id: string, status: PostImage["status"]) { const x = this.images.get(id); if (x) x.image.status = status; }
   async logUsage(u: UsageRecord) { this.usage.unshift(u); }
   async listUsage(limit = 1000) { return this.usage.slice(0, limit); }
+  private embeddings: { id: string; businessId: string; kind: string; refId: string; vector: number[] }[] = [];
+  async saveEmbedding(businessId: string, kind: string, refId: string, vector: number[]) {
+    this.embeddings.push({ id: randomUUID(), businessId, kind, refId, vector });
+  }
+  async similarEmbeddings(businessId: string, vector: number[], limit = 10) {
+    return this.embeddings
+      .filter((e) => e.businessId === businessId)
+      .map((e) => ({ ...e, similarity: cosineSimilarity(vector, e.vector) }))
+      .sort((a, b) => b.similarity - a.similarity)
+      .slice(0, limit);
+  }
 }

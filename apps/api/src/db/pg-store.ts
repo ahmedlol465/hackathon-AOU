@@ -3,7 +3,9 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostContent, PostImage, Strategy, StoredStrategy } from "@aou/shared";
 import type { Store, User } from "../store.js";
-import { brandProfiles, businesses, calendarEntries, interviewSessions, llmUsage, postImages, posts, strategies, users } from "./schema.js";
+import { cosineSimilarity } from "../embeddings.js";
+import type { StoredEmbedding } from "../store.js";
+import { brandProfiles, businesses, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, posts, strategies, users } from "./schema.js";
 import type { UsageRecord } from "../llm.js";
 
 type DB = PgDatabase<PgQueryResultHKT>;
@@ -150,6 +152,18 @@ export class PgStore implements Store {
       promptTokens: u.promptTokens, completionTokens: u.completionTokens,
       latencyMs: u.latencyMs, ok: u.ok, error: u.error,
     });
+  }
+  async saveEmbedding(businessId: string, kind: string, refId: string, vector: number[]) {
+    await this.db.insert(contentEmbeddings).values({ id: randomUUID(), businessId, kind, refId, vector });
+  }
+  async similarEmbeddings(businessId: string, vector: number[], limit = 10): Promise<StoredEmbedding[]> {
+    // Cosine in JS over this business's rows: no pgvector dependency, fine at MVP scale (hundreds of rows).
+    // Migration 0002 (pgvector + HNSW) is the scale path when a business grows past that.
+    const rows = await this.db.select().from(contentEmbeddings).where(eq(contentEmbeddings.businessId, businessId));
+    return rows
+      .map((r) => ({ id: r.id, businessId, kind: r.kind, refId: r.refId, vector: r.vector, similarity: cosineSimilarity(vector, r.vector) }))
+      .sort((a, b) => b.similarity - a.similarity)
+      .slice(0, limit);
   }
   async listUsage(limit = 1000): Promise<UsageRecord[]> {
     const rows = await this.db.select().from(llmUsage).orderBy(desc(llmUsage.at)).limit(limit);

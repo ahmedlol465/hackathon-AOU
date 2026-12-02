@@ -7,6 +7,7 @@ import { BullPostQueue, type PostQueue } from "./queue.js";
 import { makePostHandler } from "./post-agents.js";
 import { CloudflareImageProvider, cloudflareConfigFromEnv } from "./cloudflare-images.js";
 import type { ImageProvider } from "./images.js";
+import { embeddingConfigFromEnv, OpenAIEmbeddingProvider, type EmbeddingProvider } from "./embeddings.js";
 import { loadConfig } from "./lib/config.js";
 import { DbBlobs, FsBlobs, type ImageBlobs } from "./media.js";
 import { llmConfigFromEnv, OpenAICompatibleProvider, type LLMProvider } from "./llm.js";
@@ -33,15 +34,18 @@ const llm: LLMProvider = llmCfg
 if (llm instanceof OpenAICompatibleProvider) {
   llm.onUsage = (r) => { void store.logUsage(r).catch((e) => console.error("usage log failed", (e as Error).message)); };
 }
+const embCfg = embeddingConfigFromEnv();
+const embedder: EmbeddingProvider | undefined = embCfg ? new OpenAIEmbeddingProvider(embCfg) : undefined;
+if (!embedder) console.warn("EMBEDDING_MODEL not set: content embeddings disabled");
 
 let queue: PostQueue;
 if (process.env.REDIS_URL) {
   const bull = new BullPostQueue(process.env.REDIS_URL);
-  bull.startWorker(makePostHandler(store, llm));
+  bull.startWorker(makePostHandler(store, llm, embedder));
   queue = bull;
 } else {
   console.warn("REDIS_URL not set: running post jobs in-process (no retries across restarts)");
-  const handle = makePostHandler(store, llm);
+  const handle = makePostHandler(store, llm, embedder);
   queue = { enqueue: async (id) => { void handle(id).catch((e) => console.error("post job failed", e.message)); } };
 }
 

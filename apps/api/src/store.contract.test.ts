@@ -114,4 +114,17 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     expect(rows[0]).toMatchObject({ model: "m", promptTokens: 2, completionTokens: null, ok: false, error: "boom" });
     expect((await s.listUsage(1)).map((r) => r.latencyMs)).toEqual([2]);
   });
+
+  it("embeddings: saved per business, similarEmbeddings ranks by cosine and isolates businesses", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const b1 = await s.createBusiness(u.id, { name: "E1", industry: "x" });
+    const b2 = await s.createBusiness(u.id, { name: "E2", industry: "x" });
+    await s.saveEmbedding(b1.id, "post", "p-close", [1, 0.1]);
+    await s.saveEmbedding(b1.id, "post", "p-far", [0, 1]);
+    await s.saveEmbedding(b2.id, "post", "p-other", [1, 0]);
+    const hits = await s.similarEmbeddings(b1.id, [1, 0]);
+    expect(hits.map((h) => h.refId)).toEqual(["p-close", "p-far"]); // no b2 rows, best first
+    expect(hits[0]!.similarity).toBeGreaterThan(hits[1]!.similarity);
+    expect((await s.similarEmbeddings(b1.id, [1, 0], 1)).map((h) => h.refId)).toEqual(["p-close"]);
+  });
 });

@@ -78,3 +78,12 @@ export const llmUsage = pgTable("llm_usage", {
   ok: boolean("ok").notNull(),
   error: text("error"),
 });
+
+export const contentEmbeddings = pgTable("content_embeddings", {
+  id: uuid("id").primaryKey(),
+  businessId: uuid("business_id").notNull(),
+  kind: text("kind").notNull(),
+  refId: text("ref_id").notNull(),
+  vector: jsonb("vector").notNull().$type<number[]>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

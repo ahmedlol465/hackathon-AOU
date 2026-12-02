@@ -1,5 +1,6 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { postContent, type Business, type BrandProfile, type PostContent, type Strategy } from "@aou/shared";
+import type { EmbeddingProvider } from "./embeddings.js";
 import { extractJson } from "./interview/graph.js";
 import type { LLMProvider } from "./llm.js";
 import type { Store } from "./store.js";
@@ -45,8 +46,10 @@ export function brandContext(b: Business, p: BrandProfile, s: Strategy) {
   return `Business: ${b.name} (${b.industry})\nBrand: ${JSON.stringify(p)}\nStrategy: ${JSON.stringify(s)}`;
 }
 
-/** Job handler: loads the post, runs the graph, stores result or failure. Safe to call twice. */
-export function makePostHandler(store: Store, llm: LLMProvider) {
+/** Job handler: loads the post, runs the graph, stores result or failure. Safe to call twice.
+ *  With an embedder, the finished post's topic is embedded best-effort for later similarity search
+ *  (never fails the post). */
+export function makePostHandler(store: Store, llm: LLMProvider, embedder?: EmbeddingProvider) {
   return async (postId: string) => {
     const post = await store.getPost(postId);
     if (!post || post.status === "draft_ready" || post.status === "approved") return;
@@ -63,6 +66,14 @@ export function makePostHandler(store: Store, llm: LLMProvider) {
         channel: post.channel ?? st.strategy.channels[0]!, notes: "", content: null,
       });
       await store.updatePost(postId, { status: "draft_ready", content: out.content, error: null });
+      if (embedder && out.content) {
+        try {
+          const vector = await embedder.embed(`${post.request}\n${out.content.headline}`);
+          await store.saveEmbedding(post.businessId, "post", postId, vector);
+        } catch (e) {
+          console.error("embedding failed (post unaffected)", (e as Error).message);
+        }
+      }
     } catch (e) {
       await store.updatePost(postId, { status: "failed", error: (e as Error).message.slice(0, 300) });
       throw e;

@@ -58,11 +58,33 @@ export function makePostHandler(store: Store, llm: LLMProvider, embedder?: Embed
       const p = await store.getProfile(post.businessId);
       const st = await store.getStrategy(post.businessId);
       if (!b || !p || !st) throw new Error("missing business context");
+      // Learning loop: feed back what performed before, and what similar topics already ran.
+      let context = brandContext(b, p, st.strategy);
+      const top = await store.topPosts(post.businessId, 5);
+      if (top.length) {
+        context += "\nPast top posts (learn from what worked):";
+        for (const t of top) {
+          context += `\n- "${t.post.request}" (${t.post.channel ?? "default"}): reach ${t.metrics.reach}, likes ${t.metrics.likes}, comments ${t.metrics.comments}, shares ${t.metrics.shares}${t.metrics.notes ? ` - ${t.metrics.notes}` : ""}`;
+        }
+      }
+      if (embedder) {
+        try {
+          const vec = await embedder.embed(post.request);
+          const similar = (await store.similarEmbeddings(post.businessId, vec, 3)).filter((h) => h.refId !== postId && h.similarity > 0.8);
+          if (similar.length) {
+            const past = await Promise.all(similar.map((h) => store.getPost(h.refId)));
+            const topics = past.filter((x) => x?.content).map((x) => `"${x!.request}"`).join(", ");
+            if (topics) context += `\nSimilar past posts (do not repeat the same angle): ${topics}`;
+          }
+        } catch (e) {
+          console.error("similarity lookup failed (post unaffected)", (e as Error).message);
+        }
+      }
       const graph = buildPostGraph(llm, async (step, research) => {
         await store.updatePost(postId, { status: step, ...(research ? { research } : {}) });
       });
       const out = await graph.invoke({
-        context: brandContext(b, p, st.strategy), request: post.request,
+        context, request: post.request,
         channel: post.channel ?? st.strategy.channels[0]!, notes: "", content: null,
       });
       await store.updatePost(postId, { status: "draft_ready", content: out.content, error: null });

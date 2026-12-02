@@ -89,3 +89,14 @@ export const contentEmbeddings = pgTable("content_embeddings", {
   vector: jsonb("vector").notNull().$type<number[]>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const postMetrics = pgTable("post_metrics", {
+  postId: uuid("post_id").primaryKey(),
+  businessId: uuid("business_id").notNull(),
+  reach: integer("reach").notNull().default(0),
+  likes: integer("likes").notNull().default(0),
+  comments: integer("comments").notNull().default(0),
+  shares: integer("shares").notNull().default(0),
+  notes: text("notes"),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+});

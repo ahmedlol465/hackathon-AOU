@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { cosineSimilarity } from "./embeddings.js";
 import type { UsageRecord } from "./llm.js";
-import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostImage, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
+import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostImage, PostMetrics, PostMetricsInput, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
 
 export interface User { id: string; email: string; name: string; passwordHash: string }
 
@@ -43,6 +43,11 @@ export interface Store {
   saveEmbedding(businessId: string, kind: string, refId: string, vector: number[]): Promise<void>;
   /** The business's embeddings most similar to `vector`, best first, with a cosine similarity score. */
   similarEmbeddings(businessId: string, vector: number[], limit?: number): Promise<StoredEmbedding[]>;
+  /** Upserts performance metrics for a post. */
+  saveMetrics(postId: string, businessId: string, m: PostMetricsInput): Promise<void>;
+  getMetrics(postId: string): Promise<PostMetrics | null>;
+  /** Published posts with metrics, best engagement first (likes + 2*comments + 3*shares + reach/100). */
+  topPosts(businessId: string, limit?: number): Promise<{ post: Post; metrics: PostMetrics }[]>;
 }
 
 export interface StoredEmbedding { id: string; businessId: string; kind: string; refId: string; vector: number[]; similarity: number }
@@ -132,6 +137,19 @@ export class MemoryStore implements Store {
   async logUsage(u: UsageRecord) { this.usage.unshift(u); }
   async listUsage(limit = 1000) { return this.usage.slice(0, limit); }
   private embeddings: { id: string; businessId: string; kind: string; refId: string; vector: number[] }[] = [];
+  private metrics = new Map<string, PostMetrics>();
+  async saveMetrics(postId: string, businessId: string, m: PostMetricsInput) {
+    this.metrics.set(postId, { postId, businessId, notes: undefined, ...m, recordedAt: new Date().toISOString() });
+  }
+  async getMetrics(postId: string) { return this.metrics.get(postId) ?? null; }
+  async topPosts(businessId: string, limit = 5) {
+    const score = (m: PostMetrics) => m.likes + 2 * m.comments + 3 * m.shares + m.reach / 100;
+    return this.posts
+      .filter((p) => p.businessId === businessId && p.status === "published" && this.metrics.has(p.id))
+      .map((p) => ({ post: structuredClone(p), metrics: this.metrics.get(p.id)! }))
+      .sort((a, b2) => score(b2.metrics) - score(a.metrics))
+      .slice(0, limit);
+  }
   async saveEmbedding(businessId: string, kind: string, refId: string, vector: number[]) {
     this.embeddings.push({ id: randomUUID(), businessId, kind, refId, vector });
   }

@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostContent, PostImage, Strategy, StoredStrategy } from "@aou/shared";
+import type { ApprovalStatus, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostContent, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
 import type { Store, User } from "../store.js";
 import { cosineSimilarity } from "../embeddings.js";
 import type { StoredEmbedding } from "../store.js";
-import { brandProfiles, businesses, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, posts, strategies, users } from "./schema.js";
+import { brandProfiles, businesses, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
 import type { UsageRecord } from "../llm.js";
 
 type DB = PgDatabase<PgQueryResultHKT>;
@@ -167,6 +167,28 @@ export class PgStore implements Store {
       .map((r) => ({ id: r.id, businessId, kind: r.kind, refId: r.refId, vector: r.vector, similarity: cosineSimilarity(vector, r.vector) }))
       .sort((a, b) => b.similarity - a.similarity)
       .slice(0, limit);
+  }
+  private toMetrics(r: typeof postMetrics.$inferSelect): PostMetrics {
+    return { postId: r.postId, businessId: r.businessId, reach: r.reach, likes: r.likes, comments: r.comments, shares: r.shares, notes: r.notes ?? undefined, recordedAt: r.recordedAt.toISOString() };
+  }
+  async saveMetrics(postId: string, businessId: string, m: PostMetricsInput) {
+    const values = { postId, businessId, reach: m.reach, likes: m.likes, comments: m.comments, shares: m.shares, notes: m.notes ?? null, recordedAt: new Date() };
+    await this.db.insert(postMetrics).values(values)
+      .onConflictDoUpdate({ target: postMetrics.postId, set: { reach: values.reach, likes: values.likes, comments: values.comments, shares: values.shares, notes: values.notes, recordedAt: values.recordedAt } });
+  }
+  async getMetrics(postId: string) {
+    const r = (await this.db.select().from(postMetrics).where(eq(postMetrics.postId, postId)))[0];
+    return r ? this.toMetrics(r) : null;
+  }
+  async topPosts(businessId: string, limit = 5) {
+    const rows = await this.db.select().from(postMetrics).where(eq(postMetrics.businessId, businessId));
+    const score = (m: PostMetrics) => m.likes + 2 * m.comments + 3 * m.shares + m.reach / 100;
+    const out: { post: Post; metrics: PostMetrics }[] = [];
+    for (const r of rows) {
+      const p = await this.getPost(r.postId);
+      if (p?.status === "published") out.push({ post: p, metrics: this.toMetrics(r) });
+    }
+    return out.sort((a, b2) => score(b2.metrics) - score(a.metrics)).slice(0, limit);
   }
   async listUsage(limit = 1000): Promise<UsageRecord[]> {
     const rows = await this.db.select().from(llmUsage).orderBy(desc(llmUsage.at)).limit(limit);

@@ -69,7 +69,8 @@ describe("post pipeline embedding", () => {
     const { app, a, biz, queue, store, embedder } = await setup();
     const post = (await request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu" })).body;
     await queue.drain();
-    expect(embedder.calls).toEqual(["announce winter menu\nHello"]);
+    // one lookup embed for the similarity check, one stored embed for the finished post
+    expect(embedder.calls).toEqual(["announce winter menu", "announce winter menu\nHello"]);
     const vec = await embedder.embed("announce winter menu\nHello");
     const hits = await store.similarEmbeddings(biz.id, vec);
     expect(hits).toHaveLength(1);

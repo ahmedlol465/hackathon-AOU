@@ -8,6 +8,7 @@ Status: phase 1 complete. See `docs/`.
 
 ## Status
 Phase 6 done: React web app covering the whole flow (`apps/web`).
+Phase 11 done: learning loop (post metrics + insights + performance/similarity feedback into generation).
 Phase 10 done: publishing (manual by default, Meta Facebook adapter behind env, Instagram flagged).
 Phase 9 done: embedding provider + content_embeddings storage + similarity search (JS cosine, pgvector path flagged).
 Phase 8 done: LLM client hardening (timeouts, retries) + per-call usage logging (GET /usage).

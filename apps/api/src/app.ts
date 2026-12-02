@@ -1,6 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import jwt from "jsonwebtoken";
-import { answerInput, businessInput, calendarRequest, entryPatch, postRequest, loginInput, registerInput } from "@aou/shared";
+import { answerInput, businessInput, calendarRequest, entryPatch, postMetrics, postRequest, loginInput, registerInput } from "@aou/shared";
 import { addDays, generateCalendar, generateStrategy } from "./planning.js";
 import type { Config } from "./lib/config.js";
 import { hashPassword, verifyPassword } from "./lib/password.js";
@@ -335,6 +335,30 @@ export function createApp(store: Store, config: Config, llm: LLMProvider, queue:
       res.json({ ...x.image, status });
     });
   }
+
+  // Learning loop: performance metrics per published post (manual entry until social APIs connect).
+  app.put("/posts/:pid/metrics", requireAuth, async (req: AuthedRequest, res) => {
+    const p = await ownPost(req, res); if (!p) return;
+    if (p.status !== "published") return void res.status(409).json({ error: "not_published", status: p.status });
+    const parsed = postMetrics.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "invalid_input", issues: parsed.error.issues });
+    await store.saveMetrics(p.id, p.businessId, parsed.data);
+    res.json(await store.getMetrics(p.id));
+  });
+  app.get("/posts/:pid/metrics", requireAuth, async (req: AuthedRequest, res) => {
+    const p = await ownPost(req, res); if (!p) return;
+    const m = await store.getMetrics(p.id);
+    if (!m) return void res.status(404).json({ error: "not_found" });
+    res.json(m);
+  });
+  app.get("/businesses/:id/insights", requireAuth, async (req: AuthedRequest, res) => {
+    const b = await bizFor(req, res); if (!b) return;
+    const top = await store.topPosts(b.id, 5);
+    res.json({
+      measuredPosts: top.length,
+      topPosts: top.map((t) => ({ postId: t.post.id, request: t.post.request, channel: t.post.channel, externalUrl: t.post.externalUrl, metrics: t.metrics })),
+    });
+  });
 
   // Cost tracking: aggregated LLM usage plus the most recent calls. Any signed-in user can read it (single-tenant MVP).
   app.get("/usage", requireAuth, async (_req: AuthedRequest, res) => {

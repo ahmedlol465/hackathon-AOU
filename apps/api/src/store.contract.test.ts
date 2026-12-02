@@ -128,6 +128,23 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     expect(new Date(got.publishedAt!).getTime()).toBeCloseTo(new Date(at).getTime(), -3);
   });
 
+  it("metrics: upsert roundtrip, topPosts ranks engagement and needs published", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const b = await s.createBusiness(u.id, { name: "M", industry: "x" });
+    const p1 = await s.createPost(b.id, "one", null);
+    const p2 = await s.createPost(b.id, "two", null);
+    await s.saveMetrics(p1.id, b.id, { reach: 100, likes: 10, comments: 0, shares: 0 });
+    expect((await s.getMetrics(p1.id))!.reach).toBe(100);
+    await s.saveMetrics(p1.id, b.id, { reach: 100, likes: 10, comments: 0, shares: 0 });
+    expect((await s.getMetrics(p1.id))!.reach).toBe(100);
+    await s.saveMetrics(p2.id, b.id, { reach: 0, likes: 0, comments: 0, shares: 4 });
+    expect(await s.getMetrics("00000000-0000-0000-0000-000000000000")).toBeNull();
+    expect(await s.topPosts(b.id)).toEqual([]); // nothing published yet
+    await s.updatePost(p1.id, { status: "published" });
+    await s.updatePost(p2.id, { status: "published" });
+    expect((await s.topPosts(b.id)).map((t) => t.post.id)).toEqual([p2.id, p1.id]); // shares outweigh likes
+  });
+
   it("embeddings: saved per business, similarEmbeddings ranks by cosine and isolates businesses", async () => {
     const u = (await s.findUserByEmail("a@x.com"))!;
     const b1 = await s.createBusiness(u.id, { name: "E1", industry: "x" });

@@ -9,9 +9,9 @@ import { PostCard } from "./PostCard";
 import { PostChat } from "./PostChat";
 import { Review } from "./Review";
 
-const STEPS = ["Request", "Market", "Culture", "Create"];
-const PROGRESS_LINES = ["Understanding your request", "Analyzing the market", "Checking local culture", "Writing and combining"];
-const STAGE: Record<string, number> = { queued: 1, researching: 2, writing: 3, draft_ready: 4, approved: 4, published: 4, rejected: 4, failed: 1 };
+const STEPS = ["Request", "Market", "Culture", "Create", "Personas"];
+const PROGRESS_LINES = ["Understanding your request", "Analyzing the market", "Checking local culture", "Writing and combining", "Reviewing with audience personas"];
+const STAGE: Record<string, number> = { queued: 1, researching: 2, writing: 3, reviewing: 4, draft_ready: 5, approved: 5, published: 5, rejected: 5, failed: 1 };
 
 export function Studio({ business, d, refresh, go }: { business: Business; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
   const [reviewId, setReviewId] = useState<string | null>(null);

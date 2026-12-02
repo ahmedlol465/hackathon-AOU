@@ -136,7 +136,7 @@ export function App() {
               {page === "studio" && <Studio business={current} d={d} refresh={refresh} />}
               {page === "calendar" && <CalendarPage business={current} d={d} refresh={refresh} go={go} />}
               {page === "media" && <Media d={d} refresh={refresh} />}
-              {page === "analytics" && <Analytics />}
+              {page === "analytics" && <Analytics business={current} />}
               {page === "settings" && <Settings business={current} onRedo={() => go("business")} onSignOut={signOut} />}
             </>
           )}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { Business, CalendarEntry, Post, PostImage } from "@aou/shared";
+import type { Business, CalendarEntry, Post, PostImage, PostMetrics } from "@aou/shared";
 import { api } from "../api";
 import { WORKING, type BizData } from "../data";
 import { useAction } from "../hooks";
@@ -38,6 +38,9 @@ function PostCard({ post, onChange, onReview }: { post: Post; onChange: () => vo
   const retry = async () => { if (await run(() => api.retryPost(post.id))) onChange(); };
   const makeImage = async () => { if (await run(() => api.makeImage(post.id))) await loadImages(); };
   const publish = async () => { if (await run(() => api.publishPost(post.id))) onChange(); };
+  const [metrics, setMetrics] = useState<PostMetrics | null>(null);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { if (post.status === "published") void api.metrics(post.id).then(setMetrics, () => setMetrics(null)); }, [post.id, post.status]);
 
   return (
     <article className="card post" data-testid="post">
@@ -66,7 +69,21 @@ function PostCard({ post, onChange, onReview }: { post: Post; onChange: () => vo
                 </div>
               )}
               {post.status === "published" && (
-                <p className="muted note"><Icon name="check" size={13} /> Published{post.publishedAt ? ` on ${new Date(post.publishedAt).toLocaleDateString()}` : ""}.{post.externalUrl ? <> <a href={post.externalUrl} target="_blank" rel="noreferrer">View on platform</a>.</> : " No platform connected - use Export to post it yourself."}</p>
+                <>
+                  <p className="muted note"><Icon name="check" size={13} /> Published{post.publishedAt ? ` on ${new Date(post.publishedAt).toLocaleDateString()}` : ""}.{post.externalUrl ? <> <a href={post.externalUrl} target="_blank" rel="noreferrer">View on platform</a>.</> : " No platform connected - use Export to post it yourself."}</p>
+                  {metrics && !editing ? (
+                    <div className="metrics-view">
+                      <span>Reach <strong>{metrics.reach.toLocaleString()}</strong></span>
+                      <span>Likes <strong>{metrics.likes}</strong></span>
+                      <span>Comments <strong>{metrics.comments}</strong></span>
+                      <span>Shares <strong>{metrics.shares}</strong></span>
+                      {metrics.notes && <span>{metrics.notes}</span>}
+                      <button className="secondary" onClick={() => setEditing(true)}>Edit results</button>
+                    </div>
+                  ) : editing || !metrics ? (
+                    <MetricsForm postId={post.id} initial={metrics} busy={busy} onSaved={(m) => { setMetrics(m); setEditing(false); }} />
+                  ) : null}
+                </>
               )}
               {post.status === "approved" && post.error && <p role="alert" className="error">{post.error}</p>}
               {post.status === "draft_ready" && (
@@ -249,5 +266,33 @@ export function Studio({ business, d, refresh }: { business: Business; d: BizDat
         </aside>
       </div>
     </>
+  );
+}
+
+function MetricsForm({ postId, initial, busy, onSaved }: { postId: string; initial: PostMetrics | null; busy: boolean; onSaved: (m: PostMetrics) => void }) {
+  const [form, setForm] = useState({
+    reach: String(initial?.reach ?? ""), likes: String(initial?.likes ?? ""),
+    comments: String(initial?.comments ?? ""), shares: String(initial?.shares ?? ""), notes: initial?.notes ?? "",
+  });
+  const { error, run } = useAction();
+  const num = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    const m = await run(() => api.saveMetrics(postId, { reach: num(form.reach), likes: num(form.likes), comments: num(form.comments), shares: num(form.shares), ...(form.notes.trim() ? { notes: form.notes.trim() } : {}) }));
+    if (m) onSaved(m);
+  };
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+  return (
+    <form className="metrics-form" onSubmit={save}>
+      <label>Reach<input inputMode="numeric" value={form.reach} onChange={set("reach")} aria-label="Reach" /></label>
+      <label>Likes<input inputMode="numeric" value={form.likes} onChange={set("likes")} aria-label="Likes" /></label>
+      <label>Comments<input inputMode="numeric" value={form.comments} onChange={set("comments")} aria-label="Comments" /></label>
+      <label>Shares<input inputMode="numeric" value={form.shares} onChange={set("shares")} aria-label="Shares" /></label>
+      <label className="wide">Notes<input value={form.notes} onChange={set("notes")} aria-label="Notes" placeholder="What worked? (optional)" /></label>
+      <div className="wide">
+        <button type="submit" disabled={busy}>Save results</button>
+        {error && <p role="alert" className="error">{error}</p>}
+      </div>
+    </form>
   );
 }

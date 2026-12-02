@@ -1,4 +1,4 @@
-import type { Business, BrandProfile, CalendarEntry, Post, PostImage, StoredStrategy } from "@aou/shared";
+import type { Business, BrandProfile, CalendarEntry, Post, PostImage, PostMetrics, PostMetricsInput, StoredStrategy } from "@aou/shared";
 
 const TOKEN_KEY = "aou_token";
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -72,6 +72,10 @@ export const api = {
   makeImage: (pid: string) => json<PostImage>("POST", `/posts/${pid}/images`),
   reviewImage: (id: string, action: "approve" | "reject") => json<PostImage>("POST", `/images/${id}/${action}`),
   publishPost: (postId: string) => json<Post>("POST", `/posts/${postId}/publish`),
+  metrics: (postId: string) => json<PostMetrics>("GET", `/posts/${postId}/metrics`),
+  saveMetrics: (postId: string, m: PostMetricsInput) => json<PostMetrics>("PUT", `/posts/${postId}/metrics`, m),
+  insights: (bizId: string) => json<{ measuredPosts: number; topPosts: { postId: string; request: string; channel: string | null; externalUrl: string | null; metrics: PostMetrics }[] }>("GET", `/businesses/${bizId}/insights`),
+  usage: () => json<{ calls: number; errors: number; byModel: Record<string, { calls: number; promptTokens: number; completionTokens: number; errors: number }> }>("GET", "/usage"),
   imageBlobUrl: async (id: string) => URL.createObjectURL(await (await raw("GET", `/images/${id}`)).blob()),
   /** Authenticated download of the publish-ready zip. Caller revokes the URL. */
   exportBlobUrl: async (postId: string) => URL.createObjectURL(await (await raw("GET", `/posts/${postId}/export`)).blob()),

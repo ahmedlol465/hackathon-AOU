@@ -96,5 +96,24 @@ describe("web app, end to end against the real API", () => {
     await waitFor(() => expect(within(card).getByText("approved")).toBeInTheDocument());
     await u.click(within(card).getByRole("button", { name: "Approve post" }));
     await waitFor(() => expect(within(card).getByText("Approved")).toBeInTheDocument());
+
+    // publish (manual mode), then record results. Query fresh each step: the publish
+    // refresh can replace the card node, so a held reference goes stale.
+    await u.click(within(card).getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Published")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Reach")).toBeInTheDocument());
+    await u.type(screen.getByLabelText("Reach"), "1200");
+    await u.type(screen.getByLabelText("Likes"), "80");
+    await u.type(screen.getByLabelText("Notes"), "Reels outperformed");
+    await u.click(screen.getByRole("button", { name: "Save results" }));
+    expect(await screen.findByText("1,200")).toBeInTheDocument();
+    expect(screen.getByText("Edit results")).toBeInTheDocument();
+
+    // analytics shows the real numbers
+    await u.click(screen.getByRole("button", { name: /Analytics/ }));
+    expect(await screen.findByText("Top posts")).toBeInTheDocument();
+    expect(await screen.findByText("Announce the winter menu")).toBeInTheDocument();
+    expect(screen.getByText("1,200")).toBeInTheDocument();
+    expect(screen.getByText("Posts measured")).toBeInTheDocument();
   }, 40_000);
 });

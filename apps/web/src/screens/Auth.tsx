@@ -26,7 +26,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
   return (
     <div className="auth-wrap">
       <section className="auth-hero">
-        <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>AI Marketing OS</span></div>
+        <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>mysm<span className="brand-tag">Manage your social media</span></span></div>
         <div className="auth-hero-mid">
           <h1>Your AI-Powered Marketing Team</h1>
           <p className="auth-tag">Plan. Create. Grow.</p>

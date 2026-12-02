@@ -67,7 +67,7 @@ export function App() {
     <div className="app">
       <aside className={`sidebar${drawer ? " open" : ""}`}>
         <div className="side-head">
-          <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>AI Marketing OS</span></div>
+          <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>mysm<span className="brand-tag">Manage your social media</span></span></div>
           <button className="icon-btn light drawer-close" onClick={() => setDrawer(false)} aria-label="Close menu"><Icon name="x" size={16} /></button>
         </div>
         <select className="biz-select drawer-biz" aria-label="Current business" value={current?.id ?? ""} onChange={(e) => pickBusiness(e.target.value)}>{bizOptions}</select>
@@ -98,7 +98,7 @@ export function App() {
       <div className="main">
         <div className="mobilebar">
           <button className="icon-btn" onClick={() => setDrawer(true)} aria-label="Open menu"><Icon name="menu" size={18} /></button>
-          <span className="brandmark"><span className="logo"><Icon name="logo" size={14} /></span><span>AI Marketing OS</span></span>
+          <span className="brandmark"><span className="logo"><Icon name="logo" size={14} /></span><span>mysm</span></span>
           <span className="grow mobilebar-biz">{current?.name ?? ""}</span>
         </div>
         <header className="topbar">

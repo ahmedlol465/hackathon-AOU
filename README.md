@@ -1,4 +1,4 @@
-# hackathon-AOU: AI Marketing OS
+# hackathon-AOU: mysm - Manage your social media
 
 A business owner registers, completes an AI interview, gets a brand profile and marketing strategy, approves a calendar, requests posts by chat, and reviews AI-made content and brand-aware images.
 

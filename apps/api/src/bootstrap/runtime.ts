@@ -1,0 +1,85 @@
+import pg from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import type { AppContext } from "../http/context.js";
+import { loadConfig } from "../lib/config.js";
+import { MemoryStore, type Store } from "../storage/index.js";
+import { PgStore } from "../storage/postgres/pg-store.js";
+import { migratePostgres } from "../storage/postgres/startup.js";
+import { llmConfigFromEnv, OpenAICompatibleProvider, type LLMProvider } from "../providers/llm.js";
+import { embeddingConfigFromEnv, OpenAIEmbeddingProvider } from "../providers/embeddings.js";
+import { CloudflareImageProvider, cloudflareConfigFromEnv } from "../providers/cloudflare-images.js";
+import { DbBlobs, FsBlobs } from "../providers/blobs.js";
+import { publishersFromEnv } from "../providers/publishers.js";
+import { BullPostQueue, type PostQueue } from "../jobs/post-queue.js";
+import { makePostHandler } from "../modules/posts/ai/handler.js";
+import { evidenceCollectorFromEnv } from "../modules/posts/ai/generation/evidence.js";
+import { recoverGenerations } from "../modules/posts/ai/generation/recovery.js";
+
+export type RuntimeRole = "embedded" | "api" | "worker";
+export function validateRuntimeRole(role: RuntimeRole, env: NodeJS.ProcessEnv = process.env) {
+  if (role !== "embedded" && (!env.DATABASE_URL || !env.REDIS_URL)) throw new Error("Separate API/worker processes require both DATABASE_URL and REDIS_URL so they share state and jobs");
+}
+
+/** One composition root for both processes. No provider selection lives in routers or services. */
+export async function createRuntime(role: RuntimeRole = "embedded") {
+  validateRuntimeRole(role);
+  const config = loadConfig();
+  const cleanup: (() => Promise<unknown>)[] = [];
+  let closing: Promise<void> | undefined;
+  const close = () => closing ??= (async () => {
+    for (const dispose of [...cleanup].reverse()) {
+      try { await dispose(); } catch (e) { console.error("Runtime cleanup failed", (e as Error).message); }
+    }
+  })();
+  try {
+    let store: Store = new MemoryStore();
+    if (process.env.DATABASE_URL) {
+      const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+      cleanup.push(() => pool.end());
+      await migratePostgres(pool, process.env.SKIP_VECTOR === "1" ? ["0002_vector.sql"] : []);
+      store = new PgStore(drizzle(pool));
+    } else console.warn("DATABASE_URL not set: memory storage is lost on restart");
+
+    const llmConfig = llmConfigFromEnv();
+    const llm: LLMProvider = llmConfig ? new OpenAICompatibleProvider(llmConfig) : { complete: async () => { throw new Error("LLM_API_KEY not set"); } };
+    if (!llmConfig) console.warn("LLM_API_KEY not set: configure the model or use npm run demo:api");
+    if (llm instanceof OpenAICompatibleProvider) llm.onUsage = (record) => { void store.logUsage(record).catch((e) => console.error("Usage logging failed", (e as Error).message)); };
+    const embeddingConfig = embeddingConfigFromEnv();
+    const embedder = embeddingConfig ? new OpenAIEmbeddingProvider(embeddingConfig) : undefined;
+    const handler = makePostHandler(store, llm, embedder, evidenceCollectorFromEnv());
+    let queue: PostQueue;
+    if (process.env.REDIS_URL) {
+      const bull = new BullPostQueue(process.env.REDIS_URL);
+      cleanup.push(() => bull.close());
+      if (role !== "api") bull.startWorker(handler);
+      queue = bull;
+    } else {
+      const active = new Set<Promise<void>>();
+      queue = { enqueue: async (id) => {
+        const job = handler(id).catch((e) => console.error("Post job failed", (e as Error).message));
+        active.add(job);
+        void job.finally(() => active.delete(job));
+      } };
+      cleanup.push(() => Promise.allSettled([...active]));
+    }
+
+    let stopped = false, recovering = false;
+    const recover = async () => {
+      if (stopped || recovering) return;
+      recovering = true;
+      try { await recoverGenerations(store, queue); }
+      catch (e) { if (!stopped) console.error("Generation recovery failed", (e as Error).message); }
+      finally { recovering = false; }
+    };
+    const timer = setInterval(() => void recover(), 30_000);
+    timer.unref();
+    cleanup.push(async () => { stopped = true; clearInterval(timer); });
+    void recover();
+
+    const imageConfig = cloudflareConfigFromEnv();
+    const images = imageConfig ? new CloudflareImageProvider(imageConfig) : { generate: async () => { throw new Error("Image provider not configured"); } };
+    const blobs = config.imageStorageDir ? await FsBlobs.open(config.imageStorageDir) : new DbBlobs();
+    const context: AppContext = { store, config, llm, queue, images, blobs, publishers: publishersFromEnv() };
+    return { context, close };
+  } catch (e) { await close(); throw e; }
+}

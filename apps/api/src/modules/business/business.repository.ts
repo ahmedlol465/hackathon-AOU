@@ -1,0 +1,6 @@
+import type { Store } from "../../storage/contracts.js";
+import { selectRepository } from "../../storage/select-repository.js";
+export const createBusinessRepository = (store: Store) => selectRepository(store, [
+  "getBusiness", "createBusiness", "listBusinesses", "createSession", "getSession", "saveSession", "getProfile", "saveProfile", "getGraph", "saveGraph",
+]);
+export type BusinessRepository = ReturnType<typeof createBusinessRepository>;

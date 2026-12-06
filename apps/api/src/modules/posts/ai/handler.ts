@@ -1,0 +1,73 @@
+import { randomUUID } from "node:crypto";
+import type { Business, BrandProfile, GenerationRun, Strategy } from "@aou/shared";
+import type { EmbeddingProvider } from "../../../providers/embeddings.js";
+import type { LLMProvider } from "../../../providers/llm.js";
+import type { BusinessStore, LearningStore, PlanningStore, PostStore } from "../../../storage/index.js";
+import { buildPostGraph } from "./generation/graph.js";
+import type { GenerationRepository, PostPatch } from "./generation/repository.js";
+import type { EvidenceCollector } from "./generation/evidence.js";
+export { buildPostGraph } from "./generation/graph.js";
+
+export function brandContext(b: Business, p: BrandProfile, s: Strategy) {
+  return `Business: ${b.name} (${b.industry})\nBrand: ${JSON.stringify(p)}\nStrategy: ${JSON.stringify(s)}`;
+}
+
+/** Leased across workers, with a durable checkpoint after each stage. */
+type GenerationStore = GenerationRepository & Pick<PostStore, "getPost"> & Pick<BusinessStore, "getBusiness" | "getProfile"> & Pick<PlanningStore, "getStrategy"> & Pick<LearningStore, "topPosts" | "similarEmbeddings" | "saveEmbedding">;
+export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedder?: EmbeddingProvider, collector?: EvidenceCollector) {
+  return async (postId: string) => {
+    const post = await store.getPost(postId);
+    if (!post || !["queued", "researching", "writing", "reviewing", "failed"].includes(post.status)) return;
+    if (!(await store.listGenerations(postId)).length) await store.createGeneration(postId, "", []);
+    const owner = randomUUID();
+    let run = await store.claimGeneration(postId, owner);
+    if (!run) return;
+    let lost = false;
+    const heartbeat = setInterval(() => {
+      void store.renewGeneration(run!.id, owner).then((ok) => { if (!ok) lost = true; }, () => { lost = true; });
+    }, 15_000);
+    const save = async (next: GenerationRun, patch?: PostPatch) => {
+      if (lost || !(await store.saveGeneration(next, owner, patch))) throw new Error("generation lease lost");
+      run = structuredClone(next);
+    };
+    try {
+      const graph = buildPostGraph(llm, save, async (r) => {
+        const b = await store.getBusiness(post.businessId);
+        const p = await store.getProfile(post.businessId);
+        const st = await store.getStrategy(post.businessId);
+        if (!b || !p || !st) throw new Error("missing business context");
+        let context = brandContext(b, p, st.strategy);
+        const top = await store.topPosts(post.businessId, 5);
+        if (top.length) {
+          context += "\nPast top posts (learn from what worked):";
+          for (const t of top) context += `\n- "${t.post.request}" (${t.post.channel ?? "default"}): reach ${t.metrics.reach}, likes ${t.metrics.likes}, comments ${t.metrics.comments}, shares ${t.metrics.shares}${t.metrics.notes ? ` - ${t.metrics.notes}` : ""}`;
+        }
+        if (embedder) {
+          try {
+            const vec = await embedder.embed(post.request);
+            const similar = (await store.similarEmbeddings(post.businessId, vec, 3)).filter((h) => h.refId !== postId && h.similarity > 0.8);
+            const past = await Promise.all(similar.map((h) => store.getPost(h.refId)));
+            const topics = past.filter((x) => x?.content).map((x) => `"${x!.request}"`).join(", ");
+            if (topics) context += `\nSimilar past posts (do not repeat the same angle): ${topics}`;
+          } catch (e) { console.error("similarity lookup failed (post unaffected)", (e as Error).message); }
+        }
+        return { ...r, context, country: b.country ?? "unknown", request: post.request, channel: post.channel ?? st.strategy.channels[0]!, next: "evidence" as const };
+      }, collector);
+      const out = (await graph.invoke({ run }, { recursionLimit: 40 })).run;
+      const content = out.drafts.at(-1)!.content;
+      const first = out.drafts[0]!.content;
+      await save({ ...out, status: "completed", error: null }, {
+        status: "draft_ready", content, error: null,
+        firstDraft: JSON.stringify(first) !== JSON.stringify(content) ? first : null,
+        personaNotes: out.rounds.flatMap((round) => round.reviews.map((n) => ({ persona: `${n.persona} (round ${round.round})`, opinion: n.opinion }))),
+      });
+      if (embedder) {
+        try { await store.saveEmbedding(post.businessId, "post", postId, await embedder.embed(`${post.request}\n${content.headline}`)); }
+        catch (e) { console.error("embedding failed (post unaffected)", (e as Error).message); }
+      }
+    } catch (e) {
+      if (!lost) await store.saveGeneration({ ...run, status: "failed", error: (e as Error).message.slice(0, 300) }, owner, { status: "failed", error: (e as Error).message.slice(0, 300) });
+      throw e;
+    } finally { clearInterval(heartbeat); }
+  };
+}

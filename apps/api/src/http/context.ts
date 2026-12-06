@@ -1,10 +1,10 @@
 import type { Config } from "../lib/config.js";
-import type { ImageProvider } from "../images.js";
-import type { LLMProvider } from "../llm.js";
-import type { ImageBlobs } from "../media.js";
-import type { Publisher } from "../publishers.js";
-import type { PostQueue } from "../queue.js";
-import type { Store } from "../store.js";
+import type { ImageProvider } from "../providers/images.js";
+import type { LLMProvider } from "../providers/llm.js";
+import type { ImageBlobs } from "../providers/blobs.js";
+import type { Publisher } from "../providers/publishers.js";
+import type { PostQueue } from "../jobs/post-queue.js";
+import type { Store } from "../storage/index.js";
 
 /** Everything the HTTP layer depends on. Each field is an interface, so tests and main.ts inject their own. */
 export interface AppContext {

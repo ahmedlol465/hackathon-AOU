@@ -1,5 +1,6 @@
 import type { Post } from "@aou/shared";
 import { ownedPost } from "../../core/access.js";
+import { postAllows } from "@aou/shared";
 import { AppError } from "../../core/errors.js";
 import { extForMime, type ImageBlobs } from "../../providers/blobs.js";
 import { ManualPublisher, MetaPublisher, type Publisher } from "../../providers/publishers.js";
@@ -26,7 +27,7 @@ export function createPublishingService(
 
   /** Delivers one approved post. Shared by the owner action and scheduled publishing. */
   const deliver = async (post: Post) => {
-    if (post.status !== "approved") throw new AppError(409, "not_publishable", { status: post.status });
+    if (!postAllows(post.status, "publish")) throw new AppError(409, "not_publishable", { status: post.status });
     const strategy = await repository.getStrategy(post.businessId);
     const channel = post.channel ?? strategy?.strategy.channels[0] ?? "";
     const connected = options.connections && (channel === "facebook" || channel === "instagram")

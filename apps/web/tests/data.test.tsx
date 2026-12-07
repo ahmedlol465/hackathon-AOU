@@ -1,3 +1,4 @@
+import { setLocale } from "../src/shared/i18n";
 // @vitest-environment jsdom
 import { businessApi } from "../src/features/business/business.api";
 import { planningApi } from "../src/features/planning/planning.api";
@@ -9,7 +10,7 @@ import { ApiError } from "../src/shared/api/http";
 import { useBusinessData } from "../src/app/model/use-business-data";
 
 const business = { id: "a", name: "A" } as Business;
-beforeEach(() => {
+beforeEach(() => { setLocale("en");
   vi.spyOn(businessApi, "profile").mockRejectedValue(new ApiError(404, "no_profile"));
   vi.spyOn(planningApi, "strategy").mockRejectedValue(new ApiError(404, "no_strategy"));
   vi.spyOn(planningApi, "calendar").mockResolvedValue([]);

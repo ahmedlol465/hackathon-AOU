@@ -15,10 +15,13 @@ export function Analytics({ business }: { business: Business | null }) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!business) return;
-    setInsights(null);
+    // A slower answer for the previous business must never replace the current one.
+    let active = true;
+    setInsights(null); setUsage(null); setError(null);
     void Promise.all([analyticsApi.insights(business.id), analyticsApi.usage(business.id)])
-      .then(([i, u]) => { setInsights(i); setUsage(u); })
-      .catch((e) => setError(errorMessage(e)));
+      .then(([i, u]) => { if (active) { setInsights(i); setUsage(u); } })
+      .catch((e) => { if (active) setError(errorMessage(e)); });
+    return () => { active = false; };
   }, [business]);
 
   if (!business) return <Empty icon="chart" title={t("No business yet")}>{t("Create a business first.")}</Empty>;

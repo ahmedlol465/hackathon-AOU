@@ -148,7 +148,7 @@ describe("http surface", () => {
     expect((await call.post("/auth/login").send({ email: "owner@x.com", password: "password123" })).status).toBe(200);
 
     // business registration and the interview
-    const created = await call.post("/businesses").set(auth(token)).send({ name: "Cafe Luna", industry: "coffee", country: "EG", intake: { offerings: "specialty coffee" } });
+    const created = await call.post("/businesses").set(auth(token)).send({ name: "Cafe Luna", industry: "coffee", country: "EG", description: "Specialty coffee and a quiet corner for students.", intake: { offerings: "specialty coffee" } });
     expect(created.status).toBe(201);
     const bizId = created.body.id as string;
     expect((await call.get("/businesses").set(auth(token))).body).toHaveLength(1);

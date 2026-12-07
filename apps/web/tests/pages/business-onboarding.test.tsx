@@ -21,10 +21,15 @@ describe("business list (onboarding entry)", () => {
     const u = userEvent.setup();
     await u.type(screen.getByLabelText("Business name"), "Cafe Luna");
     await u.type(screen.getByLabelText("Industry"), "coffee");
+    await u.selectOptions(screen.getByLabelText("Country"), "EG");
     await u.type(screen.getByLabelText(/What do you sell/), "specialty coffee");
+    await u.type(screen.getByLabelText("Business description"), "Specialty coffee and pastries for local students.");
     await u.click(screen.getByRole("button", { name: "Register business" }));
 
-    expect(created).toHaveBeenCalledWith({ name: "Cafe Luna", industry: "coffee", intake: { offerings: "specialty coffee" } });
+    expect(created).toHaveBeenCalledWith({
+      name: "Cafe Luna", industry: "coffee", country: "EG", description: "Specialty coffee and pastries for local students.",
+      intake: { offerings: "specialty coffee", language: "en" },
+    });
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: "biz-9" }));
   });
 
@@ -42,6 +47,8 @@ describe("business list (onboarding entry)", () => {
     const u = userEvent.setup();
     await u.type(await screen.findByLabelText("Business name"), "Cafe");
     await u.type(screen.getByLabelText("Industry"), "coffee");
+    await u.selectOptions(screen.getByLabelText("Country"), "EG");
+    await u.type(screen.getByLabelText("Business description"), "Coffee and pastries for the neighbourhood.");
     await u.click(screen.getByRole("button", { name: "Register business" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Network error. Is the API running?");
   });

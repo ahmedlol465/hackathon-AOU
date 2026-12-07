@@ -18,7 +18,7 @@ async function setup(provider = llm()) {
   const reg = (e: string) => request(app).post("/auth/register").send({ email: e, password: "password123", name: "N" });
   const t1 = (await reg("a@x.com")).body.token as string;
   const t2 = (await reg("b@x.com")).body.token as string;
-  const biz = (await request(app).post("/businesses").set("authorization", `Bearer ${t1}`).send({ name: "Cafe", industry: "food" })).body;
+  const biz = (await request(app).post("/businesses").set("authorization", `Bearer ${t1}`).send({ country: "EG", description: "A neighbourhood business serving local customers.", name: "Cafe", industry: "food" })).body;
   return { app, t1, t2, biz, provider };
 }
 
@@ -46,7 +46,7 @@ describe("interview", () => {
     const p = new MockProvider((m) => { seen.push(m[0]!.content); return isProfileCall(m) ? profileJson : `question ${++n}`; });
     const { app, t1 } = await setup(p);
     const auth = { authorization: `Bearer ${t1}` };
-    const biz = (await request(app).post("/businesses").set(auth).send({ name: "Luna", industry: "coffee", country: "EG", intake: { offerings: "latte, croissant", audience: "students" } })).body;
+    const biz = (await request(app).post("/businesses").set(auth).send({ description: "A neighbourhood business serving local customers.", name: "Luna", industry: "coffee", country: "EG", intake: { offerings: "latte, croissant", audience: "students" } })).body;
     expect((await request(app).get(`/businesses/${biz.id}/graph`).set(auth)).status).toBe(404);
     const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
     expect(seen[0]).toContain("Sells: latte, croissant");

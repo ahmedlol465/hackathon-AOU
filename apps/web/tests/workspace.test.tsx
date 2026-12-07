@@ -31,3 +31,5 @@ it("ignores an old account's business response after signing out", async () => {
   expect(result.current.current).toBeNull();
   expect(result.current.businesses).toBeNull();
 });
+
+

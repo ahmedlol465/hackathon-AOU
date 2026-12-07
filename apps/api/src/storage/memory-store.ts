@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { postAllows } from "@aou/shared";
 import type { AudienceEvidence, GenerationRun, ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostImage, PostMetrics, PostMetricsInput, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
 import { LEASE_MS, newGeneration, type PostPatch } from "../modules/posts/ai/generation/repository.js";
 import { cosineSimilarity } from "../providers/embeddings.js";
@@ -19,7 +20,7 @@ export class MemoryStore implements Store {
   }
   async createGeneration(postId: string, feedback: string, evidence: AudienceEvidence[]) {
     const post = this.posts.find((p) => p.id === postId);
-    if (!post || !["queued", "draft_ready", "rejected"].includes(post.status)) return null;
+    if (!post || !postAllows(post.status, "start_generation")) return null;
     if (this.generations.some((g) => g.run.postId === postId && ["queued", "running", "failed"].includes(g.run.status))) return null;
     const run = newGeneration(postId, feedback, evidence);
     this.generations.push({ run, owner: null, until: 0 });
@@ -29,7 +30,8 @@ export class MemoryStore implements Store {
   }
   async listGenerations(postId: string) { return structuredClone(this.generations.filter((g) => g.run.postId === postId).map((g) => g.run)); }
   async retryGeneration(postId: string) {
-    if (this.posts.find((p) => p.id === postId)?.status !== "failed") return false;
+    const post = this.posts.find((p) => p.id === postId);
+    if (!post || !postAllows(post.status, "retry")) return false;
     const g = this.generations.filter((g) => g.run.postId === postId).at(-1);
     if (!g || g.run.status !== "failed") return false;
     g.run.status = "queued"; g.run.error = null; g.owner = null; g.until = 0;

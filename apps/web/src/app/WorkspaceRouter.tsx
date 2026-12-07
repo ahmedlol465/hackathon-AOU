@@ -19,7 +19,7 @@ export function WorkspaceRouter({ page, business, d, refresh, go, name, signOut,
     case "business": return <BusinessPage business={business} d={d} refresh={refresh} go={go} />;
     case "creating": return <Creating business={business} d={d} refresh={refresh} go={go} />;
     case "plan": return <Plan business={business} d={d} refresh={refresh} go={go} />;
-    case "studio": return <Studio business={business} d={d} refresh={refresh} go={go} openPostId={openPostId ?? null} onOpenPost={openPost} />;
+    case "studio": return <Studio business={business} d={d} refresh={refresh} go={go} selectedPostId={openPostId ?? null} onOpenPost={(id) => openPost?.(id)} />;
     case "media": return <Media d={d} refresh={refresh} go={go} />;
     case "analytics": return <Analytics business={business} />;
     case "settings": return <Settings business={business} onRedo={() => go("business")} onSignOut={signOut} />;

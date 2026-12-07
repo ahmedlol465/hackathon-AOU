@@ -1,7 +1,7 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { brandProfile, type Business, type BrandProfile, type ChatTurn } from "@aou/shared";
 import type { LLMProvider } from "../../../providers/llm.js";
-import { extractJson } from "../../../lib/parse-json.js";
+import { completeJson } from "../../../providers/structured-output.js";
 
 export const MAX_QUESTIONS = 6;
 
@@ -45,13 +45,7 @@ export function buildInterviewGraph(llm: LLMProvider) {
         { role: "system" as const, content: "Return ONLY a JSON object with keys: summary, audience, tone (string[]), valueProps (string[]), competitors (string[]), goals (string[]), colors (string[])." },
         { role: "user" as const, content: `Business: ${s.business.name} (${s.business.industry})\n${knownFacts(s.business)}\n${convo}` },
       ];
-      let lastErr: unknown;
-      for (let i = 0; i < 2; i++) {
-        try {
-          return { profile: brandProfile.parse(extractJson(await llm.complete(prompt))) };
-        } catch (e) { lastErr = e; }
-      }
-      throw new Error(`profile generation failed: ${(lastErr as Error).message}`);
+      return { profile: await completeJson(llm, prompt, brandProfile) };
     })
     .addConditionalEdges(START, (s) => (userTurns(s.transcript) >= MAX_QUESTIONS ? "buildProfile" : "ask"))
     .addEdge("ask", END)

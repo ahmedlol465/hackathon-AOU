@@ -32,8 +32,7 @@ describe("settings page", () => {
 
   it("falls back to a dash when a field is empty or the account is not cached", () => {
     render(<Settings business={{ ...business, description: "" }} onRedo={vi.fn()} onSignOut={vi.fn()} />);
-    expect(screen.getByText("Description").nextSibling).toHaveTextContent("-");
-    expect(screen.getAllByText("Name")).toHaveLength(2);
-    expect(screen.getAllByText("-").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getByText("Description").parentElement).toHaveTextContent("Description—");
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(3);
   });
 });

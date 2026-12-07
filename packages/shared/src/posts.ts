@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { audienceEvidence } from "./generation.js";
+import { modelTextList } from "./model-values.js";
 
-export type PostStatus = "queued" | "researching" | "writing" | "reviewing" | "draft_ready" | "approved" | "rejected" | "failed" | "published";
+export const POST_STATUSES = ["queued", "researching", "writing", "reviewing", "draft_ready", "approved", "rejected", "failed", "published"] as const;
+export type PostStatus = typeof POST_STATUSES[number];
 /** An audience persona the strategist derives to review a draft (spec: 1-3 persona sub-agents). */
 export const audiencePersona = z.object({ name: z.string().min(1).max(80), segment: z.string().min(1).max(300) });
 export type AudiencePersona = z.infer<typeof audiencePersona>;
@@ -9,10 +11,10 @@ export type AudiencePersona = z.infer<typeof audiencePersona>;
 export const personaNote = z.object({ persona: z.string(), opinion: z.string() });
 export type PersonaNote = z.infer<typeof personaNote>;
 export const postContent = z.object({
-  headline: z.string(),
-  body: z.string(),
-  hashtags: z.array(z.string()).default([]),
-  imagePrompt: z.string(),
+  headline: z.string().trim().min(1).max(300),
+  body: z.string().trim().min(1).max(12000),
+  hashtags: modelTextList(30, 100).default([]),
+  imagePrompt: z.string().trim().min(1).max(4000),
 });
 export type PostContent = z.infer<typeof postContent>;
 export interface Post {
@@ -36,8 +38,8 @@ export interface Post {
 }
 export const postRequest = z.object({
   evidence: z.array(audienceEvidence).max(20).default([]).refine((items) => new Set(items.map((x) => x.id)).size === items.length, "Duplicate evidence id"),
-  request: z.string().min(3).max(1000),
+  request: z.string().trim().min(3).max(1000),
   channel: z.string().min(1).optional(),
   /** ISO datetime to publish later; omitted means post now. */
-  publishAt: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "invalid datetime").optional(),
+  publishAt: z.string().datetime({ offset: true }).refine((v) => Date.parse(v) > Date.now(), "Choose a future date and time").optional(),
 });

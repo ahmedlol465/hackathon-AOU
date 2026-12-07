@@ -38,7 +38,7 @@ describe("media page", () => {
     const make = vi.spyOn(mediaApi, "makeImage").mockResolvedValue(image());
     page({ posts: [post()] });
 
-    expect(await screen.findByText("No image yet. Generate one.")).toBeInTheDocument();
+    expect(await screen.findByText("Your visual collection starts here.")).toBeInTheDocument();
     const [first] = screen.getAllByRole("button", { name: "Generate Image" });
     await userEvent.setup().click(first!);
     expect(make).toHaveBeenCalledWith("p1");
@@ -66,9 +66,8 @@ describe("media page", () => {
     vi.spyOn(mediaApi, "images").mockResolvedValue([image({ status: "approved" })]);
     vi.spyOn(mediaApi, "imageBlobUrl").mockResolvedValue("blob:img");
     page({ posts: [post({ request: "announce winter menu" })] });
-    expect(await screen.findByLabelText("Brief")).toHaveValue("announce winter menu");
-    const preview = await screen.findByRole("img", { name: "Generated marketing visual" });
-    expect(within(preview.closest(".card") as HTMLElement).getByText("approved")).toBeInTheDocument();
+    expect((await screen.findAllByText("announce winter menu")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("approved")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
   });
 

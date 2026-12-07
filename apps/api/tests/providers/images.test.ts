@@ -16,7 +16,7 @@ async function setup(failImages = false) {
   const reg = (e: string) => request(app).post("/auth/register").send({ email: e, password: "password123", name: "N" });
   const a = { authorization: `Bearer ${(await reg("a@x.com")).body.token}` };
   const b = { authorization: `Bearer ${(await reg("b@x.com")).body.token}` };
-  const biz = (await request(app).post("/businesses").set(a).send({ name: "Cafe", industry: "food" })).body;
+  const biz = (await request(app).post("/businesses").set(a).send({ country: "EG", description: "A neighbourhood business serving local customers.", name: "Cafe", industry: "food" })).body;
   await store.saveProfile(biz.id, profile);
   const post = await store.createPost(biz.id, "winter menu", null);
   return { app, a, b, store, post, provider };
@@ -65,5 +65,16 @@ describe("images", () => {
     await ready(ok);
     for (let i = 0; i < 5; i++) expect((await request(ok.app).post(`/posts/${ok.post.id}/images`).set(ok.a)).status).toBe(201);
     expect((await request(ok.app).post(`/posts/${ok.post.id}/images`).set(ok.a)).body.error).toBe("image_limit");
+  });
+
+  it("allows image creation after post approval but rejects it once published", async () => {
+    const s = await setup();
+    await ready(s);
+    await s.store.updatePost(s.post.id, { status: "approved" });
+    expect((await request(s.app).post(`/posts/${s.post.id}/images`).set(s.a)).status).toBe(201);
+    expect((await s.store.getPost(s.post.id))!.status).toBe("approved");
+    await s.store.updatePost(s.post.id, { status: "published" });
+    expect((await request(s.app).post(`/posts/${s.post.id}/images`).set(s.a)).body.error).toBe("post_not_ready");
+    expect(await s.store.listImages(s.post.id)).toHaveLength(1);
   });
 });

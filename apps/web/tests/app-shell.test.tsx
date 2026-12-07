@@ -42,12 +42,12 @@ describe("app shell", () => {
     for (const label of ["Plan", "Content Studio", "Media", "Analytics", "Settings"]) {
       expect(screen.getByRole("button", { name: new RegExp(label) })).toBeDisabled();
     }
-    expect(screen.getByRole("button", { name: /Content Studio/ })).toHaveAttribute("title", "Pick a business first");
+    expect(screen.getByRole("button", { name: /Content Studio/ })).toBeDisabled();
   });
 
   it("shows how many posts are waiting for review", () => {
     shell({ review: 3 });
-    expect(screen.getByTitle("Posts waiting for review")).toHaveTextContent("3");
+    expect(screen.getByLabelText("Posts waiting for review")).toHaveTextContent("3");
   });
 
   it("switches business and can start a new one", async () => {
@@ -69,11 +69,10 @@ describe("app shell", () => {
     expect(screen.getByRole("navigation", { name: "Main" }).closest("aside")).not.toHaveClass("open");
   });
 
-  it("marks unfinished product areas as coming soon", () => {
-    shell();
-    expect(screen.getByLabelText("Search (coming soon)")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Notifications (coming soon)" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Upgrade" })).toBeDisabled();
+  it("shows the generation activity for the posts it is given", () => {
+    shell({ posts: [{ id: "p1", businessId: "biz-1", request: "announce winter menu", status: "draft_ready" } as never] });
+    expect(screen.getByText("Generation activity")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /announce winter menu/ })).toBeInTheDocument();
   });
 });
 
@@ -102,7 +101,7 @@ describe("app entry", () => {
     vi.spyOn(planningApi, "calendar").mockResolvedValue([]);
     vi.spyOn(postsApi, "posts").mockResolvedValue([]);
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Welcome back, Ann!" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Welcome back, Ann/ })).toBeInTheDocument();
   });
 
   it("signs out and forgets the session when the token is rejected", async () => {

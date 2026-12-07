@@ -1,124 +1,42 @@
-import { mediaApi } from "./media.api";
 import { useCallback, useEffect, useState } from "react";
 import type { PostImage } from "@aou/shared";
-
+import { mediaApi } from "./media.api";
+import { useI18n } from "../../shared/i18n";
 import type { BizData, Page } from "../../shared/model/workspace";
-import { Locked } from "../../shared/ui/Locked";
 import { useAction } from "../../shared/hooks/useAction";
-import { Empty, Icon, Loading, Soon } from "../../shared/ui";
-import { t } from "../../shared/i18n";
+import { Empty, Icon, Loading } from "../../shared/ui";
+import { Locked } from "../../shared/ui/Locked";
+import { errorMessage } from "../../shared/api/http";
 
-export function Media({ d, refresh, go }: { d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
-  const [pid, setPid] = useState<string | null>(null);
-  const [images, setImages] = useState<PostImage[] | null>(null);
-  const [sel, setSel] = useState(0);
-  const [urls, setUrls] = useState<Record<string, string>>({});
+export function Media({ d, refresh, go }: { d: BizData; refresh: () => Promise<void>; go: (page: Page) => void }) {
+  const { tx } = useI18n();
+  const [selectedPostId, setSelectedPostId] = useState<string | null>(null), [selectedImageId, setSelectedImageId] = useState<string | null>(null);
+  const [images, setImages] = useState<PostImage[]>([]), [urls, setUrls] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true), [failure, setFailure] = useState<string | null>(null), [nonce, setNonce] = useState(0);
   const { busy, error, run } = useAction();
-
-  const eligible = d.posts.filter((p) => p.status === "draft_ready" || p.status === "approved");
-  const post = eligible.find((p) => p.id === pid) ?? eligible[0] ?? null;
+  const eligible = d.posts.filter(post => ["draft_ready", "approved", "published"].includes(post.status));
+  const post = eligible.find(item => item.id === selectedPostId) ?? eligible[0];
   const postId = post?.id;
-
-  const loadImages = useCallback(async () => {
-    if (!postId) { setImages(null); return; }
-    setImages(await mediaApi.images(postId).catch(() => []));
-  }, [postId]);
-  useEffect(() => { setSel(0); void loadImages(); }, [loadImages]);
-
+  const reload = useCallback(() => setNonce(value => value + 1), []);
   useEffect(() => {
-    let dead = false;
-    const made: string[] = [];
-    void (async () => {
-      const map: Record<string, string> = {};
-      for (const im of images ?? []) {
-        try { const u = await mediaApi.imageBlobUrl(im.id); made.push(u); map[im.id] = u; } catch { /* keep placeholder */ }
-      }
-      if (!dead) setUrls(map);
-    })();
-    return () => { dead = true; made.forEach((u) => URL.revokeObjectURL(u)); };
+    const controller = new AbortController(); let active = true;
+    setImages([]); setUrls({}); setLoading(true); setFailure(null); setSelectedImageId(null);
+    if (!postId) { setLoading(false); return; }
+    void mediaApi.images(postId, controller.signal).then(items => { if (active) { setImages(items); setLoading(false); } }, cause => { if (active) { setFailure(errorMessage(cause)); setLoading(false); } });
+    return () => { active = false; controller.abort(); };
+  }, [postId, nonce]);
+  useEffect(() => {
+    let active = true; const controller = new AbortController(); const created: string[] = [];
+    void Promise.all(images.map(async image => { try { const url = await mediaApi.imageBlobUrl(image.id, controller.signal); if (!active) { URL.revokeObjectURL(url); return null; } created.push(url); return [image.id, url] as const; } catch { return null; } })).then(items => { if (active) setUrls(Object.fromEntries(items.filter((item): item is readonly [string, string] => item !== null))); });
+    return () => { active = false; controller.abort(); created.forEach(url => URL.revokeObjectURL(url)); };
   }, [images]);
-
   if (!d.loaded) return <Loading />;
-  if (!post) {
-    return (
-      d.strategy?.status !== "approved" ? <Locked d={d} need="strategy" title="Media" go={go} /> : (
-      <Empty icon="image" title={t("No posts ready for images yet")}>
-        <p>{t("Images are generated for posts that are drafted or approved. Create a post in the Content Studio first.")}</p>
-        <button onClick={() => go("studio")}>{t("Go to Content Studio")}</button>
-      </Empty>)
-    );
-  }
-
-  const make = async () => { if (await run(() => mediaApi.makeImage(post.id))) await loadImages(); };
-  const reviewImg = async (id: string, a: "approve" | "reject") => { if (await run(() => mediaApi.reviewImage(id, a))) { await loadImages(); await refresh(); } };
-  const current = images?.[Math.min(sel, (images?.length ?? 1) - 1)] ?? null;
-
-  return (
-    <>
-      <div className="page-title row">
-        <div>
-          <h2>{t("Image Generation")}</h2>
-          <p className="muted">{t("Brand-aware visuals for your posts.")}</p>
-        </div>
-        <div className="actions title-actions">
-          <button onClick={make} disabled={busy || (images?.length ?? 0) >= 5}>{t(busy ? "Generating image..." : "Generate Image")}</button>
-        </div>
-      </div>
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="media-grid">
-        <div className="card">
-          <div className="card-head"><h3><Icon name="pen" /> {t("Describe your image")}</h3></div>
-          <label>{t("Post")}
-            <select value={post.id} onChange={(e) => setPid(e.target.value)} aria-label={t("Post")}>
-              {eligible.map((p) => <option key={p.id} value={p.id}>{p.request.slice(0, 60)}</option>)}
-            </select>
-          </label>
-          <label>{t("Brief")}
-            <textarea value={post.request} readOnly rows={3} aria-label={t("Brief")} />
-          </label>
-          <p className="muted note">{t("The brief comes from the post. The AI adds your brand colours and tone by itself.")}</p>
-          <span className="soon-wrap">
-            <label>{t("Tags")}<input placeholder={t("e.g. Nature, Modern, Product")} disabled aria-label={t("Tags (coming soon)")} /></label>
-            <Soon />
-          </span>
-          <span className="soon-wrap">
-            <label>{t("Style")}<select disabled aria-label={t("Style (coming soon)")}><option>{t("Professional")}</option></select></label>
-            <Soon />
-          </span>
-          <span className="soon-wrap">
-            <label>{t("Aspect ratio")}<select disabled aria-label={t("Aspect ratio (coming soon)")}><option>{t("Square (1:1)")}</option></select></label>
-            <Soon />
-          </span>
-          <p className="muted note">{t("Tags, styles and more aspect ratios are coming soon. Only square images for now.")}</p>
-          <button onClick={make} disabled={busy || (images?.length ?? 0) >= 5}>{t(busy ? "Generating image..." : "Generate Image")}</button>
-        </div>
-        <div className="card">
-          <div className="card-head">
-            <h3><Icon name="image" /> {t("Preview")}</h3>
-            {current && <span className={current.status === "approved" ? "badge ok" : "badge"}>{t(current.status)}</span>}
-          </div>
-          {current && urls[current.id] ? (
-            <img className="media-preview" src={urls[current.id]} alt={t("Generated marketing visual")} />
-          ) : (
-            <div className="placeholder big"><Icon name="image" size={40} /><span className="muted">{t(images === null ? "Loading..." : "No image yet. Generate one.")}</span></div>
-          )}
-          {current && current.status === "draft" && (
-            <div className="actions">
-              <button onClick={() => reviewImg(current.id, "approve")} disabled={busy}>{t("Approve image")}</button>
-              <button className="secondary" onClick={() => reviewImg(current.id, "reject")} disabled={busy}>{t("Reject")}</button>
-            </div>
-          )}
-          {(images?.length ?? 0) > 0 && (
-            <div className="thumbs">
-              {(images ?? []).map((im, i) => (
-                <button key={im.id} className={`thumb${i === sel ? " active" : ""}`} onClick={() => setSel(i)} aria-label={`${t("Image")} ${i + 1}`}>
-                  {urls[im.id] ? <img src={urls[im.id]} alt="" /> : <Icon name="image" size={18} />}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </>
-  );
+  if (!post) return d.strategy?.status !== "approved" ? <Locked d={d} need="strategy" title={tx("Media")} go={go} /> : <Empty icon="image" title={tx("No posts ready for images yet")}><p>{tx("Images are generated for posts that are drafted or approved. Create a post in the Content Studio first.")}</p><button onClick={() => go("studio")}>{tx("Go to Content Studio")}</button></Empty>;
+  const current = images.find(image => image.id === selectedImageId) ?? images[0];
+  const make = async () => { if (await run(() => mediaApi.makeImage(post.id))) reload(); };
+  const review = async (id: string, action: "approve" | "reject") => { if (await run(() => mediaApi.reviewImage(id, action))) { reload(); await refresh(); } };
+  return <><div className="page-title row"><div><span className="eyebrow overline">mysm / {tx("Asset collection")}</span><h2>{tx("Media library")}</h2><p className="muted">{tx("A visual home for your actual generated assets.")}</p></div><button className="accent" disabled={busy || post.status === "published" || images.length >= 5} onClick={() => void make()}><Icon name="plus" size={15} />{busy ? tx("Generating image...") : tx("Generate Image")}</button></div>
+    {error && <p className="error" role="alert">{error}</p>}{failure && <p className="error" role="alert">{failure}<button className="link" onClick={reload}>{tx("Retry loading")}</button></p>}
+    <div className="asset-library"><aside className="asset-inspector"><label>{tx("Post")}<select aria-label={tx("Post")} value={post.id} onChange={event => setSelectedPostId(event.target.value)}>{eligible.map(item => <option key={item.id} value={item.id}>{item.request}</option>)}</select></label><h3 dir="auto">{post.content?.headline}</h3><p className="muted small" dir="auto">{post.request}</p><div className="asset-spec"><span>{tx("Assets")}</span><strong>{images.length}/5</strong></div><p className="methodology-note">{tx("Images use the saved post prompt and brand profile. Only approved images are sent to an available publisher.")}</p>{current && <><h4>{tx("Image prompt")}</h4><p className="muted small" dir="auto">{current.prompt}</p><span className={`badge${current.status === "approved" ? " ok" : ""}`}>{tx(current.status)}</span>{current.status === "draft" && <div className="actions"><button disabled={busy} onClick={() => void review(current.id, "approve")}>{tx("Approve image")}</button><button className="secondary" disabled={busy} onClick={() => void review(current.id, "reject")}>{tx("Reject")}</button></div>}</>}</aside><section className="asset-collection">{loading ? <Loading /> : !images.length ? <div className="asset-empty"><Icon name="image" size={34} /><h2>{tx("Your visual collection starts here.")}</h2><p>{tx("Generate an image from your saved content. Your brand colors and tone are included.")}</p></div> : <><div className="asset-stage">{current && urls[current.id] ? <img src={urls[current.id]} alt={tx("Generated marketing visual")} /> : <div className="placeholder big">{tx("Loading...")}</div>}</div><div className="asset-contact-sheet">{images.map((image, index) => <button className={current?.id === image.id ? "asset-thumb selected" : "asset-thumb"} key={image.id} aria-label={tx("Image {v0}", { v0: index + 1 })} aria-pressed={current?.id === image.id} onClick={() => setSelectedImageId(image.id)}>{urls[image.id] ? <img src={urls[image.id]} alt="" /> : <Icon name="image" />}<span>{String(index + 1).padStart(2, "0")} · {tx(image.status)}</span></button>)}</div></>}</section></div>
+  </>;
 }

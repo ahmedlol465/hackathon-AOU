@@ -1,19 +1,20 @@
-import type { BusinessInput } from "@aou/shared";
+import type { BusinessRegistrationInput } from "@aou/shared";
 import { isUuid, ownedBusiness } from "../../core/access.js";
 import { aiOperation, AppError } from "../../core/errors.js";
 import { withBusiness } from "../../lib/usage-context.js";
 import type { LLMProvider } from "../../providers/llm.js";
+import { businessLanguage, withOutputLanguage } from "../../providers/language.js";
 import { buildInterviewGraph } from "./ai/interview.js";
 import { buildGraph } from "./knowledge-graph.js";
 import type { BusinessRepository } from "./business.repository.js";
 
 export function createBusinessService(repository: BusinessRepository, llm: LLMProvider) {
-  const interview = buildInterviewGraph(llm);
   return {
-    create: (ownerId: string, data: BusinessInput) => repository.createBusiness(ownerId, data),
+    create: (ownerId: string, data: BusinessRegistrationInput) => repository.createBusiness(ownerId, data),
     list: (ownerId: string) => repository.listBusinesses(ownerId),
     async startInterview(ownerId: string, businessId: string) {
       const business = await ownedBusiness(repository, ownerId, businessId);
+      const interview = buildInterviewGraph(withOutputLanguage(llm, businessLanguage(business)));
       return withBusiness(businessId, () => aiOperation(async () => {
         const out = await interview.invoke({ business, transcript: [], nextQuestion: null, profile: null });
         const session = await repository.createSession(businessId, [{ role: "assistant", content: out.nextQuestion! }]);
@@ -24,6 +25,7 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
       const session = isUuid(sessionId) ? await repository.getSession(sessionId) : null;
       if (!session) throw new AppError(404, "not_found");
       const business = await ownedBusiness(repository, ownerId, session.businessId);
+      const interview = buildInterviewGraph(withOutputLanguage(llm, businessLanguage(business)));
       if (session.status === "done") throw new AppError(409, "interview_done");
       const transcript = [...session.transcript, { role: "user" as const, content: answer }];
       return aiOperation(async () => {

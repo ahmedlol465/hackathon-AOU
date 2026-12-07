@@ -24,6 +24,7 @@ export function setLanguage(next: Language): void {
   try { localStorage.setItem(STORAGE_KEY, next); } catch { /* private mode: the session still switches */ }
   document.documentElement.lang = next;
   document.documentElement.dir = next === "ar" ? "rtl" : "ltr";
+  if (typeof document !== "undefined") document.title = t("mysm | Your marketing workspace");
   for (const listener of listeners) listener();
 }
 
@@ -51,4 +52,20 @@ export function useLanguage(): [Language, (next: Language) => void] {
 export function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
+}
+
+/**
+ * Compatibility view for the studio components, which were written against a
+ * second locale module. They now read this one dictionary and this one state,
+ * so there is a single source of truth for the interface language.
+ */
+export type Locale = Language;
+export const getLocale = currentLanguage;
+export const setLocale = setLanguage;
+export const translate = t;
+export const dateLocale = locale;
+export function initializeLocale(): void { setLanguage(detectLanguage()); }
+export function useI18n(): { locale: Language; tx: (text: string, vars?: Record<string, string | number>) => string } {
+  const [value] = useLanguage();
+  return { locale: value, tx: t };
 }

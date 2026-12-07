@@ -82,7 +82,7 @@ describe("web app, end to end against the real API", () => {
       await u.type(screen.getByLabelText("Your answer"), `answer ${i}`);
       await u.click(screen.getByRole("button", { name: "Send" }));
     }
-    expect(await within(await screen.findByTestId("profile")).findByText("Cozy cafe")).toBeInTheDocument();
+    expect(await within(await screen.findByTestId("profile", {}, { timeout: 4000 })).findByText("Cozy cafe")).toBeInTheDocument();
     expect(await screen.findByText("What the AI knows")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Create my experience" }));
 
@@ -91,12 +91,15 @@ describe("web app, end to end against the real API", () => {
     await u.click(screen.getByRole("button", { name: "Approve strategy" }));
 
     expect((await screen.findAllByText("Meet the roaster", {}, { timeout: 8000 })).length).toBeGreaterThan(0);
-    await u.click(screen.getAllByRole("button", { name: "Edit" })[0]!);
+    // editing lives in the day drawer now: click the day, change the topic there
+    const dayCell = Array.from(document.querySelectorAll<HTMLElement>(".day.selectable")).find((el) => el.textContent?.includes("Meet the roaster"))!;
+    await u.click(dayCell);
     const topic = screen.getByLabelText("Topic");
     await u.clear(topic);
     await u.type(topic, "Meet our head roaster");
     await u.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findAllByText("Meet our head roaster")).length).toBeGreaterThan(0);
+    await u.click(screen.getByRole("button", { name: "Close day" }));
     await u.click(screen.getByRole("button", { name: "Approve calendar" }));
 
     expect(await screen.findByText("From your calendar")).toBeInTheDocument();

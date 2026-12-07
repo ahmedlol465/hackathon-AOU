@@ -20,6 +20,11 @@ interface StorageMethods {
   deleteAuthTokens(userId: string, kind: AuthTokenKind): Promise<void>;
   markEmailVerified(userId: string, at: string): Promise<void>;
   getEmailVerifiedAt(userId: string): Promise<string | null>;
+  /**
+   * Counts one hit against a fixed window in shared storage, so a restart or a second
+   * instance does not forget how many attempts a client has already used.
+   */
+  hitRateLimit(key: string, windowMs: number, now: string): Promise<RateLimitHit>;
   createBusiness(ownerId: string, input: BusinessInput): Promise<Business>;
   listBusinesses(ownerId: string): Promise<Business[]>;
   getBusiness(id: string): Promise<Business | null>;
@@ -77,6 +82,9 @@ interface StorageMethods {
 /** One sweep's claim on the scheduled queue. */
 export interface PublishClaim { claimId: string; now: string; limit?: number; maxAttempts?: number; claimTtlMs?: number }
 
+/** Result of counting one hit: how many this window now holds, and when the window ends. */
+export interface RateLimitHit { count: number; resetAt: string }
+
 export interface StoredEmbedding { id: string; businessId: string; kind: string; refId: string; vector: number[]; similarity: number }
 
 export type IdentityStore = Pick<StorageMethods, "createUser" | "findUserByEmail">;
@@ -87,7 +95,8 @@ export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPos
 /** What scheduled publishing needs: the due queue and the failure counter. */
 export type PublishStore = Pick<StorageMethods, "claimDuePosts" | "releasePostClaim" | "bumpPublishAttempts" | "updatePost">;
 export type MediaStore = Pick<StorageMethods, "createImage" | "updateImageData" | "getImage" | "listImages" | "setImageStatus">;
+export type RateLimitStore = Pick<StorageMethods, "hitRateLimit">;
 export type UsageStore = Pick<StorageMethods, "logUsage" | "listUsage">;
 export type LearningStore = Pick<StorageMethods, "saveEmbedding" | "similarEmbeddings" | "saveMetrics" | "getMetrics" | "topPosts">;
 /** Composite only at the application boundary; features can depend on narrow contracts. */
-export interface Store extends IdentityStore, AccountStore, BusinessStore, PlanningStore, PostStore, PublishStore, MediaStore, UsageStore, LearningStore, GenerationRepository {}
+export interface Store extends IdentityStore, AccountStore, BusinessStore, PlanningStore, PostStore, PublishStore, MediaStore, UsageStore, LearningStore, RateLimitStore, GenerationRepository {}

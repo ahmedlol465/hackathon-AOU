@@ -171,6 +171,17 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     expect(await claim("sweep-g")).toEqual([]);
   });
 
+  it("rate limit counters are shared state, counted per key and window", async () => {
+    const first = await s.hitRateLimit("login:1.2.3.4", 60_000, "2026-12-07T09:00:00.000Z");
+    expect(first).toEqual({ count: 1, resetAt: "2026-12-07T09:01:00.000Z" });
+    expect((await s.hitRateLimit("login:1.2.3.4", 60_000, "2026-12-07T09:00:30.000Z")).count).toBe(2);
+    // Another limiter (its name is part of the key) and another client start at one.
+    expect((await s.hitRateLimit("register:1.2.3.4", 60_000, "2026-12-07T09:00:30.000Z")).count).toBe(1);
+    expect((await s.hitRateLimit("login:5.6.7.8", 60_000, "2026-12-07T09:00:30.000Z")).count).toBe(1);
+    // The window ends and the count starts again from one.
+    expect(await s.hitRateLimit("login:1.2.3.4", 60_000, "2026-12-07T09:01:00.000Z")).toEqual({ count: 1, resetAt: "2026-12-07T09:02:00.000Z" });
+  });
+
   it("llm usage: log and list newest first", async () => {
     const u = (n: number, ok = true) => ({
       at: new Date(2026, 0, n).toISOString(), model: "m", promptTokens: n, completionTokens: null, latencyMs: n, ok, error: ok ? null : "boom",

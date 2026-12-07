@@ -3,6 +3,7 @@ import { setToken, setUser } from "../../shared/auth/session";
 import { useAction } from "../../shared/hooks/useAction";
 import { Icon } from "../../shared/ui";
 import { authApi } from "./auth.api";
+import { t } from "../../shared/i18n";
 
 /** The two links the API mails out: choosing a new password, and confirming an address. */
 export type TokenKind = "reset" | "verify";
@@ -16,13 +17,13 @@ function Frame({ title, children }: { title: string; children: React.ReactNode }
   return (
     <div className="auth-wrap">
       <section className="auth-hero">
-        <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>mysm<span className="brand-tag">Manage your social media</span></span></div>
-        <div className="auth-hero-mid"><h1>Your AI-Powered Marketing Team</h1><p className="auth-tag">Plan. Create. Grow.</p></div>
+        <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>mysm<span className="brand-tag">{t("Manage your social media")}</span></span></div>
+        <div className="auth-hero-mid"><h1>{t("Your AI-Powered Marketing Team")}</h1><p className="auth-tag">{t("Plan. Create. Grow.")}</p></div>
         <div className="auth-bars" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
       </section>
       <section className="auth-panel">
         <div className="auth card">
-          <h2>{title}</h2>
+          <h2>{t(title)}</h2>
           {children}
         </div>
       </section>
@@ -54,8 +55,8 @@ export function TokenPage({ kind }: { kind: TokenKind }) {
   if (!token()) {
     return (
       <Frame title="This link is incomplete">
-        <p className="muted">The link is missing its code. Open the newest message we sent, or ask for a new link.</p>
-        <button className="block" onClick={backToSignIn}>Back to sign in</button>
+        <p className="muted">{t("The link is missing its code. Open the newest message we sent, or ask for a new link.")}</p>
+        <button className="block" onClick={backToSignIn}>{t("Back to sign in")}</button>
       </Frame>
     );
   }
@@ -65,8 +66,8 @@ export function TokenPage({ kind }: { kind: TokenKind }) {
       <Frame title={done ? "Email confirmed" : "Confirming your email"}>
         {error && <p role="alert" className="error">{error}</p>}
         {done
-          ? <><p className="muted">Thanks. Your address is confirmed and you can use the whole app.</p><button className="block" onClick={backToSignIn}>Go to sign in</button></>
-          : !error && <p className="muted">One moment...</p>}
+          ? <><p className="muted">{t("Thanks. Your address is confirmed and you can use the whole app.")}</p><button className="block" onClick={backToSignIn}>{t("Go to sign in")}</button></>
+          : !error && <p className="muted">{t("One moment...")}</p>}
         {error && <button className="block" onClick={backToSignIn}>Back to sign in</button>}
       </Frame>
     );
@@ -75,15 +76,15 @@ export function TokenPage({ kind }: { kind: TokenKind }) {
   return (
     <Frame title={done ? "Password changed" : "Choose a new password"}>
       {done ? (
-        <><p className="muted">Done. Sign in with your new password.</p><button className="block" onClick={backToSignIn}>Go to sign in</button></>
+        <><p className="muted">{t("Done. Sign in with your new password.")}</p><button className="block" onClick={backToSignIn}>{t("Go to sign in")}</button></>
       ) : (
         <form onSubmit={submit}>
-          <p className="muted">Pick something you have not used here before. Eight characters or more.</p>
-          <label>New password<input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus /></label>
-          <label>Repeat it<input type="password" minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} required /></label>
-          {mismatch && <p role="alert" className="error">The two passwords do not match.</p>}
+          <p className="muted">{t("Pick something you have not used here before. Eight characters or more.")}</p>
+          <label>{t("New password")}<input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus /></label>
+          <label>{t("Repeat it")}<input type="password" minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} required /></label>
+          {mismatch && <p role="alert" className="error">{t("The two passwords do not match.")}</p>}
           {error && <p role="alert" className="error">{error}</p>}
-          <button className="block" disabled={busy}>{busy ? "Saving..." : "Save password"}</button>
+          <button className="block" disabled={busy}>{t(busy ? "Saving..." : "Save password")}</button>
         </form>
       )}
     </Frame>

@@ -36,7 +36,7 @@ export function AppShell({ businesses, current, page, user, review, onNavigate, 
           </button>;
         })}
       </nav>
-      <div className="upgrade"><strong>{t("Upgrade to Pro")} <Soon /></strong><p>{t("More brands, more posts, team seats.")}</p><button disabled title="Coming soon">{t("Upgrade")}</button></div>
+      <div className="upgrade"><strong>{t("Upgrade to Pro")} <Soon /></strong><p>{t("More brands, more posts, team seats.")}</p><button disabled title={t("Coming soon")}>{t("Upgrade")}</button></div>
       <div className="side-foot">
         <span className="mini-avatar round">{initial}</span>
         <span className="grow side-user"><strong>{user?.name ?? t("Account")}</strong><small>{user?.email ?? ""}</small></span>

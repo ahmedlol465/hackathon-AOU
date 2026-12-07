@@ -57,6 +57,7 @@ const SURFACE = [
   "GET /posts/:pid/metrics",
   "GET /businesses/:id/insights",
   "GET /usage",
+  "GET /businesses/:id/usage",
   "GET /integrations/meta/start",
   "GET /integrations/meta/pages",
   "POST /integrations/meta/connections",

@@ -18,6 +18,7 @@ import { publishingServiceFor } from "../modules/publishing/publishing.module.js
 import { MAX_PUBLISH_ATTEMPTS, PUBLISH_SWEEP_MS, publishDuePosts } from "../jobs/publish-scheduler.js";
 import { mediaSecret, publicImageUrl } from "../lib/media-signature.js";
 import { createMailer } from "../lib/mailer.js";
+import { currentBusinessId } from "../lib/usage-context.js";
 import { metaClientFromEnv } from "../providers/meta-graph.js";
 
 export type RuntimeRole = "embedded" | "api" | "worker";
@@ -48,7 +49,7 @@ export async function createRuntime(role: RuntimeRole = "embedded") {
     const llmConfig = llmConfigFromEnv();
     const llm: LLMProvider = llmConfig ? new OpenAICompatibleProvider(llmConfig) : { complete: async () => { throw new Error("LLM_API_KEY not set"); } };
     if (!llmConfig) console.warn("LLM_API_KEY not set: configure the model or use npm run demo:api");
-    if (llm instanceof OpenAICompatibleProvider) llm.onUsage = (record) => { void store.logUsage(record).catch((e) => console.error("Usage logging failed", (e as Error).message)); };
+    if (llm instanceof OpenAICompatibleProvider) llm.onUsage = (record) => { void store.logUsage({ ...record, businessId: currentBusinessId() }).catch((e) => console.error("Usage logging failed", (e as Error).message)); };
     const embeddingConfig = embeddingConfigFromEnv();
     const embedder = embeddingConfig ? new OpenAIEmbeddingProvider(embeddingConfig) : undefined;
     const handler = makePostHandler(store, llm, embedder, evidenceCollectorFromEnv());

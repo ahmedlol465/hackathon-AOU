@@ -1,11 +1,12 @@
 import type { BizData, Page } from "../model/workspace";
 import { Empty, Icon } from "./index";
+import { t } from "../i18n";
 
 type Need = "profile" | "strategy" | "post";
 
 const STEPS: { key: Need; page: Page; label: string; button: string }[] = [
-  { key: "profile", page: "business", label: "1. Finish the interview (brand profile)", button: "Go to My Business" },
-  { key: "strategy", page: "plan", label: "2. Create and approve your plan", button: "Go to Plan" },
+  { key: "profile", page: "business", label: "Finish the interview (brand profile)", button: "Go to My Business" },
+  { key: "strategy", page: "plan", label: "Create and approve your plan", button: "Go to Plan" },
 ];
 
 const done = (d: BizData, k: Need) => (k === "profile" ? !!d.profile : k === "strategy" ? d.strategy?.status === "approved" : d.posts.length > 0);
@@ -24,16 +25,16 @@ export function Locked({ d, need, title, go }: { d: BizData; need: Need; title: 
   const step = firstMissing(d, need);
   if (!step) return null;
   return (
-    <Empty icon="lock" title={`${title} is locked`}>
-      <p>It needs the earlier setup steps first. Next step: <strong>{step.label.slice(3)}</strong>.</p>
+    <Empty icon="lock" title={t(`${title} is locked`)}>
+      <p>{t("It needs the earlier setup steps first. Next step:")} <strong>{t(step.label)}</strong>.</p>
       <ol className="lock-steps">
-        {STEPS.map((s) => (
+        {STEPS.map((s, index) => (
           <li key={s.key} className={done(d, s.key) ? "ok" : s.key === step.key ? "now" : ""}>
-            <Icon name={done(d, s.key) ? "check" : "dot"} size={13} /> {s.label}
+            <Icon name={done(d, s.key) ? "check" : "dot"} size={13} /> {index + 1}. {t(s.label)}
           </li>
         ))}
       </ol>
-      <button onClick={() => go(step.page)}>{step.button}</button>
+      <button onClick={() => go(step.page)}>{t(step.button)}</button>
     </Empty>
   );
 }

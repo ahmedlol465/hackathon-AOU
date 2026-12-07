@@ -3,6 +3,9 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Business } from "@aou/shared";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { AR } from "../src/shared/i18n/ar";
 import { currentLanguage, detectLanguage, setLanguage, t } from "../src/shared/i18n";
 import { Settings } from "../src/features/settings/Settings";
 import { business } from "./support/fixtures";
@@ -58,5 +61,27 @@ describe("Arabic UI", () => {
 
     await act(async () => { screen.getByRole("button", { name: "English" }).click(); });
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("has Arabic copy for every key the app asks for", () => {
+    const root = join(process.cwd(), "apps/web/src");
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const full = join(dir, name);
+        if (statSync(full).isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(name) && !full.includes("/shared/i18n/")) files.push(full);
+      }
+    };
+    walk(root);
+
+    const keys = new Set<string>();
+    for (const file of files) {
+      const source = readFileSync(file, "utf8");
+      for (const match of source.matchAll(/\bt\(\s*"((?:[^"\\]|\\.)*)"/g)) keys.add(match[1]!);
+    }
+
+    expect(keys.size).toBeGreaterThan(100);
+    expect([...keys].filter((key) => !(key in AR))).toEqual([]);
   });
 });

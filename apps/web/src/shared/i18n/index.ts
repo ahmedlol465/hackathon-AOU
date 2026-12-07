@@ -16,6 +16,9 @@ const listeners = new Set<() => void>();
 
 export const currentLanguage = (): Language => language;
 
+/** Locale tag for dates and numbers, so months and weekdays follow the chosen language. */
+export const locale = (): string => (language === "ar" ? "ar-EG" : "en");
+
 export function setLanguage(next: Language): void {
   language = next;
   try { localStorage.setItem(STORAGE_KEY, next); } catch { /* private mode: the session still switches */ }

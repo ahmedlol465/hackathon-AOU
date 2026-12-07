@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { CalendarEntry } from "@aou/shared";
 import { Icon } from "../../shared/ui";
+import { locale, t } from "../../shared/i18n";
 
 export function nextMonday(from = new Date()): string {
   const d = new Date(Date.UTC(from.getFullYear(), from.getMonth(), from.getDate()));
@@ -8,7 +9,7 @@ export function nextMonday(from = new Date()): string {
   return d.toISOString().slice(0, 10);
 }
 
-const MONTH_NAME = (y: number, m: number) => new Date(Date.UTC(y, m, 1)).toLocaleString("en", { month: "long", year: "numeric", timeZone: "UTC" });
+const MONTH_NAME = (y: number, m: number) => new Date(Date.UTC(y, m, 1)).toLocaleString(locale(), { month: "long", year: "numeric", timeZone: "UTC" });
 const CHAN = ["c0", "c1", "c2", "c3"];
 const chanClass = (c: string) => CHAN[[...c].reduce((a, ch) => a + ch.charCodeAt(0), 0) % CHAN.length];
 
@@ -27,7 +28,7 @@ function MonthGrid({ entries, view }: { entries: CalendarEntry[]; view: Month })
 
   return (
     <div className="month">
-      <div className="month-head">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <span key={d}>{d}</span>)}</div>
+      <div className="month-head">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <span key={d}>{t(d)}</span>)}</div>
       <div className="month-grid">
         {Array.from({ length: cells }, (_, i) => {
           const day = i - offset + 1;
@@ -61,10 +62,10 @@ const shiftWeek = (iso: string, by: number) => toIso(new Date(toDate(iso).getTim
 const WEEK_LABEL = (start: string) => {
   const a = toDate(start);
   const b = new Date(a.getTime() + 6 * DAY_MS);
-  const fmt = (d: Date, withYear: boolean) => d.toLocaleString("en", { month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
+  const fmt = (d: Date, withYear: boolean) => d.toLocaleString(locale(), { month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
   return `${fmt(a, false)} - ${fmt(b, true)}`;
 };
-const DAY_NAME = (iso: string) => toDate(iso).toLocaleString("en", { weekday: "short", timeZone: "UTC" });
+const DAY_NAME = (iso: string) => toDate(iso).toLocaleString(locale(), { weekday: "short", timeZone: "UTC" });
 
 function WeekGrid({ entries, week }: { entries: CalendarEntry[]; week: string }) {
   const byDate = new Map<string, CalendarEntry[]>();
@@ -100,7 +101,7 @@ function ListView({ entries }: { entries: CalendarEntry[] }) {
           <span className="idea-date">{e.date}</span>
           <span className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}`}>{e.channel}</span>
           <span className="plan-list-topic">{e.topic}<small className="muted"> {e.pillar}</small></span>
-          <span className={e.status === "approved" ? "badge ok" : "badge warn"}>{e.status === "approved" ? "Approved" : "Draft"}</span>
+          <span className={e.status === "approved" ? "badge ok" : "badge warn"}>{t(e.status === "approved" ? "Approved" : "Draft")}</span>
         </li>
       ))}
     </ul>
@@ -114,19 +115,19 @@ export function CalendarCard({ entries }: { entries: CalendarEntry[] }) {
   const [week, setWeek] = useState<string>(() => startOfWeek(entries[0]!.date));
   const prev = () => (tab === "week" ? setWeek(shiftWeek(week, -1)) : setView(shift(view, -1)));
   const next = () => (tab === "week" ? setWeek(shiftWeek(week, 1)) : setView(shift(view, 1)));
-  const label = tab === "week" ? WEEK_LABEL(week) : tab === "month" ? MONTH_NAME(view.y, view.m) : "All entries";
+  const label = tab === "week" ? WEEK_LABEL(week) : tab === "month" ? MONTH_NAME(view.y, view.m) : t("All entries");
   const TABS = [["month", "Month"], ["week", "Week"], ["list", "List"]] as const;
   return (
     <div className="card plan-cal-card" data-testid="calendar">
       <div className="cal-toolbar">
         <div className="month-nav">
-          {tab !== "list" && <button className="icon-btn" onClick={prev} aria-label={tab === "week" ? "Previous week" : "Previous month"}><Icon name="arrow" size={15} /></button>}
+          {tab !== "list" && <button className="icon-btn" onClick={prev} aria-label={t(tab === "week" ? "Previous week" : "Previous month")}><Icon name="arrow" size={15} /></button>}
           <strong>{label}</strong>
-          {tab !== "list" && <button className="icon-btn flip" onClick={next} aria-label={tab === "week" ? "Next week" : "Next month"}><Icon name="arrow" size={15} /></button>}
+          {tab !== "list" && <button className="icon-btn flip" onClick={next} aria-label={t(tab === "week" ? "Next week" : "Next month")}><Icon name="arrow" size={15} /></button>}
         </div>
-        <div className="seg" role="tablist" aria-label="Calendar view">
+        <div className="seg" role="tablist" aria-label={t("Calendar view")}>
           {TABS.map(([key, name]) => (
-            <button key={key} className={`seg-item${tab === key ? " active" : ""}`} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{name}</button>
+            <button key={key} className={`seg-item${tab === key ? " active" : ""}`} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{t(name)}</button>
           ))}
         </div>
       </div>

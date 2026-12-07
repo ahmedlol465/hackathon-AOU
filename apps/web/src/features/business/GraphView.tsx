@@ -5,6 +5,8 @@ import type { BusinessGraph, GraphNodeType } from "@aou/shared";
 import { Icon, Soon } from "../../shared/ui";
 
 const COLOR: Record<GraphNodeType, string> = { business: "#5b4bff", product: "#12a876", audience: "#e8890c", competitor: "#d6455d", goal: "#2b7de9", tone: "#9b59d0", value: "#0e9aa7", location: "#6b7280" };
+import { t } from "../../shared/i18n";
+
 const LEGEND: [GraphNodeType, string][] = [["product", "Sells"], ["audience", "Audience"], ["competitor", "Competitors"], ["goal", "Goals"], ["tone", "Tone"], ["value", "Values"], ["location", "Location"]];
 const W = 640, H = 380;
 
@@ -26,7 +28,7 @@ export function GraphView({ businessId, version }: { businessId: string; version
   return (
     <div className="card graph-card">
       <div className="card-head"><h3><Icon name="target" /> What the AI knows</h3><span className="muted small">{g.nodes.length} facts, {g.edges.length} links</span></div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Knowledge graph of your business" className="graph-svg">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("Knowledge graph of your business")} className="graph-svg">
         {g.edges.map((e, i) => { const a = pos.get(e.from), b = pos.get(e.to); return a && b ? <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#d9d7ee" strokeWidth="1.4" /> : null; })}
         {g.nodes.map((n) => {
           const p = pos.get(n.id)!;
@@ -40,7 +42,7 @@ export function GraphView({ businessId, version }: { businessId: string; version
           );
         })}
       </svg>
-      <div className="graph-legend">{LEGEND.map(([t, l]) => <span key={t}><i style={{ background: COLOR[t] }} />{l}</span>)}<Soon>Editing coming soon</Soon></div>
+      <div className="graph-legend">{LEGEND.map(([kind, label]) => <span key={kind}><i style={{ background: COLOR[kind] }} />{t(label)}</span>)}<Soon>{t("Editing coming soon")}</Soon></div>
     </div>
   );
 }

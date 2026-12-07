@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import type { PostMetrics } from "@aou/shared";
 
 import { useAction } from "../../shared/hooks/useAction";
+import { t } from "../../shared/i18n";
 
 export function MetricsForm({ postId, initial, busy, onSaved }: { postId: string; initial: PostMetrics | null; busy: boolean; onSaved: (m: PostMetrics) => void }) {
   const [form, setForm] = useState({
@@ -19,13 +20,13 @@ export function MetricsForm({ postId, initial, busy, onSaved }: { postId: string
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
   return (
     <form className="metrics-form" onSubmit={save}>
-      <label>Reach<input inputMode="numeric" value={form.reach} onChange={set("reach")} aria-label="Reach" /></label>
-      <label>Likes<input inputMode="numeric" value={form.likes} onChange={set("likes")} aria-label="Likes" /></label>
-      <label>Comments<input inputMode="numeric" value={form.comments} onChange={set("comments")} aria-label="Comments" /></label>
-      <label>Shares<input inputMode="numeric" value={form.shares} onChange={set("shares")} aria-label="Shares" /></label>
-      <label className="wide">Notes<input value={form.notes} onChange={set("notes")} aria-label="Notes" placeholder="What worked? (optional)" /></label>
+      <label>{t("Reach")}<input inputMode="numeric" value={form.reach} onChange={set("reach")} aria-label={t("Reach")} /></label>
+      <label>{t("Likes")}<input inputMode="numeric" value={form.likes} onChange={set("likes")} aria-label={t("Likes")} /></label>
+      <label>{t("Comments")}<input inputMode="numeric" value={form.comments} onChange={set("comments")} aria-label={t("Comments")} /></label>
+      <label>{t("Shares")}<input inputMode="numeric" value={form.shares} onChange={set("shares")} aria-label={t("Shares")} /></label>
+      <label className="wide">{t("Notes")}<input value={form.notes} onChange={set("notes")} aria-label={t("Notes")} placeholder={t("What worked? (optional)")} /></label>
       <div className="wide">
-        <button type="submit" disabled={busy}>Save results</button>
+        <button type="submit" disabled={busy}>{t("Save results")}</button>
         {error && <p role="alert" className="error">{error}</p>}
       </div>
     </form>

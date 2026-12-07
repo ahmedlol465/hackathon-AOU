@@ -6,6 +6,7 @@ import type { BizData, Page } from "../../shared/model/workspace";
 import { useAction } from "../../shared/hooks/useAction";
 import { Icon, Loading } from "../../shared/ui";
 import { Locked } from "../../shared/ui/Locked";
+import { t } from "../../shared/i18n";
 import { CalendarCard, nextMonday } from "./CalendarGrid";
 import { EntriesCard } from "./Entries";
 
@@ -15,17 +16,17 @@ function CalendarSetup({ planning, error, onPlan }: { planning: boolean; error: 
   const [weeks, setWeeks] = useState(4);
   return (
     <div className="card">
-      <div className="card-head"><h3><Icon name="cal" /> Content calendar</h3></div>
-      <p className="lead">The AI plans {weeks} {weeks === 1 ? "week" : "weeks"} of posts from your approved strategy, starting {start}.</p>
+      <div className="card-head"><h3><Icon name="cal" /> {t("Content calendar")}</h3></div>
+      <p className="lead">{t("The AI plans {weeks} {unit} of posts from your approved strategy, starting {start}.", { weeks, unit: t(weeks === 1 ? "week" : "weeks"), start })}</p>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="actions" style={{ marginTop: 0 }}>
-        <button onClick={() => void onPlan(start, weeks)} disabled={planning || !start}>{planning ? "Planning..." : "Generate calendar"}</button>
+        <button onClick={() => void onPlan(start, weeks)} disabled={planning || !start}>{t(planning ? "Planning..." : "Generate calendar")}</button>
       </div>
       <details className="more">
-        <summary>Change start date or length</summary>
+        <summary>{t("Change start date or length")}</summary>
         <div className="inline">
-          <label>Start date<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
-          <label>Weeks<select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select></label>
+          <label>{t("Start date")}<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+          <label>{t("Weeks")}<select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select></label>
         </div>
       </details>
     </div>
@@ -50,7 +51,7 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
     setCalError(null);
     setPlanning(true);
     try { await planningApi.makeCalendar(business.id, start, weeks); await refresh(); }
-    catch (e) { setCalError(e instanceof Error ? e.message : "Could not plan the calendar"); }
+    catch (e) { setCalError(e instanceof Error ? e.message : t("Could not plan the calendar")); }
     finally { setPlanning(false); }
   };
 
@@ -63,10 +64,10 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
   if (!s) {
     return (
       <div className="card hero">
-        <div className="card-head"><h3><Icon name="target" /> Your marketing plan</h3></div>
-        <p className="lead">The AI will propose positioning, content pillars and channels from your brand profile.</p>
+        <div className="card-head"><h3><Icon name="target" /> {t("Your marketing plan")}</h3></div>
+        <p className="lead">{t("The AI will propose positioning, content pillars and channels from your brand profile.")}</p>
         {error && <p role="alert" className="error">{error}</p>}
-        <button onClick={generateStrategy} disabled={busy}>{busy ? "Generating..." : "Generate strategy"}</button>
+        <button onClick={generateStrategy} disabled={busy}>{t(busy ? "Generating..." : "Generate strategy")}</button>
       </div>
     );
   }
@@ -74,28 +75,28 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
   const st = s.strategy;
   const approved = entries.length > 0 && entries.every((e) => e.status === "approved");
   const checks: [string, string][] = [
-    ["Key objectives", st.kpis.join(", ")],
-    ["Target audience", d.profile.audience],
-    ["Content pillars", st.pillars.map((p) => p.name).join(", ")],
+    [t("Key objectives"), st.kpis.join(", ")],
+    [t("Target audience"), d.profile.audience],
+    [t("Content pillars"), st.pillars.map((p) => p.name).join(", ")],
   ];
 
   return (
     <>
       <div className="page-title row">
         <div>
-          <h2>Your Plan</h2>
-          <p className="muted">Strategy, calendar and content plan for {business.name}.</p>
+          <h2>{t("Your Plan")}</h2>
+          <p className="muted">{t("Strategy, calendar and content plan for {name}.", { name: business.name })}</p>
         </div>
         <div className="actions title-actions">
           {s.status === "draft" ? (
             <>
-              <button className="secondary" onClick={generateStrategy} disabled={busy || planning}>{busy ? "Working..." : "Regenerate"}</button>
-              <button onClick={approveStrategy} disabled={busy || planning}>{planning ? "Planning your calendar..." : busy ? "Working..." : "Approve strategy"}</button>
+              <button className="secondary" onClick={generateStrategy} disabled={busy || planning}>{t(busy ? "Working..." : "Regenerate")}</button>
+              <button onClick={approveStrategy} disabled={busy || planning}>{t(planning ? "Planning your calendar..." : busy ? "Working..." : "Approve strategy")}</button>
             </>
           ) : approved ? (
             <>
-              <span className="badge ok">approved</span>
-              <button onClick={() => go("studio")}><Icon name="plus" size={15} /> Add Content</button>
+              <span className="badge ok">{t("approved")}</span>
+              <button onClick={() => go("studio")}><Icon name="plus" size={15} /> {t("Add Content")}</button>
             </>
           ) : null}
         </div>
@@ -109,19 +110,19 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
             <CalendarSetup planning={planning} error={calError} onPlan={planCalendar} />
           ) : (
             <div className="card plan-cal-empty">
-              <div className="card-head"><h3><Icon name="cal" /> Content calendar</h3></div>
+              <div className="card-head"><h3><Icon name="cal" /> {t("Content calendar")}</h3></div>
               {planning ? (
-                <p className="muted">Planning your calendar...</p>
+                <p className="muted">{t("Planning your calendar...")}</p>
               ) : (
-                <p className="muted">Approve the strategy and your calendar appears here, showing how your content is posted.</p>
+                <p className="muted">{t("Approve the strategy and your calendar appears here, showing how your content is posted.")}</p>
               )}
             </div>
           )}
         </div>
         <div className="card" data-testid="strategy">
           <div className="card-head">
-            <h3><Icon name="target" /> Strategy overview</h3>
-            <span className={s.status === "approved" ? "badge ok" : "badge warn"}>{s.status}</span>
+            <h3><Icon name="target" /> {t("Strategy overview")}</h3>
+            <span className={s.status === "approved" ? "badge ok" : "badge warn"}>{t(s.status)}</span>
           </div>
           <p className="lead">{st.positioning}</p>
           <ul className="check-list">
@@ -136,8 +137,8 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
             {st.pillars.map((p) => (<div className="pillar" key={p.name}><strong>{p.name}</strong><p>{p.description}</p></div>))}
           </div>
           <dl className="facts">
-            <div className="fact"><dt>Channels</dt><dd><span className="chips">{st.channels.map((c) => <span key={c} className="badge brand">{c}</span>)}</span></dd></div>
-            <div className="fact"><dt>Posts per week</dt><dd>{st.postsPerWeek}</dd></div>
+            <div className="fact"><dt>{t("Channels")}</dt><dd><span className="chips">{st.channels.map((c) => <span key={c} className="badge brand">{c}</span>)}</span></dd></div>
+            <div className="fact"><dt>{t("Posts per week")}</dt><dd>{st.postsPerWeek}</dd></div>
           </dl>
         </div>
       </div>

@@ -7,7 +7,7 @@ export function createMediaService(repository: MediaRepository, images: ImagePro
   return {
     async generate(ownerId: string, postId: string) {
       const post = await ownedPost(repository, ownerId, postId);
-      if (post.status !== "draft_ready" || !post.content) throw new AppError(409, "post_not_ready");
+      if (!["draft_ready", "approved"].includes(post.status) || !post.content) throw new AppError(409, "post_not_ready");
       const profile = await repository.getProfile(post.businessId);
       if (!profile) throw new AppError(409, "interview_required");
       if ((await repository.listImages(postId)).length >= 5) throw new AppError(409, "image_limit");

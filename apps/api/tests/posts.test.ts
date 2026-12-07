@@ -34,6 +34,19 @@ async function setup(llmFn = good, approved = true, collector?: EvidenceCollecto
 }
 
 describe("post generation", () => {
+  it("rejects blank briefs and past or timezone-less schedules before creating work", async () => {
+    const s = await setup();
+    const create = (data: Record<string, unknown>) => request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send(data);
+    expect((await create({ request: "   " })).status).toBe(400);
+    for (const publishAt of [new Date(Date.now() - 60000).toISOString(), "2028-01-01", "2028-01-01T12:00:00", "not-a-date"]) {
+      expect((await create({ request: "New coffee menu", publishAt })).status).toBe(400);
+    }
+    expect(await s.store.listPosts(s.biz.id)).toHaveLength(0);
+    const publishAt = new Date(Date.now() + 86400000).toISOString();
+    const valid = await create({ request: "  New coffee menu  ", publishAt });
+    expect(valid.status).toBe(202);
+    expect(valid.body).toMatchObject({ request: "New coffee menu", publishAt });
+  });
   it("normalizes a model's single assumption into a list and preserves all three review rounds", async () => {
     const s = await setup((messages) => messages[0]!.content.startsWith("You are an audience strategist")
       ? JSON.stringify(testPersonas.map((persona) => ({ ...persona, assumptions: persona.assumptions[0] }))) : good(messages));

@@ -48,6 +48,7 @@
 .password-field { display: flex; align-items: center; gap: 8px; }
 .password-field input { flex: 1; min-width: 0; }
 .password-field button { flex-shrink: 0; }
+.password-toggle { width: 44px; min-height: 44px; padding: 10px; display: grid; place-items: center; }
 .field-error { color: var(--bad); margin-block: -4px 12px; font-size: 13px; }
 [aria-invalid="true"] { border-color: var(--bad); }
 @media(max-width:640px) {

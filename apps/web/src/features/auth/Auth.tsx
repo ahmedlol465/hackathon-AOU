@@ -1,6 +1,6 @@
 import { useI18n } from "../../shared/i18n";
 import { authApi } from "./auth.api";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { setToken, setUser } from "../../shared/auth/session";
 import { useAction } from "../../shared/hooks/useAction";
 import { Icon, Soon } from "../../shared/ui";
@@ -22,6 +22,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState("");
   const [validation, setValidation] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const passwordId = useId();
   const { busy, error, run, clear } = useAction();
 
   const submit = async (e: FormEvent) => {
@@ -54,7 +55,11 @@ export function Auth({ onDone }: { onDone: () => void }) {
           <form onSubmit={submit} noValidate>
             {mode === "register" && (<label>{tx("Your name")}<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} /></label>)}
             <label>{tx("Email")}<input type="email" dir="ltr" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} /></label>
-            <label>{tx("Password")}<div className="password-field"><input aria-label={tx("Password")} type={showPassword ? "text" : "password"} dir="ltr" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={mode === "register" ? 8 : 1} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} required /><button type="button" className="secondary" aria-pressed={showPassword} onClick={() => setShowPassword((show) => !show)}>{showPassword ? tx("Hide password") : tx("Show password")}</button></div></label>
+            <label htmlFor={passwordId}>{tx("Password")}</label>
+            <div className="password-field">
+              <input id={passwordId} type={showPassword ? "text" : "password"} dir="ltr" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={mode === "register" ? 8 : 1} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <button type="button" className="secondary password-toggle" aria-label={showPassword ? tx("Hide password") : tx("Show password")} title={showPassword ? tx("Hide password") : tx("Show password")} aria-controls={passwordId} aria-pressed={showPassword} onClick={() => setShowPassword((show) => !show)}><Icon name={showPassword ? "eye-off" : "eye"} size={20} /></button>
+            </div>
             {mode === "register" && <p className="muted small">{tx("Use at least 8 characters. Choose a password you do not use elsewhere.")}</p>}
             {validation && <p role="alert" className="error">{validation}</p>}
             {error && <p role="alert" className="error">{error}</p>}
@@ -68,7 +73,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
             </div>
           </div>
           <p className="auth-switch">
-            <button className="link" onClick={() => { clear(); setValidation(""); setMode(mode === "login" ? "register" : "login"); }}>
+            <button className="link" disabled={busy} onClick={() => { clear(); setValidation(""); setShowPassword(false); setMode(mode === "login" ? "register" : "login"); }}>
               {mode === "login" ? tx("Don't have an account? Create an account") : tx("Have an account? Sign in")}
             </button>
           </p>

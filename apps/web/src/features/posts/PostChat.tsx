@@ -88,11 +88,11 @@ export function PostChat({ business, channels, onCreated }: { business: Business
     submitting.current = false;
     if (!ok) { setStep("topic"); setText(topic); return; }
     say({ role: "assistant", text: tx("Creating your {v0} post{v1}. The agents are on it, progress shows below.", { v0: tx(c), v1: publishAt ? tx(", scheduled for {time}", { time: fmt(new Date(publishAt)) }) : "" }) });
-    await onCreated();
     setStep("topic");
     setTopic("");
     setDt("");
     setEvidence([]);
+    await run(onCreated);
   };
 
   return (
@@ -129,10 +129,10 @@ export function PostChat({ business, channels, onCreated }: { business: Business
         </div>
       )}
       {step === "time" && (
-        <div className="quick-replies">
+        <><p className="muted small">{tx("The selected time is a reminder. Publishing still requires a manual action.")}</p><div className="quick-replies">
           <input type="datetime-local" dir="ltr" value={dt} onChange={(e) => setDt(e.target.value)} aria-label={tx("Publish date and time")} min={new Date(Date.now() + 60000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} />
           <button className="secondary" onClick={setTime} disabled={!dt}>{tx("Set time")}</button>
-        </div>
+        </div></>
       )}
       {timeError && <p role="alert" className="error">{timeError}</p>}
       {step === "channel" && (

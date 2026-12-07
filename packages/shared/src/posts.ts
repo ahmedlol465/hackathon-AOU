@@ -37,8 +37,8 @@ export interface Post {
 }
 export const postRequest = z.object({
   evidence: z.array(audienceEvidence).max(20).default([]).refine((items) => new Set(items.map((x) => x.id)).size === items.length, "Duplicate evidence id"),
-  request: z.string().min(3).max(1000),
+  request: z.string().trim().min(3).max(1000),
   channel: z.string().min(1).optional(),
   /** ISO datetime to publish later; omitted means post now. */
-  publishAt: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "invalid datetime").optional(),
+  publishAt: z.string().datetime({ offset: true }).refine((v) => Date.parse(v) > Date.now(), "Choose a future date and time").optional(),
 });

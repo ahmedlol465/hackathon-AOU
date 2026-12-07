@@ -3,16 +3,63 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Auth } from "../src/features/auth/Auth";
+import { authApi } from "../src/features/auth/auth.api";
 import { BusinessList } from "../src/features/business/BusinessList";
 import { businessApi } from "../src/features/business/business.api";
 import { PostChat } from "../src/features/posts/PostChat";
+import { postsApi } from "../src/features/posts/posts.api";
 import { AiText } from "../src/shared/ui/AiText";
 import { generationErrorMessage } from "../src/shared/api/http";
 import { getLocale, setLocale } from "../src/shared/i18n";
 import type { Business } from "@aou/shared";
+import { useAction } from "../src/shared/hooks/useAction";
+import { renderHook } from "@testing-library/react";
 
 beforeEach(() => setLocale("en"));
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
+
+it("toggles password visibility with a labeled eye button without submitting, and hides it when switching modes", () => {
+  const login = vi.spyOn(authApi, "login");
+  render(<Auth onDone={vi.fn()} />);
+  const password = screen.getByLabelText("Password");
+  fireEvent.change(password, { target: { value: "my-password-123" } });
+  expect(password).toHaveAttribute("type", "password");
+  const show = screen.getByRole("button", { name: "Show password" });
+  expect(show.querySelector("svg")).not.toBeNull();
+  fireEvent.click(show);
+  expect(password).toHaveAttribute("type", "text");
+  expect(password).toHaveValue("my-password-123");
+  expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true");
+  expect(login).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /Don't have an account/ }));
+  expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
+});
+
+it("ignores a second action while the first request is in flight and unlocks after failure", async () => {
+  const { result } = renderHook(() => useAction());
+  let reject!: (reason: Error) => void;
+  const action = vi.fn(() => new Promise<string>((_, fail) => { reject = fail; }));
+  let first!: Promise<string | undefined>;
+  act(() => { first = result.current.run(action); void result.current.run(action); });
+  expect(action).toHaveBeenCalledTimes(1);
+  expect(result.current.busy).toBe(true);
+  await act(async () => { reject(new Error("offline")); await first; });
+  expect(result.current.busy).toBe(false);
+  await act(async () => { expect(await result.current.run(async () => "retry succeeds")).toBe("retry succeeds"); });
+});
+
+it("keeps the composer usable when refresh fails after a successful post request", async () => {
+  const request = vi.spyOn(postsApi, "requestPost").mockResolvedValue({ id: "new-post" } as Awaited<ReturnType<typeof postsApi.requestPost>>);
+  render(<PostChat business={{ id: "b" } as Business} channels={["instagram"]} onCreated={vi.fn().mockRejectedValue(new Error("offline"))} />);
+  fireEvent.change(screen.getByLabelText("Post topic"), { target: { value: "Coffee for study time" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  fireEvent.click(screen.getByRole("button", { name: "Post now" }));
+  fireEvent.click(screen.getByRole("button", { name: "instagram" }));
+  await waitFor(() => expect(screen.getByLabelText("Post topic")).toBeEnabled());
+  expect(screen.getByLabelText("Post topic")).toHaveValue("");
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("alert")).toHaveTextContent("Network error");
+});
 
 it("switches the interface, document direction and title immediately and persists the selection", () => {
   render(<Auth onDone={vi.fn()} />);

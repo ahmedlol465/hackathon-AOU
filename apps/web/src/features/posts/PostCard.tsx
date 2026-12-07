@@ -47,6 +47,7 @@ export function PostCard({ post, onChange, onReview }: { post: Post; onChange: (
           <div className={hasImages ? "post-body" : "post-body single"}>
             <div>
               {WORKING.has(post.status) && <p className="working"><span className="spinner" />{tx("The AI agents are working on this. It updates by itself.")}</p>}
+              {post.publishAt && post.status !== "published" && <p className="muted small">{tx("The selected time is a reminder. Publishing still requires a manual action.")}</p>}
               {shown && (
                 <div className="draft">
                   {showFirst && post.firstDraft && <span className="badge">{tx("First draft, before personas")}</span>}
@@ -105,7 +106,7 @@ export function PostCard({ post, onChange, onReview }: { post: Post; onChange: (
               <div className="images">
                 {images.map((i) => <ImageCard key={i.id} img={i} onChange={loadImages} />)}
                 {images.length === 0 && <div className="image-empty"><Icon name="image" size={28} /><span>{tx("No image yet")}</span></div>}
-                {images.length < 5 && <button className={images.length ? "secondary" : ""} onClick={makeImage} disabled={busy}>{busy ? tx("Generating image...") : images.length ? tx("Generate another image") : tx("Generate image")}</button>}
+                {post.status !== "published" && images.length < 5 && <button className={images.length ? "secondary" : ""} onClick={makeImage} disabled={busy}>{busy ? tx("Generating image...") : images.length ? tx("Generate another image") : tx("Generate image")}</button>}
               </div>
             )}
           </div>

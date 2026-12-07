@@ -1,5 +1,6 @@
 // Canonical English keys. User content and API enum values stay unchanged.
 export const ar: Record<string, string> = {
+  "The selected time is a reminder. Publishing still requires a manual action.": "الموعد المحدد للتذكير. النشر ما زال يحتاج إلى إجراء يدوي.",
   "x": "إكس", "youtube": "يوتيوب", "email": "البريد الإلكتروني", "whatsapp": "واتساب", "blog": "المدونة",
   "#winter #coffee": "#شتاء #قهوة",
   "Business name, industry, country and description are required.": "اسم النشاط والمجال والبلد والوصف حقول مطلوبة.",

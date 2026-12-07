@@ -66,4 +66,15 @@ describe("images", () => {
     for (let i = 0; i < 5; i++) expect((await request(ok.app).post(`/posts/${ok.post.id}/images`).set(ok.a)).status).toBe(201);
     expect((await request(ok.app).post(`/posts/${ok.post.id}/images`).set(ok.a)).body.error).toBe("image_limit");
   });
+
+  it("allows image creation after post approval but rejects it once published", async () => {
+    const s = await setup();
+    await ready(s);
+    await s.store.updatePost(s.post.id, { status: "approved" });
+    expect((await request(s.app).post(`/posts/${s.post.id}/images`).set(s.a)).status).toBe(201);
+    expect((await s.store.getPost(s.post.id))!.status).toBe("approved");
+    await s.store.updatePost(s.post.id, { status: "published" });
+    expect((await request(s.app).post(`/posts/${s.post.id}/images`).set(s.a)).body.error).toBe("post_not_ready");
+    expect(await s.store.listImages(s.post.id)).toHaveLength(1);
+  });
 });

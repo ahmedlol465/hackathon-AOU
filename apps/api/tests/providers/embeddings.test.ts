@@ -61,7 +61,7 @@ describe("post pipeline embedding", () => {
     queue.setHandler(makePostHandler(store, new MockProvider(good), embedder));
     const app = createApp({ store, config: cfg2, llm: new MockProvider(good), queue, images: new MockImageProvider() });
     const a = { authorization: `Bearer ${(await request(app).post("/auth/register").send({ email: "a@x.com", password: "password123", name: "N" })).body.token}` };
-    const biz = (await request(app).post("/businesses").set(a).send({ name: "Cafe", industry: "food" })).body;
+    const biz = (await request(app).post("/businesses").set(a).send({ country: "EG", description: "A neighbourhood business serving local customers.", name: "Cafe", industry: "food" })).body;
     await store.saveProfile(biz.id, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
     await store.saveStrategy(biz.id, strat, "approved");
     return { app, a, biz, queue, store, embedder };

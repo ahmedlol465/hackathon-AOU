@@ -1,12 +1,15 @@
+import { setLocale } from "../../src/shared/i18n";
+import { AR } from "../../src/shared/i18n/ar";
 // @vitest-environment jsdom
 import { postsApi } from "../../src/features/posts/posts.api";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { GenerationRun } from "@aou/shared";
 
 import { GenerationHistory } from "../../src/features/posts";
 
+beforeEach(() => setLocale("en"));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 it("shows unavailable cultural audits and missing consistency as unavailable, not clearance", async () => {
@@ -24,9 +27,17 @@ it("shows unavailable cultural audits and missing consistency as unavailable, no
   } }];
   vi.spyOn(postsApi, "generations").mockResolvedValue([run]);
   render(<GenerationHistory postId="post" />);
-  expect(await screen.findByText(/Automatic sources: failed/)).toBeInTheDocument();
-  expect(screen.getAllByText(/Cultural review unavailable/)).toHaveLength(2);
+  expect(await screen.findByText(/Automatic research unavailable/)).toBeInTheDocument();
+  expect(screen.getAllByText(/Cultural review unavailable/)).toHaveLength(1);
+  fireEvent.click(screen.getByRole("tab", { name: "Review rounds" }));
   expect(screen.getByText(/Model consistency check: Unavailable/)).toBeInTheDocument();
   expect(screen.getByText(/Not enough scored reviewers/)).toBeInTheDocument();
   expect(screen.queryByText(/No issues flagged/)).not.toBeInTheDocument();
+  act(() => setLocale("ar"));
+  const rounds = screen.getByRole("tab", { name: "جولات المراجعة" });
+  fireEvent.keyDown(rounds, { key: "ArrowLeft" });
+  expect(screen.getByRole("tab", { name: "نسخ المنشور" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByText(new RegExp(AR["Initial combined draft"]!))).toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole("tab", { name: "نسخ المنشور" }), { key: "Home" });
+  expect(screen.getByRole("tab", { name: "شخصيات الجمهور" })).toHaveAttribute("aria-selected", "true");
 });

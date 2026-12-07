@@ -24,7 +24,7 @@ async function setup() {
   const reg = (e: string) => request(app).post("/auth/register").send({ email: e, password: "password123", name: "N" });
   const a = { authorization: `Bearer ${(await reg("a@x.com")).body.token}` };
   const b = { authorization: `Bearer ${(await reg("b@x.com")).body.token}` };
-  const biz = (await request(app).post("/businesses").set(a).send({ name: "Cafe", industry: "food" })).body;
+  const biz = (await request(app).post("/businesses").set(a).send({ country: "EG", description: "A neighbourhood business serving local customers.", name: "Cafe", industry: "food" })).body;
   await store.saveProfile(biz.id, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
   await store.saveStrategy(biz.id, strat, "approved");
   return { app, a, b, biz, store, llm, queue, embedder };

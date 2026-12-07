@@ -31,7 +31,7 @@ async function setup(withProfile = true) {
   const t1 = (await reg("a@x.com")).body.token as string;
   const t2 = (await reg("b@x.com")).body.token as string;
   const a = { authorization: `Bearer ${t1}` };
-  const biz = (await request(app).post("/businesses").set(a).send({ name: "Cafe", industry: "food" })).body;
+  const biz = (await request(app).post("/businesses").set(a).send({ country: "EG", description: "A neighbourhood business serving local customers.", name: "Cafe", industry: "food" })).body;
   if (withProfile) await store.saveProfile(biz.id, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
   return { app, a, b: { authorization: `Bearer ${t2}` }, biz };
 }

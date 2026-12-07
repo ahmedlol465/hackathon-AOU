@@ -26,7 +26,7 @@ async function setup(llmFn = good, approved = true, collector?: EvidenceCollecto
   const reg = (email: string) => request(app).post("/auth/register").send({ email, password: "password123", name: "N" });
   const a = { authorization: `Bearer ${(await reg("a@x.com")).body.token}` };
   const b = { authorization: `Bearer ${(await reg("b@x.com")).body.token}` };
-  const biz = (await request(app).post("/businesses").set(a).send({ name: "Cafe", industry: "food" })).body;
+  const biz = (await request(app).post("/businesses").set(a).send({ country: "EG", description: "A neighbourhood business serving local customers.", name: "Cafe", industry: "food" })).body;
   await store.saveProfile(biz.id, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
   await store.saveStrategy(biz.id, strat, approved ? "approved" : "draft");
   const create = () => request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu", channel: "instagram" });
@@ -34,6 +34,49 @@ async function setup(llmFn = good, approved = true, collector?: EvidenceCollecto
 }
 
 describe("post generation", () => {
+  it("rejects blank briefs and past or timezone-less schedules before creating work", async () => {
+    const s = await setup();
+    const create = (data: Record<string, unknown>) => request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send(data);
+    expect((await create({ request: "   " })).status).toBe(400);
+    for (const publishAt of [new Date(Date.now() - 60000).toISOString(), "2028-01-01", "2028-01-01T12:00:00", "not-a-date"]) {
+      expect((await create({ request: "New coffee menu", publishAt })).status).toBe(400);
+    }
+    expect(await s.store.listPosts(s.biz.id)).toHaveLength(0);
+    const publishAt = new Date(Date.now() + 86400000).toISOString();
+    const valid = await create({ request: "  New coffee menu  ", publishAt });
+    expect(valid.status).toBe(202);
+    expect(valid.body).toMatchObject({ request: "New coffee menu", publishAt });
+  });
+  it("normalizes a model's single assumption into a list and preserves all three review rounds", async () => {
+    const s = await setup((messages) => messages[0]!.content.startsWith("You are an audience strategist")
+      ? JSON.stringify(testPersonas.map((persona) => ({ ...persona, assumptions: persona.assumptions[0] }))) : good(messages));
+    const response = await s.create();
+    await s.queue.drain();
+    expect((await s.store.getPost(response.body.id))!.status).toBe("draft_ready");
+    const [run] = await s.store.listGenerations(response.body.id);
+    expect(run!.audience!.personas[0]!.assumptions).toEqual(testPersonas[0]!.assumptions);
+    expect(run!.rounds).toHaveLength(3);
+    for (const prefix of ["You are a marketing researcher", "You are a local culture advisor"]) {
+      const call = s.llm.calls.find((messages) => messages[0]!.content.startsWith(prefix))!;
+      expect(call[1]!.content).toContain(s.biz.description);
+    }
+  });
+
+  it("asks the model to repair invalid field types before resuming", async () => {
+    let attempts = 0;
+    const s = await setup((messages) => {
+      if (!messages[0]!.content.startsWith("You are an audience strategist")) return good(messages);
+      attempts++;
+      if (attempts === 1) return JSON.stringify(testPersonas.map((persona) => ({ ...persona, assumptions: { invented: true } })));
+      expect(messages.at(-1)!.content).toContain("assumptions");
+      expect(messages.at(-1)!.content).toContain("Correct the JSON");
+      return JSON.stringify(testPersonas);
+    });
+    const response = await s.create();
+    await s.queue.drain();
+    expect(attempts).toBe(2);
+    expect((await s.store.getPost(response.body.id))!.status).toBe("draft_ready");
+  });
   it("runs independent creative, real synthesis and exactly three complete audience rounds", async () => {
     let combines = 0;
     const s = await setup((m) => m[0]!.content.startsWith("You are a combination editor")

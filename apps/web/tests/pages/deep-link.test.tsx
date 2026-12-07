@@ -62,7 +62,7 @@ describe("a link to one post", () => {
   it("opens that post's review straight away", async () => {
     vi.spyOn(mediaApi, "images").mockResolvedValue([]);
     const onOpenPost = vi.fn();
-    render(<Studio business={biz} d={data({ posts: [{ ...post(), id: "post-9" }] })} refresh={vi.fn(async () => undefined)} go={vi.fn()} openPostId="post-9" onOpenPost={onOpenPost} />);
-    expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
+    render(<Studio business={biz} d={data({ posts: [{ ...post(), id: "post-9" }] })} refresh={vi.fn(async () => undefined)} go={vi.fn()} selectedPostId="post-9" onOpenPost={onOpenPost} />);
+    expect(await screen.findByRole("button", { name: "Back to studio" })).toBeInTheDocument();
   });
 });

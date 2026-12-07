@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, act } from "@testing-library/react";
+import { cleanup, render, screen, act, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Business } from "@aou/shared";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -56,10 +56,10 @@ describe("Arabic UI", () => {
 
     await act(async () => { setLanguage("ar"); });
     expect(screen.getByRole("button", { name: "تسجيل الخروج" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /اللغة/ })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "لغة الواجهة" })).toHaveValue("ar");
     expect(document.documentElement.dir).toBe("rtl");
 
-    await act(async () => { screen.getByRole("button", { name: "English" }).click(); });
+    await act(async () => { fireEvent.change(screen.getByRole("combobox", { name: "لغة الواجهة" }), { target: { value: "en" } }); });
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 

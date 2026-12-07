@@ -82,7 +82,7 @@ describe("error messages", () => {
   });
 
   it("names the code it does not know, and treats anything else as a network failure", () => {
-    expect(errorMessage(new ApiError(418, "teapot"))).toBe("Something went wrong (teapot).");
+    expect(errorMessage(new ApiError(418, "teapot"))).toBe("Something went wrong (teapot). Please try again.");
     expect(errorMessage(new Error("boom"))).toBe("Network error. Is the API running?");
   });
 });

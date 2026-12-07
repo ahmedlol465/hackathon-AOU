@@ -18,7 +18,7 @@ async function setup() {
   const app = createApp({ store, config: cfg, llm: new MockProvider(["unused"]), queue: new InlineQueue(), images: new MockImageProvider() });
   const token = (await request(app).post("/auth/register").send({ email: "a@x.com", password: "password123", name: "A" })).body.token as string;
   const auth = { authorization: `Bearer ${token}` };
-  const biz = (await request(app).post("/businesses").set(auth).send({ name: "Cafe", industry: "food" })).body;
+  const biz = (await request(app).post("/businesses").set(auth).send({ name: "Cafe", industry: "food", country: "EG", description: "A neighbourhood cafe serving local students." })).body;
   await store.saveProfile(biz.id, profile);
   const post = await store.createPost(biz.id, "announce winter menu", "instagram");
   await store.updatePost(post.id, { status: "draft_ready", content });

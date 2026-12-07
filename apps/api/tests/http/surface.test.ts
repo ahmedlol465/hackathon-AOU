@@ -57,6 +57,12 @@ const SURFACE = [
   "GET /posts/:pid/metrics",
   "GET /businesses/:id/insights",
   "GET /usage",
+  "GET /integrations/meta/start",
+  "GET /integrations/meta/pages",
+  "POST /integrations/meta/connections",
+  "DELETE /integrations/meta/connections/:cid",
+  "GET /businesses/:id/integrations",
+  "GET /integrations/meta/callback",
   "GET /public/images/:iid",
 ];
 
@@ -65,6 +71,7 @@ const PUBLIC = new Set([
   "GET /health", "POST /auth/register", "POST /auth/login",
   "POST /auth/forgot-password", "POST /auth/reset-password", "POST /auth/verify-email",
   "GET /public/images/:iid",
+  "GET /integrations/meta/callback",
 ]);
 
 type Layer = { route?: { path: string; methods: Record<string, boolean> }; handle?: { stack?: Layer[] } };
@@ -121,7 +128,7 @@ describe("http surface", () => {
 
     for (const route of anonymous) {
       const [method, raw] = route.split(" ") as [string, string];
-      const path = raw.replace(/:(id|pid|iid|sid|entryId)/g, uuid);
+      const path = raw.replace(/:(id|pid|iid|sid|entryId|cid)/g, uuid);
       const res = await (request(app) as unknown as Record<string, (p: string) => request.Test>)[method.toLowerCase()]!(path);
       expect({ route, status: res.status }).toEqual({ route, status: 401 });
     }

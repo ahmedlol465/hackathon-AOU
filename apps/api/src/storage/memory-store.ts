@@ -3,7 +3,7 @@ import type { AudienceEvidence, GenerationRun, ApprovalStatus, BusinessGraph, Bu
 import { LEASE_MS, newGeneration, type PostPatch } from "../modules/posts/ai/generation/repository.js";
 import { cosineSimilarity } from "../providers/embeddings.js";
 import type { UsageRecord } from "../providers/llm.js";
-import type { AuthTokenKind, NewAuthToken, PublishClaim, Store, User } from "./contracts.js";
+import type { AuthTokenKind, NewAuthToken, NewMetaConnection, PublishClaim, Store, StoredMetaConnection, User } from "./contracts.js";
 
 export class MemoryStore implements Store {
   private generations: { run: GenerationRun; owner: string | null; until: number }[] = [];
@@ -59,6 +59,7 @@ export class MemoryStore implements Store {
   private authTokens = new Map<string, NewAuthToken & { usedAt: string | null }>();
   private emailVerified = new Map<string, string>();
   private rateLimits = new Map<string, { count: number; resetAt: string }>();
+  private metaConnections = new Map<string, StoredMetaConnection>();
   private businesses: Business[] = [];
   private sessions = new Map<string, InterviewSession>();
   private profiles = new Map<string, BrandProfile>();
@@ -89,6 +90,24 @@ export class MemoryStore implements Store {
   }
   async deleteAuthTokens(userId: string, kind: AuthTokenKind) {
     for (const [hash, token] of this.authTokens) if (token.userId === userId && token.kind === kind) this.authTokens.delete(hash);
+  }
+  async saveMetaConnection(input: NewMetaConnection) {
+    const existing = [...this.metaConnections.values()].find((c) => c.userId === input.userId && c.pageId === input.pageId);
+    const saved: StoredMetaConnection = existing
+      ? { ...existing, ...input, businessId: existing.businessId }
+      : { ...input, id: randomUUID(), businessId: null, createdAt: new Date().toISOString() };
+    this.metaConnections.set(saved.id, saved);
+    return { ...saved };
+  }
+  async listMetaConnections(userId: string) {
+    return [...this.metaConnections.values()].filter((c) => c.userId === userId).map((c) => ({ ...c }));
+  }
+  async getMetaConnection(id: string) { const c = this.metaConnections.get(id); return c ? { ...c } : null; }
+  async attachMetaConnection(id: string, businessId: string | null) { const c = this.metaConnections.get(id); if (c) c.businessId = businessId; }
+  async deleteMetaConnection(id: string) { this.metaConnections.delete(id); }
+  async findBusinessConnection(businessId: string, channel: "facebook" | "instagram") {
+    const hit = [...this.metaConnections.values()].find((c) => c.businessId === businessId && (channel === "facebook" || c.igUserId !== null));
+    return hit ? { ...hit } : null;
   }
   async hitRateLimit(key: string, windowMs: number, now: string) {
     const at = Date.parse(now);

@@ -19,6 +19,17 @@ export const users = pgTable("users", {
   emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+export const metaConnections = pgTable("meta_connections", {
+  id: uuid("id").primaryKey(),
+  userId: uuid("user_id").notNull(),
+  pageId: text("page_id").notNull(),
+  pageName: text("page_name").notNull(),
+  igUserId: text("ig_user_id"),
+  igUsername: text("ig_username"),
+  sealedToken: text("sealed_token").notNull(),
+  businessId: uuid("business_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 export const rateLimitCounters = pgTable("rate_limit_counters", {
   key: text("key").primaryKey(),
   count: integer("count").notNull(),

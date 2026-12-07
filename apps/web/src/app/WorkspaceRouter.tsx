@@ -9,15 +9,16 @@ import { Settings } from "../features/settings";
 import { Studio } from "../features/posts";
 
 /** Workspace view selection lives at the app boundary; features do not import app code. */
-export function WorkspaceRouter({ page, business, d, refresh, go, name, signOut }: {
+export function WorkspaceRouter({ page, business, d, refresh, go, name, signOut, selectedPostId, onOpenPost }: {
   page: Page; business: Business; d: BizData; refresh: () => Promise<void>; go: (page: Page) => void; name: string; signOut: () => void;
+  selectedPostId: string | null; onOpenPost: (id: string | null) => void;
 }) {
   switch (page) {
-    case "dashboard": return <Dashboard name={name} business={business} d={d} go={go} />;
+    case "dashboard": return <Dashboard name={name} business={business} d={d} go={go} onOpenPost={onOpenPost} />;
     case "business": return <BusinessPage business={business} d={d} refresh={refresh} go={go} />;
     case "creating": return <Creating business={business} d={d} refresh={refresh} go={go} />;
     case "plan": return <Plan business={business} d={d} refresh={refresh} go={go} />;
-    case "studio": return <Studio business={business} d={d} refresh={refresh} go={go} />;
+    case "studio": return <Studio business={business} d={d} refresh={refresh} go={go} selectedPostId={selectedPostId} onOpenPost={onOpenPost} />;
     case "media": return <Media d={d} refresh={refresh} go={go} />;
     case "analytics": return <Analytics business={business} />;
     case "settings": return <Settings business={business} onRedo={() => go("business")} onSignOut={signOut} />;

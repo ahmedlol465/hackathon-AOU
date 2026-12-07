@@ -2,7 +2,8 @@ import { z } from "zod";
 import { audienceEvidence } from "./generation.js";
 import { modelTextList } from "./model-values.js";
 
-export type PostStatus = "queued" | "researching" | "writing" | "reviewing" | "draft_ready" | "approved" | "rejected" | "failed" | "published";
+export const POST_STATUSES = ["queued", "researching", "writing", "reviewing", "draft_ready", "approved", "rejected", "failed", "published"] as const;
+export type PostStatus = typeof POST_STATUSES[number];
 /** An audience persona the strategist derives to review a draft (spec: 1-3 persona sub-agents). */
 export const audiencePersona = z.object({ name: z.string().min(1).max(80), segment: z.string().min(1).max(300) });
 export type AudiencePersona = z.infer<typeof audiencePersona>;

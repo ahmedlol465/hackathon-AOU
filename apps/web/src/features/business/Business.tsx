@@ -23,6 +23,7 @@ export function Business({ business, d, refresh, go }: { business: BusinessType;
   return (
     <>
       <div className="page-title">
+        <span className="eyebrow overline">01 / {tx("Your foundation")}</span>
         <h2>{tx("Business Onboarding")}</h2>
         <p className="muted">{tx("Tell the AI about")} {business.name}{tx("once. It builds the strategy, calendar and posts from your answers.")}</p>
       </div>
@@ -36,9 +37,11 @@ export function Business({ business, d, refresh, go }: { business: BusinessType;
         ))}
       </ol>
       <div className="onboard-grid">
-        <div className="onboard-art" aria-hidden="true">
-          <Icon name="bot" size={84} />
+        <div className="onboard-art">
+          <span className="eyebrow">{tx("Guided discovery")}</span>
+          <h2>{tx("A brand worth understanding.")}</h2>
           <p>{tx("The AI interviews you, then builds your brand profile.")}</p>
+          <p className="small">{tx("Your answers become the context for every strategy, idea and audience review.")}</p>
         </div>
         <InterviewStep business={business} hasProfile={hasProfile} onChanged={refresh} onContinue={() => go("creating")} onProgress={setAnswered} />
       </div>

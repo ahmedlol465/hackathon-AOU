@@ -33,10 +33,11 @@ export function generationErrorMessage(error: string | null) {
   return translate("We could not complete this attempt. Your progress is saved; please try again.");
 }
 
-export async function raw(method: string, path: string, body?: unknown): Promise<Response> {
+export async function raw(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   const token = getToken();
   const res = await fetch(`/api${path}`, {
     method,
+    signal,
     headers: { "accept-language": getLocale(), ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
@@ -46,4 +47,4 @@ export async function raw(method: string, path: string, body?: unknown): Promise
   }
   return res;
 }
-export const json = async <T,>(method: string, path: string, body?: unknown) => (await raw(method, path, body)).json() as Promise<T>;
+export const json = async <T,>(method: string, path: string, body?: unknown, signal?: AbortSignal) => (await raw(method, path, body, signal)).json() as Promise<T>;

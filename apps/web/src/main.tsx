@@ -2,8 +2,13 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
 import "@fontsource-variable/inter";
+import "@fontsource-variable/fraunces";
+import "@fontsource/ibm-plex-sans-arabic/400.css";
+import "@fontsource/ibm-plex-sans-arabic/600.css";
 import "./shared/styles/index.css";
 import "./shared/styles/ai-content.css";
+import "./shared/styles/studio.css";
+import "./shared/styles/library.css";
 import "./shared/styles/i18n.css";
 import { initializeLocale } from "./shared/i18n";
 

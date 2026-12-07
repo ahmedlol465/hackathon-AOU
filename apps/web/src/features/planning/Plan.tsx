@@ -87,6 +87,7 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
     <>
       <div className="page-title row">
         <div>
+          <span className="eyebrow overline">02 / {tx("Strategy & planning")}</span>
           <h2>{tx("Your Plan")}</h2>
           <p className="muted">{tx("Strategy, calendar and content plan for")} {business.name}.</p>
         </div>
@@ -125,7 +126,7 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
         <div className="card" data-testid="strategy">
           <div className="card-head">
             <h3><Icon name="target" />{tx("Strategy overview")}</h3>
-            <span className={s.status === "approved" ? "badge ok" : "badge warn"}>{s.status}</span>
+            <span className={s.status === "approved" ? "badge ok" : "badge warn"}>{tx(s.status)}</span>
           </div>
           <p className="lead">{st.positioning}</p>
           <ul className="check-list">

@@ -56,7 +56,7 @@ function RoundView({ round }: { round: ReviewRound }) {
 }
 
 const TABS = ["Audience personas", "Review rounds", "Draft versions"];
-export function GenerationHistory({ postId }: { postId: string }) {
+export function GenerationHistory({ postId, providedRuns }: { postId: string; providedRuns?: GenerationRun[] }) {
   const { tx } = useI18n();
   const [runs, setRuns] = useState<GenerationRun[]>([]);
   const [error, setError] = useState("");
@@ -66,11 +66,12 @@ export function GenerationHistory({ postId }: { postId: string }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const id = useId();
   useEffect(() => {
+    if (providedRuns) { setRuns(providedRuns); setLoading(false); setError(""); return; }
     let active = true;
     setError(""); setRuns([]); setLoading(true);
     void postsApi.generations(postId).then((data) => { if (active) { setRuns(data); setLoading(false); } }, (e) => { if (active) { setError(errorMessage(e)); setLoading(false); } });
     return () => { active = false; };
-  }, [postId, attempt]);
+  }, [postId, attempt, providedRuns]);
   const moveTab = (event: KeyboardEvent, current: number) => {
     const step = getLocale() === "ar" ? -1 : 1;
     const next = event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : event.key === "ArrowRight" ? (current + step + TABS.length) % TABS.length : event.key === "ArrowLeft" ? (current - step + TABS.length) % TABS.length : null;

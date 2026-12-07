@@ -1,4 +1,5 @@
 import { ownedPost } from "../../core/access.js";
+import { postAllows } from "@aou/shared";
 import { AppError } from "../../core/errors.js";
 import { extForMime, type ImageBlobs } from "../../providers/blobs.js";
 import { ManualPublisher, type Publisher } from "../../providers/publishers.js";
@@ -10,7 +11,7 @@ export function createPublishingService(repository: PublishingRepository, blobs:
   return {
     async publish(ownerId: string, postId: string) {
       const post = await ownedPost(repository, ownerId, postId);
-      if (post.status !== "approved") throw new AppError(409, "not_publishable", { status: post.status });
+      if (!postAllows(post.status, "publish")) throw new AppError(409, "not_publishable", { status: post.status });
       const strategy = await repository.getStrategy(post.businessId);
       const channel = post.channel ?? strategy?.strategy.channels[0] ?? "";
       const publisher = publishers.get(channel) ?? new ManualPublisher(channel);

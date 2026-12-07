@@ -1,4 +1,4 @@
-import type { AudienceEvidence, PostContent } from "@aou/shared";
+import { postAllows, type AudienceEvidence, type PostContent } from "@aou/shared";
 import { ownedBusiness, ownedPost } from "../../core/access.js";
 import { AppError } from "../../core/errors.js";
 import type { PostQueue } from "../../jobs/post-queue.js";
@@ -31,25 +31,25 @@ export function createPostsService(repository: PostsRepository, queue: PostQueue
     },
     async review(ownerId: string, postId: string, status: "approved" | "rejected") {
       const post = await ownedPost(repository, ownerId, postId);
-      if (post.status !== "draft_ready") throw new AppError(409, "not_reviewable", { status: post.status });
+      if (!postAllows(post.status, "review")) throw new AppError(409, "not_reviewable", { status: post.status });
       await repository.updatePost(postId, { status });
       return { ...post, status };
     },
     async retry(ownerId: string, postId: string) {
       const post = await ownedPost(repository, ownerId, postId);
-      if (post.status !== "failed" || !await repository.retryGeneration(postId)) throw new AppError(409, "not_failed");
+      if (!postAllows(post.status, "retry") || !await repository.retryGeneration(postId)) throw new AppError(409, "not_failed");
       dispatch(postId);
       return { ...post, status: "queued", error: null };
     },
     async edit(ownerId: string, postId: string, content: PostContent) {
       const post = await ownedPost(repository, ownerId, postId);
-      if (post.status !== "draft_ready") throw new AppError(409, "not_reviewable", { status: post.status });
+      if (!postAllows(post.status, "edit")) throw new AppError(409, "not_reviewable", { status: post.status });
       await repository.updatePost(postId, { content });
       return { ...post, content };
     },
     async regenerate(ownerId: string, postId: string, feedback: string) {
       const post = await ownedPost(repository, ownerId, postId);
-      if (post.status !== "draft_ready" && post.status !== "rejected") throw new AppError(409, "not_reviewable", { status: post.status });
+      if (!postAllows(post.status, "regenerate")) throw new AppError(409, "not_reviewable", { status: post.status });
       const previous = (await repository.listGenerations(postId)).at(-1);
       const combinedFeedback = previous?.feedback ? `${previous.feedback}\n\nLatest feedback: ${feedback}` : feedback;
       if (!await repository.createGeneration(postId, combinedFeedback.slice(-12000), previous?.evidence ?? [])) throw new AppError(409, "generation_active");

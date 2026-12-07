@@ -3,7 +3,8 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Business } from "@aou/shared";
 import { businessApi } from "../src/features/business/business.api";
-import { setToken } from "../src/shared/auth/session";
+import { setToken, setUser } from "../src/shared/auth/session";
+import { saveLocation } from "../src/app/model/workspace-location";
 import { useWorkspace } from "../src/app/model/use-workspace";
 
 vi.mock("../src/app/model/use-business-data", () => ({ useBusinessData: () => ({ d: { posts: [] }, refresh: vi.fn() }) }));
@@ -30,4 +31,17 @@ it("ignores an old account's business response after signing out", async () => {
   await act(async () => finish([{ id: "old", name: "Old account" } as Business]));
   expect(result.current.current).toBeNull();
   expect(result.current.businesses).toBeNull();
+});
+
+it("restores the actual business and selected post after refresh without crossing accounts", async () => {
+  setUser({ name: "Mariam", email: "mariam@example.com" });
+  saveLocation("mariam@example.com", { businessId: "b", page: "studio", postId: "saved-post" });
+  vi.spyOn(businessApi, "listBusinesses").mockResolvedValue([{ id: "a", name: "A" }, { id: "b", name: "B" }] as Business[]);
+  const { result } = renderHook(() => useWorkspace());
+  await waitFor(() => expect(result.current.current?.id).toBe("b"));
+  expect(result.current.selectedPostId).toBe("saved-post"); expect(result.current.page).toBe("studio");
+  act(() => result.current.signOut());
+  act(() => { setUser({ name: "Other", email: "other@example.com" }); setToken("other-session"); result.current.signIn(); });
+  await waitFor(() => expect(result.current.businesses).toHaveLength(2));
+  expect(result.current.selectedPostId).toBeNull(); expect(result.current.current).toBeNull();
 });

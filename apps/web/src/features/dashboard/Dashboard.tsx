@@ -1,98 +1,32 @@
-import { translate, useI18n } from "../../shared/i18n";
+import { useState } from "react";
 import type { Business } from "@aou/shared";
-import { nextPage, progressOf, type BizData, type Page } from "../../shared/model/workspace";
-import { Icon, Loading, Soon } from "../../shared/ui";
+import { dateLocale, useI18n } from "../../shared/i18n";
+import { nextPage, progressOf, WORKING, type BizData, type Page } from "../../shared/model/workspace";
+import { Empty, Icon, Loading } from "../../shared/ui";
+import { BrandComposition } from "../../shared/ui/Brand";
+import { PostStatus } from "../../shared/ui/PostStatus";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export const fmtDate = (iso: string) => {
-  const [, m, dd] = iso.split("-");
-  return `${translate(MONTHS[Number(m) - 1]!)} ${Number(dd)}`;
-};
+export const fmtDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone: "UTC" });
 
-const NEXT_MSG: Partial<Record<Page, string>> = {
-  business: "finish your brand interview",
-  creating: "create your marketing plan",
-};
-
-export function Dashboard({ name, business, d, go }: { name: string; business: Business; d: BizData; go: (p: Page) => void }) {
+export function Dashboard({ name, business, d, go, onOpenPost }: { name: string; business: Business; d: BizData; go: (page: Page) => void; onOpenPost?: (id: string) => void }) {
   const { tx } = useI18n();
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
   if (!d.loaded) return <Loading rows={4} />;
-  const prog = progressOf(d);
-  const next = nextPage(d);
-  const upcoming = [...d.calendar].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
-  const ready = d.posts.filter((p) => p.status === "draft_ready").length;
-  const planMsg = prog.strategy ? tx("generate and approve your calendar") : tx("review and approve your strategy");
-
-  const stats: { icon: string; label: string; value: string | null }[] = [
-    { icon: "pen", label: tx("Total content"), value: String(d.posts.length) },
-    { icon: "cal", label: tx("Scheduled posts"), value: String(d.calendar.length) },
-    { icon: "chart", label: tx("Engagement"), value: null },
-    { icon: "user", label: tx("New followers"), value: null },
-  ];
-
-  return (
-    <>
-      <div className="page-title row">
-        <div>
-          <h2>{tx("Welcome back,")} {name.split(" ")[0]}!</h2>
-          <p className="muted">{tx("Here's what's happening with")} {business.name}.</p>
-        </div>
-        <span className="soon-wrap">
-          <select disabled aria-label={tx("Date range (coming soon)")} title={tx("Coming soon")}><option>{tx("Last 30 days")}</option></select>
-          <Soon />
-        </span>
-      </div>
-
-      {(NEXT_MSG[next] ?? (next === "plan" ? planMsg : undefined)) && (
-        <div className="nextup">
-          <span>{tx("Next:")} {NEXT_MSG[next] ? tx(NEXT_MSG[next]!) : planMsg}</span>
-          <button onClick={() => go(next)}>{tx("Go there")} <Icon name="arrow" size={15} /></button>
-        </div>
-      )}
-      {prog.calendar && ready > 0 && (
-        <div className="nextup">
-          <span>{ready} {ready === 1 ? tx("post is") : tx("posts are")}{tx("waiting for your review")}</span>
-          <button onClick={() => go("studio")}>{tx("Review")} <Icon name="arrow" size={15} /></button>
-        </div>
-      )}
-
-      <div className="stat-grid">
-        {stats.map((s) => (
-          <div className="stat-card" key={s.label}>
-            <span className="stat-ico"><Icon name={s.icon} size={18} /></span>
-            <div>
-              <span className="stat-label">{s.label}</span>
-              {s.value === null ? <strong className="stat-value">— <Soon /></strong> : <strong className="stat-value">{s.value}</strong>}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="dash-grid">
-        <div className="card">
-          <div className="card-head"><h3><Icon name="chart" />{tx("Marketing performance")}</h3><Soon /></div>
-          <div className="chart-placeholder">
-            <Icon name="chart" size={30} />
-            <p>{tx("Charts turn on once posts are published and results come back. Publishing is coming soon, so there are no real numbers yet.")}</p>
-          </div>
-        </div>
-        <div className="card">
-          <div className="card-head"><h3><Icon name="cal" />{tx("Upcoming content")}</h3>{upcoming.length > 0 && <button className="link" onClick={() => go("plan")}>{tx("View all")}</button>}</div>
-          {upcoming.length === 0 ? (
-            <p className="muted">{tx("Nothing scheduled yet.")} {prog.strategy ? tx("Generate your calendar to fill this.") : tx("Approve your strategy first.")}</p>
-          ) : (
-            <ul className="up-list">
-              {upcoming.map((e) => (
-                <li key={e.id}>
-                  <span className="up-date">{fmtDate(e.date)}</span>
-                  <span className="grow"><strong>{e.topic}</strong><small className="muted">{e.pillar}</small></span>
-                  <span className="badge brand">{tx(e.channel)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </>
-  );
+  const progress = progressOf(d);
+  const ready = d.posts.filter(post => post.status === "draft_ready");
+  const active = d.posts.filter(post => WORKING.has(post.status));
+  const posts = [...d.posts].reverse().filter(post => post.request.toLocaleLowerCase().includes(search.toLocaleLowerCase()) && (filter === "all" || filter === "active" && WORKING.has(post.status) || filter === post.status));
+  const steps = [{ label: "Brand profile", complete: !!d.profile, page: "business" }, { label: "Marketing strategy", complete: progress.strategy, page: d.strategy ? "plan" : "creating" }, { label: "Content calendar", complete: progress.calendar, page: "plan" }] as const;
+  return <>
+    <div className="page-title row"><div><span className="eyebrow overline">{tx("Your workspace")} / <bdi>{business.name}</bdi></span><h2>{tx("Welcome back,")} <bdi>{name.split(" ")[0]}</bdi>.</h2><p className="muted">{tx("A clear view of your next move.")}</p></div><button className="accent" onClick={() => go(nextPage(d))}><Icon name="plus" size={16} />{progress.strategy ? tx("Create content") : tx("Continue setup")}</button></div>
+    <section className="workspace-hero"><div><span className="eyebrow overline">{tx("Context before content")}</span><h2>{tx("Create with insight.")}</h2><p>{tx("Bring the idea. See the research, audience feedback and revisions that shape it.")}</p><div className="actions"><button className="accent directional" onClick={() => go(nextPage(d))}>{progress.strategy ? tx("Open Content Studio") : tx("Build your foundation")}<Icon name="arrow" size={15} /></button></div></div><BrandComposition /></section>
+    <div className="metric-strip">{[["Content pieces", d.posts.length], ["Active generations", active.length], ["Awaiting review", ready.length], ["Published", d.posts.filter(post => post.status === "published").length]].map(([label, value]) => <div className="metric-item" key={label}><span>{tx(String(label))}</span><strong>{value}</strong><small>{tx("In this workspace")}</small></div>)}</div>
+    <div className="dashboard-columns"><section className="card"><div className="card-head"><h3>{tx("Content queue")}</h3><button className="link" onClick={() => go("studio")}>{tx("View all")} <Icon name="arrow" size={14} /></button></div>
+      <div className="record-toolbar"><input aria-label={tx("Search content")} placeholder={tx("Search by content request…")} value={search} onChange={event => setSearch(event.target.value)} /><select aria-label={tx("Filter content")} value={filter} onChange={event => setFilter(event.target.value)}><option value="all">{tx("All content")}</option><option value="active">{tx("Active generations")}</option><option value="draft_ready">{tx("Ready for review")}</option><option value="approved">{tx("Approved")}</option><option value="published">{tx("Published")}</option><option value="failed">{tx("Failed")}</option></select></div>
+      {posts.length ? <div className="table-wrap"><table className="records-table"><thead><tr><th>{tx("Content request")}</th><th>{tx("Platform")}</th><th>{tx("Status")}</th></tr></thead><tbody>{posts.map(post => <tr key={post.id}><td><button className="link" onClick={() => onOpenPost?.(post.id)}>{post.request}</button></td><td>{post.channel ? tx(post.channel) : "—"}</td><td><PostStatus status={post.status} /></td></tr>)}</tbody></table></div> : <Empty icon="pen" title={tx("No content to show")}><p>{tx("Your requests and their progress will appear here.")}</p></Empty>}
+    </section><aside><section className="card"><div className="card-head"><h3>{tx("Your foundation")}</h3><span className="section-number">01—03</span></div>{steps.map((step, index) => <div key={step.label} className={`next-step${step.complete ? " complete" : ""}`}><span className="step-marker">{step.complete ? <Icon name="check" size={12} /> : index + 1}</span><span className="grow"><strong>{tx(step.label)}</strong><p className="muted small">{step.complete ? tx("Complete") : tx("Needs your attention")}</p></span><button className="link" onClick={() => go(step.page)} aria-label={tx("Open {section}", { section: tx(step.label) })}><Icon name="arrow" size={16} /></button></div>)}</section>
+      <section className="card"><div className="card-head"><h3>{tx("Upcoming content")}</h3><button className="link" onClick={() => go("plan")}>{tx("View calendar")}</button></div>{d.calendar.length ? <ul className="up-list">{d.calendar.slice(0, 4).map(entry => <li key={entry.id}><span className="up-date">{fmtDate(entry.date)}</span><span className="grow"><strong>{entry.topic}</strong><small className="muted">{tx(entry.channel)}</small></span></li>)}</ul> : <p className="muted">{tx("Your approved strategy is the starting point for a content calendar.")}</p>}</section>
+    </aside></div>
+  </>;
 }

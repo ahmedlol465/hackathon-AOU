@@ -3,16 +3,10 @@ import { authApi } from "./auth.api";
 import { useId, useState, type FormEvent } from "react";
 import { setToken, setUser } from "../../shared/auth/session";
 import { useAction } from "../../shared/hooks/useAction";
-import { Icon, Soon } from "../../shared/ui";
+import { Icon } from "../../shared/ui";
+import { Brand, BrandComposition } from "../../shared/ui/Brand";
 import { LanguageSwitcher } from "../../shared/i18n/LanguageSwitcher";
 import { loginInput, registerInput } from "@aou/shared";
-
-const POINTS = [
-  "Intelligent strategy and planning",
-  "Multi-agent content generation",
-  "Brand-aware creative design",
-  "You approve everything before it goes out",
-];
 
 export function Auth({ onDone }: { onDone: () => void }) {
   const { tx } = useI18n();
@@ -37,15 +31,14 @@ export function Auth({ onDone }: { onDone: () => void }) {
   return (
     <div className="auth-wrap">
       <section className="auth-hero">
-        <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>mysm<span className="brand-tag">{tx("Manage your social media")}</span></span></div>
+        <Brand />
         <div className="auth-hero-mid">
-          <h1>{tx("Plan your campaigns. Create content that fits your audience.")}</h1>
-          <p className="auth-tag">{tx("Plan. Create. Grow.")}</p>
-          <ul className="auth-points">
-            {POINTS.map((t) => (<li key={t}><span className="dot"><Icon name="check" size={12} /></span>{tx(t)}</li>))}
-          </ul>
+          <span className="eyebrow">{tx("Creative Intelligence Studio")}</span>
+          <h1>{tx("Good content starts with understanding.")}</h1>
+          <p className="auth-tag">{tx("Turn your business context into considered content. Research, refine, then make it yours.")}</p>
+          <BrandComposition />
         </div>
-        <div className="auth-bars" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
+        <small>{tx("Your business. Your voice. Your final say.")}</small>
       </section>
       <section className="auth-panel">
         <LanguageSwitcher />
@@ -65,13 +58,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
             {error && <p role="alert" className="error">{error}</p>}
             <button className="block" disabled={busy}>{busy ? tx("Please wait...") : mode === "login" ? tx("Sign in") : tx("Create account")}</button>
           </form>
-          <div className="auth-alt">
-            <span className="muted">{tx("or continue with")}</span>
-            <div className="auth-providers">
-              <button className="secondary" disabled title={tx("Coming soon")}>{tx("Google")} <Soon /></button>
-              <button className="secondary" disabled title={tx("Coming soon")}>{tx("Microsoft")} <Soon /></button>
-            </div>
-          </div>
+          <p className="auth-note">{tx("Content shaped by context. Always reviewed by you.")}</p>
           <p className="auth-switch">
             <button className="link" disabled={busy} onClick={() => { clear(); setValidation(""); setShowPassword(false); setMode(mode === "login" ? "register" : "login"); }}>
               {mode === "login" ? tx("Don't have an account? Create an account") : tx("Have an account? Sign in")}

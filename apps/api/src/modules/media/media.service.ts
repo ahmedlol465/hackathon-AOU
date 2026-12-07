@@ -1,4 +1,5 @@
 import { ownedImage, ownedPost } from "../../core/access.js";
+import { postAllows } from "@aou/shared";
 import { AppError } from "../../core/errors.js";
 import { brandImagePrompt, type ImageProvider } from "../../providers/images.js";
 import { extForMime, type ImageBlobs } from "../../providers/blobs.js";
@@ -7,7 +8,7 @@ export function createMediaService(repository: MediaRepository, images: ImagePro
   return {
     async generate(ownerId: string, postId: string) {
       const post = await ownedPost(repository, ownerId, postId);
-      if (!["draft_ready", "approved"].includes(post.status) || !post.content) throw new AppError(409, "post_not_ready");
+      if (!postAllows(post.status, "generate_image") || !post.content) throw new AppError(409, "post_not_ready");
       const profile = await repository.getProfile(post.businessId);
       if (!profile) throw new AppError(409, "interview_required");
       if ((await repository.listImages(postId)).length >= 5) throw new AppError(409, "image_limit");

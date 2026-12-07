@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Business, BrandProfile, GenerationRun, Strategy } from "@aou/shared";
+import { postAllows, type Business, type BrandProfile, type GenerationRun, type Strategy } from "@aou/shared";
 import type { EmbeddingProvider } from "../../../providers/embeddings.js";
 import type { LLMProvider } from "../../../providers/llm.js";
 import { businessLanguage, withOutputLanguage } from "../../../providers/language.js";
@@ -18,7 +18,7 @@ type GenerationStore = GenerationRepository & Pick<PostStore, "getPost"> & Pick<
 export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedder?: EmbeddingProvider, collector?: EvidenceCollector) {
   return async (postId: string) => {
     const post = await store.getPost(postId);
-    if (!post || !["queued", "researching", "writing", "reviewing", "failed"].includes(post.status)) return;
+    if (!post || !postAllows(post.status, "process_generation")) return;
     if (!(await store.listGenerations(postId)).length) await store.createGeneration(postId, "", []);
     const owner = randomUUID();
     let run = await store.claimGeneration(postId, owner);

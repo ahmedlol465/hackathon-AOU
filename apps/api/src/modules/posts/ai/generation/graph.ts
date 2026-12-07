@@ -1,7 +1,7 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { evidencePersona, postContent, type CulturalAudit, type GenerationRun } from "@aou/shared";
 import { z } from "zod";
-import { extractJson } from "../../../../lib/parse-json.js";
+import { completeJson } from "../../../../providers/structured-output.js";
 import type { LLMProvider } from "../../../../providers/llm.js";
 import type { PostPatch } from "./repository.js";
 import type { EvidenceCollector } from "./evidence.js";
@@ -32,18 +32,7 @@ async function auditAudience(llm: LLMProvider, run: GenerationRun, round?: Gener
 }
 
 async function structured<T extends z.ZodTypeAny>(llm: LLMProvider, system: string, data: unknown, schema: T): Promise<z.output<T>> {
-  let error: unknown;
-  const messages: Parameters<LLMProvider["complete"]>[0] = [{ role: "system", content: system + rules }, { role: "user", content: JSON.stringify(data) }];
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await llm.complete(messages);
-    try { return schema.parse(extractJson(raw)); }
-    catch (e) {
-      error = e;
-      const issues = e instanceof z.ZodError ? e.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ") : "Return valid JSON without surrounding prose";
-      messages.push({ role: "assistant", content: raw.slice(0, 16000) }, { role: "user", content: `Correct the JSON representation while preserving the facts. ${issues}. List-valued fields must be JSON arrays. Return only the corrected JSON.` });
-    }
-  }
-  throw new Error(`Invalid agent output: ${(error as Error).message.slice(0, 200)}`);
+  return completeJson(llm, [{ role: "system", content: system + rules }, { role: "user", content: JSON.stringify(data) }], schema);
 }
 
 /** Three rounds; all reviewers see the same frozen draft within each round. */

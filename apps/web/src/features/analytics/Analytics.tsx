@@ -3,7 +3,7 @@ import { analyticsApi } from "./analytics.api";
 import { useEffect, useState } from "react";
 import type { Business } from "@aou/shared";
 
-import { Empty, Icon, Loading, Soon } from "../../shared/ui";
+import { Empty, Icon, Loading } from "../../shared/ui";
 import { errorMessage } from "../../shared/api/http";
 
 type Insights = Awaited<ReturnType<typeof analyticsApi.insights>>;
@@ -41,14 +41,12 @@ export function Analytics({ business }: { business: Business | null }) {
     <>
       <div className="page-title row">
         <div>
+          <span className="eyebrow overline">mysm / {tx("Recorded performance")}</span>
           <h2>{tx("Analytics")}</h2>
           <p className="muted">{tx("Results from your published posts.")}</p>
         </div>
-        <span className="soon-wrap">
-          <select disabled aria-label={tx("Date range (coming soon)")} title={tx("Coming soon")}><option>{tx("Last 30 days")}</option></select>
-          <Soon />
-        </span>
       </div>
+      <p className="methodology-note">{tx("These are manually recorded post results. Simulated audience scores live separately in the Audience Lab.")}</p>
       <div className="stat-grid">
         <div className="stat-card">
           <span className="stat-ico"><Icon name="chart" size={18} /></span>
@@ -104,7 +102,7 @@ export function Analytics({ business }: { business: Business | null }) {
           ))}
           {usage.calls === 0 && <div className="fact"><dt>{tx("No AI calls yet")}</dt><dd>{tx("Usage appears here once the AI runs.")}</dd></div>}
         </dl>
-        <p className="muted small">{tx("Charts, audience and revenue views")} <Soon /></p>
+        <p className="muted small">{tx("Usage records describe model requests, not marketing effectiveness.")}</p>
       </div>
     </>
   );

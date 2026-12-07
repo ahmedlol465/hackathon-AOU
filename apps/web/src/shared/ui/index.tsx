@@ -2,7 +2,7 @@ import { useI18n } from "../i18n";
 import type { ReactNode } from "react";
 
 const PATHS: Record<string, string> = {
-  logo: "M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z",
+  logo: "M4 19V5h4l4 8 4-8h4v14M4 5l8 14 8-14",
   grid: "M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z",
   plus: "M12 5v14M5 12h14",
   check: "M5 12.5l4.5 4.5L19 7.5",
@@ -19,7 +19,7 @@ const PATHS: Record<string, string> = {
   pen: "M4 20l4-1 11-11-3-3L5 16l-1 4z",
   home: "M4 11l8-7 8 7v9a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1v-9z",
   store: "M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9a3 3 0 006 0 3 3 0 006 0 3 3 0 004 0M9 20v-6h6v6",
-  wand: "M5 19L17 7M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1 1-2zM18 12l.7 1.3L20 14l-1.3.7L18 16l-.7-1.3L16 14l1.3-.7L18 12z",
+  wand: "M4 5h16v14H4zM8 9h8M8 13h5M16 13h1",
   chart: "M4 20V10M10 20V4M16 20v-8M22 20H2",
   gear: "M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L5 8.500 3 8l-1 3 2 1v2l-2 1 1 3 2-.5L6.500 18.500 6 20.500l3 1 1-2h2l1 2 3-1-.5-2 1.500-1.500 2 .5 1-3-2-1v-2z",
   bell: "M6 17V11a6 6 0 1112 0v6l2 2H4l2-2zM10 21h4",

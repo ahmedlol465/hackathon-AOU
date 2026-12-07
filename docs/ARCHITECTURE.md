@@ -66,6 +66,10 @@ Every HTTP-facing module has a module factory, router, service and repository. M
 
 Providers own external protocols. `core` and `lib` have no Express dependency. Authentication runs once before protected module routers; authorization remains in services. The async route wrapper forwards rejected promises to one error handler. Unexpected storage failures return a generic `internal_error`, while known application errors preserve public status/code contracts.
 
+`packages/shared/src/post-policy.ts` defines status eligibility with `postAllows(status, action)` for review, editing, retry, regeneration, images, publishing and generation processing. Services and storage adapters use the same rules; ownership, required content, run state, leases and transactional locks remain separate checks. `POST_STATUSES` is the canonical status list. This policy centralization does not add server-wide publication idempotency.
+
+`providers/structured-output.ts` is the shared JSON/schema boundary for interview profiles, strategy, calendar and post agents. `completeJson` validates with the caller's schema and allows at most two model responses. An invalid JSON/schema response adds a bounded copy of the prior output and field errors to the repair prompt. The original prompt is preserved. Exhausted format repair throws `StructuredOutputError`; transport/configuration failures and unexpected validator errors propagate without an extra formatting retry. Network retry/backoff belongs to the LLM provider. Domain checks such as evidence references and calendar channel/pillar filtering remain with their features.
+
 `app.ts` has no provider selection or connections. Tests pass a dependency object; `bootstrap/runtime.ts` selects production adapters. Importing a service or an app factory does not start the server or connect to Redis/Postgres.
 
 ## Frontend source map
@@ -145,6 +149,16 @@ The runtime owns worker/queue/pool/timer cleanup; entry points invoke it on term
 Edit source `.ts`/`.tsx`; `.js`, `.d.ts` and `.js.map` in `dist` are generated. Backend `.js` import specifiers are intentional Node ESM paths. Tests/fixtures live outside source. Type checking emits nothing; build writes app/package `dist` directories and caches in `node_modules/.cache/aou`. Editor settings hide generated output. The clean command verifies known targets are inside the workspace, not links or tracked files, before removal.
 
 `npm run check` runs structural rules, type checking, lint and tests. Structure rules reject generated/test files in source, source imports of tests, router imports of data/AI infrastructure, services importing HTTP transport, and forbidden frontend layer/private-feature imports. `npm run build` additionally verifies deployable Node ESM and browser output. Tests resolve the shared package to source to avoid stale generated contracts.
+
+## Frontend generation workspace
+
+`features/posts/generation` owns checkpoint selectors, selected-post polling, the workflow timeline, audience lab, research, version comparison and final-review composition. Feature clients retain HTTP calls; shared UI contains controlled keyboard tabs, brand and status primitives. No provider/graph implementation is imported into the browser.
+
+Polling reads the owned post and attempt history together, aborts stale/failed companion requests, times out stalled reads after 20 seconds, backs off up to 30 seconds and confirms a second terminal snapshot. Persisted `next` indicates the next checkpointed operation; the UI does not claim access to execution traces. Incomplete evaluations never count as approvals. Three rounds evaluate V0, V1 and V2 respectively; V3 is the final editor output.
+
+Navigation preferences are scoped to account email and validated against loaded businesses. Unfinished briefs are scoped to owner/business in session storage. Business data snapshots and generation responses are checked against the selected business/post; logout and navigation dispose active reads. User-selected rounds/attempts remain pinned across polling and locale changes. Refresh restores business/page/post, while inspection tabs and follow mode reset to their defaults.
+
+`apps/api/src/demo/fixture-model.ts` is used only by the isolated demo entry point. Scripted bilingual replies, deliberate delays and SVG assets never enter the production runtime. See [REDESIGN-REVIEW.md](REDESIGN-REVIEW.md) for the verification matrix and limitations.
 
 ## Limits
 

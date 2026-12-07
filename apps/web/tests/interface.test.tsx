@@ -15,8 +15,8 @@ import type { Business } from "@aou/shared";
 import { useAction } from "../src/shared/hooks/useAction";
 import { renderHook } from "@testing-library/react";
 
-beforeEach(() => setLocale("en"));
-afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
+beforeEach(() => { sessionStorage.clear(); setLocale("en"); });
+afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.restoreAllMocks(); });
 
 it("toggles password visibility with a labeled eye button without submitting, and hides it when switching modes", () => {
   const login = vi.spyOn(authApi, "login");
@@ -51,12 +51,10 @@ it("ignores a second action while the first request is in flight and unlocks aft
 it("keeps the composer usable when refresh fails after a successful post request", async () => {
   const request = vi.spyOn(postsApi, "requestPost").mockResolvedValue({ id: "new-post" } as Awaited<ReturnType<typeof postsApi.requestPost>>);
   render(<PostChat business={{ id: "b" } as Business} channels={["instagram"]} onCreated={vi.fn().mockRejectedValue(new Error("offline"))} />);
-  fireEvent.change(screen.getByLabelText("Post topic"), { target: { value: "Coffee for study time" } });
-  fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  fireEvent.click(screen.getByRole("button", { name: "Post now" }));
-  fireEvent.click(screen.getByRole("button", { name: "instagram" }));
-  await waitFor(() => expect(screen.getByLabelText("Post topic")).toBeEnabled());
-  expect(screen.getByLabelText("Post topic")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("Content brief"), { target: { value: "Coffee for study time" } });
+  fireEvent.click(screen.getByRole("button", { name: "Generate content" }));
+  await waitFor(() => expect(screen.getByLabelText("Content brief")).toBeEnabled());
+  expect(screen.getByLabelText("Content brief")).toHaveValue("");
   expect(request).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("alert")).toHaveTextContent("Network error");
 });
@@ -122,4 +120,14 @@ it("keeps schema internals out of user-facing generation errors", () => {
   const message = generationErrorMessage('Invalid agent output: [{"expected":"array","received":"string"}]');
   expect(message).toContain("تقدمك محفوظ");
   expect(message).not.toMatch(/Invalid|expected|received/);
+});
+
+it("preserves the unfinished brief and sources across language changes and returning to the composer", () => {
+  const props = { business: { id: "draft-owner", ownerId: "account" } as Business, channels: ["instagram"], onCreated: vi.fn() };
+  const { unmount } = render(<PostChat {...props} />);
+  fireEvent.change(screen.getByLabelText("Content brief"), { target: { value: "An unfinished idea in the owner's own words" } });
+  act(() => setLocale("ar"));
+  expect(screen.getByLabelText("طلب المحتوى")).toHaveValue("An unfinished idea in the owner's own words");
+  unmount(); render(<PostChat {...props} />);
+  expect(screen.getByLabelText("طلب المحتوى")).toHaveValue("An unfinished idea in the owner's own words");
 });

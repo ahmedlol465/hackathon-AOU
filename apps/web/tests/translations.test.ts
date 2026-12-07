@@ -5,11 +5,12 @@ import { expect, it } from "vitest";
 import { ar } from "../src/shared/i18n/messages";
 import { KNOWN_CHANNELS } from "@aou/shared";
 import { NAV } from "../src/app/navigation";
+import { workflowStages } from "../src/features/posts/generation/model";
 
 it("provides Arabic for every literal interface translation key and preserves placeholders", () => {
   const root = fileURLToPath(new URL("../src/", import.meta.url));
   const missing = new Set<string>();
-  for (const key of [...KNOWN_CHANNELS, ...NAV.map(item => item.label)]) if (!ar[key]) missing.add(key);
+  for (const key of [...KNOWN_CHANNELS, ...NAV.map(item => item.label), ...workflowStages(null, null).map(item => item.label), "Round 1", "Round 2", "Round 3", "Write a brief of at least 3 characters and choose a platform from your strategy."]) if (!ar[key]) missing.add(key);
   for (const relative of readdirSync(root, { recursive: true }) as string[]) {
     if (!/\.tsx?$/.test(relative)) continue;
     const source = ts.createSourceFile(relative, readFileSync(`${root}/${relative}`, "utf8"), ts.ScriptTarget.Latest, true);

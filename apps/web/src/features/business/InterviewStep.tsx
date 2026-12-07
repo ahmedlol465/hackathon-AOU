@@ -20,7 +20,7 @@ export function ProfileView({ p }: { p: BrandProfile }) {
         <div className="fact"><dt>{tx("Value propositions")}</dt><dd>{list(p.valueProps)}</dd></div>
         <div className="fact"><dt>{tx("Competitors")}</dt><dd>{list(p.competitors)}</dd></div>
         <div className="fact"><dt>{tx("Goals")}</dt><dd>{list(p.goals)}</dd></div>
-        <div className="fact"><dt>{tx("Colours")}</dt><dd>{p.colors.length ? p.colors.map((c) => (<span key={c} className="swatch" style={{ "--c": c } as React.CSSProperties} title={c}>{c}</span>)) : "-"}</dd></div>
+        <div className="fact"><dt>{tx("Colours")}</dt><dd>{p.colors.length ? p.colors.map((c) => (<span key={c} className="swatch" style={{ "--c": c } as React.CSSProperties} title={c}><bdi dir="ltr">{c}</bdi></span>)) : "-"}</dd></div>
       </dl>
     </div>
   );

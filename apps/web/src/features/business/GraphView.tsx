@@ -5,7 +5,7 @@ import type { BusinessGraph, GraphNodeType } from "@aou/shared";
 
 import { Icon, Soon } from "../../shared/ui";
 
-const COLOR: Record<GraphNodeType, string> = { business: "#5b4bff", product: "#12a876", audience: "#e8890c", competitor: "#d6455d", goal: "#2b7de9", tone: "#9b59d0", value: "#0e9aa7", location: "#6b7280" };
+const COLOR: Record<GraphNodeType, string> = { business: "#265d48", product: "#607c36", audience: "#a66a24", competitor: "#b5472b", goal: "#45676a", tone: "#626447", value: "#62805c", location: "#737b6c" };
 const LEGEND: [GraphNodeType, string][] = [["product", "Sells"], ["audience", "Audience"], ["competitor", "Competitors"], ["goal", "Goals"], ["tone", "Tone"], ["value", "Values"], ["location", "Location"]];
 const W = 640, H = 380;
 

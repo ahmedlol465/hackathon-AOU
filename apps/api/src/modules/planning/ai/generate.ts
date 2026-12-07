@@ -1,21 +1,13 @@
 import { z } from "zod";
 import { KNOWN_CHANNELS, normalizeChannel, strategy as strategySchema, type BrandProfile, type Business, type Channel, type NewCalendarEntry, type Strategy } from "@aou/shared";
-import { extractJson } from "../../../lib/parse-json.js";
+import { completeJson } from "../../../providers/structured-output.js";
 import type { LLMProvider } from "../../../providers/llm.js";
 
-async function jsonWithRetry<T>(llm: LLMProvider, messages: Parameters<LLMProvider["complete"]>[0], parse: (x: unknown) => T): Promise<T> {
-  let err: unknown;
-  for (let i = 0; i < 2; i++) {
-    try { return parse(extractJson(await llm.complete(messages))); } catch (e) { err = e; }
-  }
-  throw new Error(`generation failed: ${(err as Error).message}`);
-}
-
 export async function generateStrategy(llm: LLMProvider, b: Business, p: BrandProfile): Promise<Strategy> {
-  const parsed = await jsonWithRetry(llm, [
+  const parsed = await completeJson(llm, [
     { role: "system", content: `You are a marketing strategist. Return ONLY JSON with keys: positioning (string), pillars ([{name, description}], max 6), channels (string[], max 5, from: ${KNOWN_CHANNELS.join(", ")}), postsPerWeek (integer 1-14), kpis (string[]).` },
     { role: "user", content: `Business: ${b.name} (${b.industry})\nCountry: ${b.country ?? "unknown"}\nDescription: ${b.description ?? "Not provided"}\nBrand profile: ${JSON.stringify(p)}` },
-  ], (x) => strategySchema.parse(x));
+  ], strategySchema);
   // LLMs return free-form channel names; normalize to canonical ids, dedupe, never trust unknowns.
   const channels = [...new Set(parsed.channels.map(normalizeChannel).filter((c): c is Channel => c !== null))];
   return { ...parsed, channels: channels.length ? channels : ["instagram", "facebook"] };
@@ -36,10 +28,10 @@ export function addDays(iso: string, n: number): string {
 /** Entries off-strategy (unknown channel/pillar) or outside the window are dropped, never trusted. */
 export async function generateCalendar(llm: LLMProvider, b: Business, s: Strategy, startDate: string, weeks: number): Promise<NewCalendarEntry[]> {
   addDays(startDate, 0);
-  const raw = await jsonWithRetry(llm, [
+  const raw = await completeJson(llm, [
     { role: "system", content: `You plan a social media calendar. Return ONLY a JSON array of {day (0-${weeks * 7 - 1}), channel, pillar, topic}. About ${s.postsPerWeek} posts per week. Use only the given channels and pillars.` },
     { role: "user", content: `Business: ${b.name} (${b.industry})\nCountry: ${b.country ?? "unknown"}\nDescription: ${b.description ?? "Not provided"}\nStrategy: ${JSON.stringify(s)}\nWeeks: ${weeks}` },
-  ], (x) => planned.parse(x));
+  ], planned);
   const pillars = new Set(s.pillars.map((p) => p.name));
   const channels = new Set(s.channels);
   const entries = raw

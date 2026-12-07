@@ -9,12 +9,11 @@ import { Locked } from "../../shared/ui/Locked";
 import { errorMessage } from "../../shared/api/http";
 
 const STEPS = ["Reading your brand profile", "Building your marketing strategy", "Preparing your experience"];
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** "Creating your experience": generates the strategy after the interview, then lands on the plan page. */
 export function Creating({ business, d, refresh, go }: { business: Business; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
   const { tx } = useI18n();
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
 
@@ -24,8 +23,6 @@ export function Creating({ business, d, refresh, go }: { business: Business; d: 
     let off = false;
     void (async () => {
       setError(null);
-      setStep(0);
-      await wait(600);
       try {
         if (off) return;
         setStep(1);
@@ -33,7 +30,6 @@ export function Creating({ business, d, refresh, go }: { business: Business; d: 
         if (off) return;
         setStep(2);
         await refresh();
-        await wait(900);
         if (!off) go("plan");
       } catch (e) {
         if (!off) setError(errorMessage(e));

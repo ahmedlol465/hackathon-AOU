@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { postAllows, POST_STATUSES } from "@aou/shared";
 import type { AudienceEvidence, GenerationRun } from "@aou/shared";
 import { newGeneration, type PostPatch } from "../../modules/posts/ai/generation/repository.js";
 import { generationRuns } from "./schema.js";
@@ -31,7 +32,6 @@ const toEntry = (r: typeof calendarEntries.$inferSelect): CalendarEntry => ({
   status: r.status === "approved" ? "approved" : "draft",
 });
 
-const POST_STATUSES = ["queued", "researching", "writing", "reviewing", "draft_ready", "approved", "rejected", "failed", "published"] as const;
 const toPost = (r: typeof posts.$inferSelect): Post => ({
   id: r.id, businessId: r.businessId, request: r.request, channel: r.channel,
   status: POST_STATUSES.find((s) => s === r.status) ?? "failed",
@@ -61,7 +61,7 @@ export class PgStore implements Store {
   async createGeneration(postId: string, feedback: string, evidence: AudienceEvidence[]) {
     return this.db.transaction(async (tx) => {
       const [post] = await tx.select().from(posts).where(eq(posts.id, postId)).for("update");
-      if (!post || !["queued", "draft_ready", "rejected"].includes(post.status)) return null;
+      if (!post || !postAllows(post.status, "start_generation")) return null;
       const run = newGeneration(postId, feedback, evidence);
       const [made] = await tx.insert(generationRuns).values({ id: run.id, postId, status: run.status, data: run })
         .onConflictDoNothing().returning();
@@ -78,7 +78,7 @@ export class PgStore implements Store {
   async retryGeneration(postId: string) {
     return this.db.transaction(async (tx) => {
       const [post] = await tx.select().from(posts).where(eq(posts.id, postId)).for("update");
-      if (post?.status !== "failed") return false;
+      if (!post || !postAllows(post.status, "retry")) return false;
       const [r] = await tx.update(generationRuns).set({ status: "queued", leaseOwner: null, leaseUntil: null })
         .where(and(eq(generationRuns.postId, postId), eq(generationRuns.status, "failed"))).returning();
       if (!r) return false;

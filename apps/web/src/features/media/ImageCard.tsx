@@ -10,7 +10,7 @@ export function ImageCard({ img, onChange }: { img: PostImage; onChange: () => v
   const { tx } = useI18n();
   const [url, setUrl] = useState<string | null>(null);
   const { busy, error, run } = useAction();
-  useEffect(() => { let u: string | null = null; void mediaApi.imageBlobUrl(img.id).then((x) => { u = x; setUrl(x); }, () => undefined); return () => { if (u) URL.revokeObjectURL(u); }; }, [img.id]);
+  useEffect(() => { let active = true; let u: string | null = null; setUrl(null); void mediaApi.imageBlobUrl(img.id).then(x => { if (active) { u = x; setUrl(x); } else URL.revokeObjectURL(x); }, () => undefined); return () => { active = false; if (u) URL.revokeObjectURL(u); }; }, [img.id]);
   const review = async (a: "approve" | "reject") => { if (await run(() => mediaApi.reviewImage(img.id, a))) onChange(); };
   return (
     <figure className="image">

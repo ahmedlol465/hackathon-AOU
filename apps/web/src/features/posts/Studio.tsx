@@ -1,101 +1,30 @@
-import { useI18n } from "../../shared/i18n";
-import { postsApi } from "./posts.api";
 import { useState } from "react";
-import type { Business, CalendarEntry } from "@aou/shared";
-
+import type { Business, CalendarEntry, Post } from "@aou/shared";
+import { postsApi } from "./posts.api";
+import { useI18n } from "../../shared/i18n";
 import { WORKING, type BizData, type Page } from "../../shared/model/workspace";
 import { Locked } from "../../shared/ui/Locked";
 import { useAction } from "../../shared/hooks/useAction";
 import { Empty, Icon, Loading } from "../../shared/ui";
-import { PostCard } from "./PostCard";
+import { PostStatus } from "../../shared/ui/PostStatus";
 import { PostChat } from "./PostChat";
-import { Review } from "./Review";
+import { GenerationWorkspace } from "./generation/GenerationWorkspace";
 
-const STEPS = ["Request", "Market", "Culture", "Create", "Personas"];
-const PROGRESS_LINES = ["Understanding your request", "Analyzing sources and market", "Checking local culture", "Writing and combining", "Reviewing audience feedback and cultural fit"];
-const STAGE: Record<string, number> = { queued: 1, researching: 2, writing: 3, reviewing: 4, draft_ready: 5, approved: 5, published: 5, rejected: 5, failed: 1 };
-
-export function Studio({ business, d, refresh, go }: { business: Business; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
+export function Studio({ business, d, refresh, go, selectedPostId, onOpenPost }: { business: Business; d: BizData; refresh: () => Promise<void>; go: (page: Page) => void; selectedPostId: string | null; onOpenPost: (id: string | null) => void }) {
   const { tx } = useI18n();
-  const [reviewId, setReviewId] = useState<string | null>(null);
+  const [filter, setFilter] = useState("all");
   const { busy, error, run } = useAction();
-
   if (!d.loaded) return <Loading />;
+  if (selectedPostId) return <GenerationWorkspace key={`${business.id}:${selectedPostId}`} postId={selectedPostId} business={business} onClose={() => onOpenPost(null)} refresh={refresh} />;
   if (d.strategy?.status !== "approved") return <Locked d={d} need="strategy" title={tx("Content Studio")} go={go} />;
-
-  const channels = d.strategy.strategy.channels;
-  const ideas = d.calendar.slice(0, 4);
-  const posts = d.posts;
-  const latest = posts[posts.length - 1] ?? null;
-  const stage = latest ? STAGE[latest.status] ?? 0 : 0;
-  const working = !latest || WORKING.has(latest.status) || latest.status === "failed";
-  const reviewPost = posts.find((p) => p.id === reviewId) ?? null;
-  if (reviewPost) return <Review post={reviewPost} onBack={() => setReviewId(null)} onChange={refresh} />;
-
-  const fromIdea = async (e: CalendarEntry) => {
-    if (await run(() => postsApi.requestPost(business.id, tx("{v0} ({v1})", { v0: e.topic, v1: e.pillar }), { channel: e.channel }))) await refresh();
-  };
-
-  return (
-    <>
-      <div className="page-title">
-        <h2>{tx("AI Content Studio")}</h2>
-        <p className="muted">{tx("Create content with your multi-agent AI team.")}</p>
-      </div>
-      <ol className="pipe" aria-label={tx("Creation stages")}>
-        {STEPS.map((s, i) => {
-          const state = i < stage ? "done" : i === stage && working ? "active" : i === 0 && !latest ? "active" : "todo";
-          return (
-            <li key={s} className={state}>
-              <span className="num">{state === "done" ? <Icon name="check" size={12} /> : i + 1}</span>
-              <span className="step-label">{tx(s)}</span>
-              {i < STEPS.length - 1 && <i className="line" aria-hidden="true" />}
-            </li>
-          );
-        })}
-      </ol>
-      <div className="studio-grid">
-        <div>
-          {ideas.length > 0 && (
-            <div className="card ideas">
-              <div className="card-head"><h3><Icon name="cal" />{tx("From your calendar")}</h3><span className="muted">{tx("One click drafts the post")}</span></div>
-              <ul className="idea-list">
-                {ideas.map((e) => (
-                  <li key={e.id}>
-                    <span className="idea-date">{e.date}</span>
-                    <span className="idea-topic">{e.topic}<small className="muted"> {e.channel}</small></span>
-                    <button className="secondary" onClick={() => fromIdea(e)} disabled={busy} aria-label={tx("Draft post: {v0}", { v0: e.topic })}>{tx("Draft")}</button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <PostChat business={business} channels={channels} onCreated={refresh} />
-          {error && <p role="alert" className="error">{error}</p>}
-          {posts.length === 0 ? <Empty icon="pen" title={tx("No posts yet")}>{tx("Describe what you want above and the AI will research and write a draft.")}</Empty> : [...posts].reverse().map((p) => <PostCard key={p.id} post={p} onChange={() => void refresh()} onReview={() => setReviewId(p.id)} />)}
-        </div>
-        <aside className="card live">
-          <div className="card-head"><h3><Icon name="bot" />{tx("Live progress")}</h3></div>
-          {!latest ? (
-            <p className="muted">{tx("Send a request and the agents get to work. Their progress shows here.")}</p>
-          ) : (
-            <ul className="live-list">
-              {PROGRESS_LINES.map((t, i) => {
-                const state = i < stage ? "done" : i === stage && WORKING.has(latest.status) ? "run" : i === stage && latest.status === "failed" ? "fail" : "todo";
-                return (
-                  <li key={t} className={state}>
-                    <span className="live-ico">
-                      {state === "done" ? <Icon name="check" size={11} /> : state === "run" ? <span className="spinner small" /> : state === "fail" ? "!" : <span className="circle" />}
-                    </span>
-                    {tx(t)}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <div className="live-note"><Icon name="wand" size={14} /><span>{tx("The agents research, write and review in three rounds. Progress updates automatically.")}</span></div>
-        </aside>
-      </div>
-    </>
-  );
+  const created = async (post: Post) => { onOpenPost(post.id); await refresh(); };
+  const fromIdea = async (entry: CalendarEntry) => { const post = await run(() => postsApi.requestPost(business.id, `${entry.topic} (${entry.pillar})`, { channel: entry.channel })); if (post) await created(post); };
+  const posts = [...d.posts].reverse().filter(post => filter === "all" || filter === "active" && WORKING.has(post.status) || filter === post.status);
+  return <>
+    <div className="page-title row"><div><span className="eyebrow overline">mysm / {tx("Create with context")}</span><h2>{tx("Content Studio")}</h2><p className="muted">{tx("A brief becomes a considered draft. Watch every saved step along the way.")}</p></div><span className="studio-method">{tx("One brief. Three review rounds. Your final say.")}</span></div>
+    <div className="studio-request-grid"><section className="card request-surface"><PostChat business={business} channels={d.strategy.strategy.channels} onCreated={created} /></section><aside className="brief-context"><section className="context-summary"><span className="eyebrow">{tx("Already in the brief")}</span><h3 dir="auto">{business.name}</h3><p dir="auto">{d.strategy.strategy.positioning}</p><dl><div><dt>{tx("Target audience")}</dt><dd dir="auto">{d.profile?.audience}</dd></div><div><dt>{tx("Tone")}</dt><dd dir="auto">{d.profile?.tone.join(" · ")}</dd></div></dl><p className="muted small">{tx("Your business profile and approved strategy are included automatically.")}</p></section>
+      <section className="calendar-ideas"><div className="card-head"><h3>{tx("From your calendar")}</h3><Icon name="cal" size={16} /></div>{d.calendar.length ? d.calendar.slice(0, 5).map(entry => <article key={entry.id} className="calendar-idea"><span className="eyebrow">{entry.date} · {tx(entry.channel)}</span><h4 dir="auto">{entry.topic}</h4><p className="muted small" dir="auto">{entry.pillar}</p><button className="link" disabled={busy} onClick={() => void fromIdea(entry)} aria-label={tx("Draft post: {v0}", { v0: entry.topic })}>{tx("Use this idea")}<Icon name="arrow" size={13} /></button></article>) : <p className="muted">{tx("Generate your calendar to fill this.")}</p>}</section></aside></div>
+    {error && <p className="error" role="alert">{error}</p>}
+    <section className="card"><div className="card-head"><div><span className="eyebrow">{tx("The working collection")}</span><h3>{tx("Your content requests")}</h3></div><select className="compact-select" aria-label={tx("Filter content")} value={filter} onChange={event => setFilter(event.target.value)}><option value="all">{tx("All content")}</option><option value="active">{tx("Active generations")}</option><option value="draft_ready">{tx("Ready for review")}</option><option value="failed">{tx("Failed")}</option></select></div>{posts.length ? <div className="table-wrap"><table className="records-table"><thead><tr><th>{tx("Content request")}</th><th>{tx("Platform")}</th><th>{tx("Status")}</th><th>{tx("Open")}</th></tr></thead><tbody>{posts.map(post => <tr key={post.id}><td><button className="link" onClick={() => onOpenPost(post.id)}>{post.request}</button>{post.content && <small className="record-subtitle" dir="auto">{post.content.headline}</small>}</td><td>{post.channel ? tx(post.channel) : "—"}</td><td><PostStatus status={post.status} /></td><td><button className="secondary" onClick={() => onOpenPost(post.id)}>{WORKING.has(post.status) ? tx("Watch generation") : tx("Inspect")}</button></td></tr>)}</tbody></table></div> : <Empty icon="pen" title={tx("No content to show")}><p>{tx("Start with a brief. No caption writing required.")}</p></Empty>}</section>
+  </>;
 }

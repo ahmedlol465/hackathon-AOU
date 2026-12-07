@@ -1,5 +1,7 @@
+import { studioArabic } from "./studio-messages";
 // Canonical English keys. User content and API enum values stay unchanged.
 export const ar: Record<string, string> = {
+  ...studioArabic,
   "The selected time is a reminder. Publishing still requires a manual action.": "الموعد المحدد للتذكير. النشر ما زال يحتاج إلى إجراء يدوي.",
   "x": "إكس", "youtube": "يوتيوب", "email": "البريد الإلكتروني", "whatsapp": "واتساب", "blog": "المدونة",
   "#winter #coffee": "#شتاء #قهوة",
@@ -311,8 +313,8 @@ export const ar: Record<string, string> = {
   "All personas reviewed the same version before it was revised.": "راجعت جميع الشخصيات النسخة نفسها قبل تعديلها.",
   "Review incomplete": "المراجعة غير مكتملة",
   "Needs improvement": "يحتاج إلى تحسين",
-  "Clarity": "الوضوح",
-  "Relevance": "الملاءمة",
+  "Clarity": "وضوح الرسالة",
+  "Relevance": "ملاءمة المحتوى",
   "Trust": "الثقة",
   "Cultural review": "المراجعة الثقافية",
   "Unavailable": "غير متاح",

@@ -5,6 +5,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
+import { transferableAbortController } from "node:util";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../api/src/app.js";
 import { MockImageProvider } from "../../api/src/providers/images.js";
@@ -40,7 +41,14 @@ beforeAll(async () => { setLocale("en");
   const app = createApp({ store, config: { port: 0, jwtSecret: "test-secret-test-secret" }, llm, queue: { enqueue: async (id) => { setTimeout(() => void handler(id), 50); } }, images: new MockImageProvider() });
   server = await new Promise<Server>((r) => { const s = app.listen(0, () => r(s)); });
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => realFetch(`${base}${String(url).replace(/^\/api/, "")}`, init));
+  // jsdom's AbortSignal and Node fetch belong to different realms. Bridge cancellation rather than dropping it.
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    const signal = init?.signal;
+    const controller = signal ? transferableAbortController() : null;
+    const abort = () => controller?.abort(signal?.reason);
+    if (signal?.aborted) abort(); else signal?.addEventListener("abort", abort, { once: true });
+    return realFetch(`${base}${String(url).replace(/^\/api/, "")}`, { ...init, signal: controller?.signal }).finally(() => signal?.removeEventListener("abort", abort));
+  });
   URL.createObjectURL = () => "blob:test";
   URL.revokeObjectURL = () => undefined;
 });
@@ -92,27 +100,29 @@ describe("web app, end to end against the real API", () => {
     await u.click(screen.getByRole("button", { name: "Approve calendar" }));
 
     expect(await screen.findByText("From your calendar")).toBeInTheDocument();
-    await u.type(await screen.findByLabelText("Post topic"), "Announce the winter menu");
-    await u.click(screen.getByRole("button", { name: "Send" }));
-    await u.click(await screen.findByRole("button", { name: "Post now" }));
-    await u.click(await screen.findByRole("button", { name: "instagram" }));
-    let card = await screen.findByTestId("post");
-    expect(await within(card).findByText("Warm winter", {}, { timeout: 8000 })).toBeInTheDocument();
+    await u.type(await screen.findByLabelText("Content brief"), "Announce the winter menu");
+    await u.selectOptions(screen.getByLabelText("Target platform"), "instagram");
+    await u.click(screen.getByRole("button", { name: "Generate content" }));
+    expect(await screen.findByTestId("generation-workspace")).toBeInTheDocument();
+    let card = await screen.findByTestId("post", {}, { timeout: 8000 });
+    expect((await within(card).findAllByText("Warm winter", {}, { timeout: 8000 })).length).toBeGreaterThan(0);
     expect(within(card).getByText("Ready for review")).toBeInTheDocument();
-    await u.click(within(card).getByRole("button", { name: "Review" }));
+    await u.click(screen.getByRole("tab", { name: "Generation history" }));
     expect(await screen.findByText((_, element) => element?.tagName === "SUMMARY" && /Attempt 1.*completed/.test(element.textContent ?? ""))).toBeInTheDocument();
+    await u.click(screen.getByRole("tab", { name: "Human review" }));
     await u.click(screen.getByRole("button", { name: "Regenerate" }));
     await u.type(screen.getByLabelText("Regeneration feedback"), "Make the benefit more specific");
     await u.click(screen.getByRole("button", { name: "Regenerate with feedback" }));
+    await waitFor(() => expect(screen.getByLabelText("Generation attempt").querySelectorAll("option")).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId("post")).toHaveTextContent("Ready for review"), { timeout: 8000 });
     card = screen.getByTestId("post");
-    await u.click(within(card).getByRole("button", { name: "Review" }));
+    await u.click(screen.getByRole("tab", { name: "Generation history" }));
     expect(await screen.findByText((_, element) => element?.tagName === "SUMMARY" && /Attempt 2.*completed/.test(element.textContent ?? ""))).toBeInTheDocument();
     expect(screen.getByText("Make the benefit more specific")).toBeInTheDocument();
-    await u.click(screen.getByRole("button", { name: "Back to studio" }));
+    await u.click(screen.getByRole("tab", { name: "Human review" }));
     card = screen.getByTestId("post");
     await u.click(within(card).getByRole("button", { name: "Generate image" }));
-    expect(await within(card).findByAltText("Generated marketing visual")).toBeInTheDocument();
+    expect((await within(card).findAllByAltText("Generated marketing visual")).length).toBeGreaterThan(0);
     await u.click(within(card).getByRole("button", { name: "Approve image" }));
     await waitFor(() => expect(within(card).getByText("approved")).toBeInTheDocument());
     await u.click(within(card).getByRole("button", { name: "Approve post" }));
@@ -121,7 +131,7 @@ describe("web app, end to end against the real API", () => {
     // publish (manual mode), then record results. Query fresh each step: the publish
     // refresh can replace the card node, so a held reference goes stale.
     await u.click(within(card).getByRole("button", { name: "Publish" }));
-    expect(await screen.findByText("Published")).toBeInTheDocument();
+    expect((await screen.findAllByText("Published")).length).toBeGreaterThan(0);
     await waitFor(() => expect(screen.getByLabelText("Reach")).toBeInTheDocument());
     await u.type(screen.getByLabelText("Reach"), "1200");
     await u.type(screen.getByLabelText("Likes"), "80");
@@ -133,7 +143,7 @@ describe("web app, end to end against the real API", () => {
     // analytics shows the real numbers
     await u.click(screen.getByRole("button", { name: /Analytics/ }));
     expect(await screen.findByText("Top posts")).toBeInTheDocument();
-    expect(await screen.findByText("Announce the winter menu")).toBeInTheDocument();
+    expect(await within(screen.getByRole("main")).findByText("Announce the winter menu")).toBeInTheDocument();
     expect(screen.getByText("1,200")).toBeInTheDocument();
     expect(screen.getByText("Posts measured")).toBeInTheDocument();
   }, 40_000);

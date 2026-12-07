@@ -82,6 +82,7 @@ export const calendarEntries = pgTable("calendar_entries", {
   pillar: text("pillar").notNull(),
   topic: text("topic").notNull(),
   status: text("status").notNull().default("draft"),
+  usedByPostId: uuid("used_by_post_id"),
 });
 
 export const posts = pgTable("posts", {

@@ -171,6 +171,12 @@ export class MemoryStore implements Store {
     this.entries.push(made);
     return { ...made };
   }
+  async markEntryUsed(id: string, postId: string) {
+    const e = this.entries.find((x) => x.id === id);
+    if (!e) return null;
+    e.usedByPostId = postId;
+    return { ...e };
+  }
   async deleteEntry(id: string) {
     const before = this.entries.length;
     this.entries = this.entries.filter((e) => e.id !== id);

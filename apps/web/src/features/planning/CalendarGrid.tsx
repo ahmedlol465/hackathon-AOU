@@ -17,6 +17,9 @@ interface Month { y: number; m: number }
 const parseMonth = (iso: string): Month => ({ y: Number(iso.slice(0, 4)), m: Number(iso.slice(5, 7)) - 1 });
 const shift = (v: Month, by: number): Month => { const t = v.m + by; return { y: v.y + Math.floor(t / 12), m: ((t % 12) + 12) % 12 }; };
 
+/** The X on a planned idea that already became a post. */
+const UsedMark = () => <span className="cal-used" aria-hidden="true"><Icon name="close" size={10} /></span>;
+
 function MonthGrid({ entries, view, onSelectDay }: { entries: CalendarEntry[]; view: Month; onSelectDay?: (date: string) => void }) {
   const daysInMonth = new Date(Date.UTC(view.y, view.m + 1, 0)).getUTCDate();
   const offset = new Date(Date.UTC(view.y, view.m, 1)).getUTCDay();
@@ -49,8 +52,9 @@ function MonthGrid({ entries, view, onSelectDay }: { entries: CalendarEntry[]; v
             >
               <span className="day-num">{cell.num}</span>
               {items.map((e) => (
-                <span key={e.id} className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}`} title={`${e.topic} (${e.channel})`}>
+                <span key={e.id} className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}${e.usedByPostId ? " used" : ""}`} title={`${e.topic} (${e.channel})${e.usedByPostId ? ` - ${t("used in a post")}` : ""}`}>
                   {e.topic}
+                  {e.usedByPostId && <UsedMark />}
                 </span>
               ))}
             </div>
@@ -96,8 +100,9 @@ function WeekGrid({ entries, week, onSelectDay }: { entries: CalendarEntry[]; we
             >
               <span className="day-num">{DAY_NAME(date)} {Number(date.slice(8, 10))}</span>
               {items.map((e) => (
-                <span key={e.id} className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}`} title={`${e.topic} (${e.channel}, ${e.pillar})`}>
+                <span key={e.id} className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}${e.usedByPostId ? " used" : ""}`} title={`${e.topic} (${e.channel}, ${e.pillar})${e.usedByPostId ? ` - ${t("used in a post")}` : ""}`}>
                   {e.topic}
+                  {e.usedByPostId && <UsedMark />}
                 </span>
               ))}
             </div>
@@ -117,6 +122,7 @@ function ListView({ entries }: { entries: CalendarEntry[] }) {
           <span className="idea-date">{e.date}</span>
           <span className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}`}>{e.channel}</span>
           <span className="plan-list-topic">{e.topic}<small className="muted"> {e.pillar}</small></span>
+          {e.usedByPostId && <span className="badge">{t("used in a post")}</span>}
           <span className={e.status === "approved" ? "badge ok" : "badge warn"}>{t(e.status === "approved" ? "Approved" : "Draft")}</span>
         </li>
       ))}

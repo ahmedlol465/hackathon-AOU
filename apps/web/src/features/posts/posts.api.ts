@@ -3,7 +3,7 @@ import { json } from "../../shared/api/http";
 
 export const postsApi = {
   posts: (bid: string) => json<Post[]>("GET", `/businesses/${bid}/posts`),
-  requestPost: (bid: string, request: string, opts?: { channel?: string; publishAt?: string; evidence?: AudienceEvidence[] }) => json<Post>("POST", `/businesses/${bid}/posts`, { request, ...opts }),
+  requestPost: (bid: string, request: string, opts?: { channel?: string; publishAt?: string; entryId?: string; evidence?: AudienceEvidence[] }) => json<Post>("POST", `/businesses/${bid}/posts`, { request, ...opts }),
   post: (id: string, signal?: AbortSignal) => json<Post>("GET", `/posts/${id}`, undefined, signal),
   reviewPost: (id: string, action: "approve" | "reject") => json<Post>("POST", `/posts/${id}/${action}`),
   retryPost: (id: string) => json<Post>("POST", `/posts/${id}/retry`),

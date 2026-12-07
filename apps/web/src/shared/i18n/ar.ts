@@ -500,6 +500,7 @@ export const AR: Record<string, string> = {
   "Writing and combining": "الكتابة وتجميع الأفكار",
   "Reviewing audience feedback and cultural fit": "مراجعة آراء الجمهور والملاءمة الثقافية",
   "From your calendar": "من الكالندر بتاعك",
+  "used in a post": "اتعمل عنه بوست",
   "One click drafts the post": "كليك واحد يعمل مسودة البوست",
   "Draft": "مسودة",
   "Draft post: {v0}": "إنشاء مسودة: {v0}",

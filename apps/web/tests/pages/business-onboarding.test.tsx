@@ -114,6 +114,23 @@ describe("business onboarding page", () => {
     expect(screen.getByText("1 answered")).toBeInTheDocument();
   });
 
+  it("edits the brand profile before the experience is created", async () => {
+    vi.spyOn(businessApi, "profile").mockResolvedValue(profile);
+    const update = vi.spyOn(businessApi, "updateProfile").mockResolvedValue({ ...profile, audience: "students in Cairo" });
+    vi.spyOn(businessApi, "graph").mockResolvedValue(graph);
+    page();
+
+    const u = userEvent.setup();
+    await screen.findByTestId("profile");
+    await u.click(screen.getByRole("button", { name: "Edit" }));
+    const audience = screen.getByLabelText("Audience");
+    await u.clear(audience);
+    await u.type(audience, "students in Cairo");
+    await u.click(screen.getByRole("button", { name: "Save profile" }));
+
+    expect(update).toHaveBeenCalledWith("biz-1", expect.objectContaining({ audience: "students in Cairo" }));
+  });
+
   it("shows the profile and what the AI knows once onboarding is done", async () => {
     vi.spyOn(businessApi, "profile").mockResolvedValue(profile);
     vi.spyOn(businessApi, "graph").mockResolvedValue(graph);

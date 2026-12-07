@@ -35,3 +35,10 @@ label{display:block;font-size:12px;font-weight:600;margin-block:12px 5px}input,t
 .finishing-card h3{margin:0 0 4px}
 .finishing-card p{margin:0}
 @keyframes toast-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+/* Creating the experience: a bar that moves while the model writes, so the wait is visible. */
+.creating-progress{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-block:20px}
+.creating-progress>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#b7d36b,#e3c95f,#8fb3e0,#b7d36b);background-size:300% 100%;animation:creating-shimmer 3s linear infinite;transition:width .35s ease}
+.creating-art{animation:creating-glow 5s ease-in-out infinite}
+@keyframes creating-shimmer{from{background-position:0 0}to{background-position:300% 0}}
+@keyframes creating-glow{0%,100%{filter:hue-rotate(0deg)}50%{filter:hue-rotate(35deg)}}

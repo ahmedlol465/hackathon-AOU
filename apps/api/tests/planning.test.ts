@@ -62,6 +62,20 @@ describe("strategy + calendar", () => {
     expect((await request(app).post(`/businesses/${biz.id}/calendar/approve`).set(a)).status).toBe(409);
   });
 
+  it("lets the owner correct the profile until the strategy is approved", async () => {
+    const { app, a, biz } = await setup();
+    const put = (body: object) => request(app).put(`/businesses/${biz.id}/profile`).set(a).send(body);
+    const body = { summary: "s2", audience: "students", tone: ["warm"], valueProps: ["fresh"], competitors: [], goals: ["grow"], colors: [] };
+    const ok = await put(body);
+    expect(ok.status).toBe(200);
+    expect((await request(app).get(`/businesses/${biz.id}/profile`).set(a)).body.audience).toBe("students");
+    expect((await put({ summary: "only a summary" })).status).toBe(400);
+
+    await request(app).post(`/businesses/${biz.id}/strategy`).set(a);
+    await request(app).post(`/businesses/${biz.id}/strategy/approve`).set(a);
+    expect((await put({ ...body, summary: "s3" })).status).toBe(409);
+  });
+
   it("needs a profile first; other users get 404", async () => {
     const { app, a, b, biz } = await setup(false);
     expect((await request(app).post(`/businesses/${biz.id}/strategy`).set(a)).body.error).toBe("interview_required");

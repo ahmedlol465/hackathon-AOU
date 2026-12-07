@@ -110,7 +110,7 @@ export interface StoredEmbedding { id: string; businessId: string; kind: string;
 
 export type IdentityStore = Pick<StorageMethods, "createUser" | "findUserByEmail">;
 export type AccountStore = Pick<StorageMethods, "findUserByEmail" | "getUser" | "updatePassword" | "createAuthToken" | "consumeAuthToken" | "deleteAuthTokens" | "markEmailVerified" | "getEmailVerifiedAt">;
-export type BusinessStore = Pick<StorageMethods, "createBusiness" | "listBusinesses" | "getBusiness" | "createSession" | "getSession" | "saveSession" | "saveGraph" | "getGraph" | "saveProfile" | "getProfile">;
+export type BusinessStore = Pick<StorageMethods, "createBusiness" | "listBusinesses" | "getBusiness" | "createSession" | "getSession" | "saveSession" | "saveGraph" | "getGraph" | "saveProfile" | "getProfile" | "getStrategy">;
 export type PlanningStore = Pick<StorageMethods, "saveStrategy" | "getStrategy" | "replaceCalendar" | "listCalendar" | "getEntry" | "updateEntry" | "approveCalendar">;
 export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPosts" | "updatePost">;
 /** What scheduled publishing needs: the due queue and the failure counter. */

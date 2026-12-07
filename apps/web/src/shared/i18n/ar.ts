@@ -82,6 +82,7 @@ export const AR: Record<string, string> = {
   "All saved results loaded": "تم تحميل النتائج المحفوظة",
   "Following latest": "متابعة الأحدث مفعّلة",
   "Follow latest": "متابعة الأحدث",
+  "Keeps this view on the newest generation attempt and round. Turn it off to pin what you are looking at.": "بتخلّي الشاشة على أحدث محاولة توليد وأحدث جولة. اقفلها تثبّت اللي بتشوفه دلوقتي.",
   "Keep working elsewhere": "المتابعة في شاشة أخرى",
   "Connection interrupted. Saved results stay visible; reconnecting safely.": "انقطع الاتصال. تظل النتائج المحفوظة ظاهرة أثناء إعادة الاتصال.",
   "Retry saved attempt": "استكمال المحاولة المحفوظة",

@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { setToken, setUser } from "../../shared/auth/session";
-import { errorMessage } from "../../shared/api/http";
 import { useAction } from "../../shared/hooks/useAction";
 import { Icon } from "../../shared/ui";
 import { authApi } from "./auth.api";

@@ -8,7 +8,6 @@ import { Icon, Loading } from "../../shared/ui";
 import { Locked } from "../../shared/ui/Locked";
 import { t } from "../../shared/i18n";
 import { CalendarCard, nextMonday } from "./CalendarGrid";
-import { EntriesCard } from "./Entries";
 
 /** Shown when the strategy is approved but no calendar exists yet (or auto-planning failed). */
 function CalendarSetup({ planning, error, onPlan }: { planning: boolean; error: string | null; onPlan: (start: string, weeks: number) => Promise<void> }) {
@@ -38,6 +37,8 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
   const { busy, error, run } = useAction();
   const [planning, setPlanning] = useState(false);
   const [calError, setCalError] = useState<string | null>(null);
+  const [start, setStart] = useState(nextMonday());
+  const [weeks, setWeeks] = useState(4);
 
   if (!d.loaded) return <Loading />;
   if (!d.profile) return <Locked d={d} need="profile" title="Your plan" go={go} />;
@@ -47,10 +48,10 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
 
   const generateStrategy = async () => { if (await run(() => planningApi.makeStrategy(business.id))) await refresh(); };
 
-  const planCalendar = async (start: string, weeks: number) => {
+  const planCalendar = async (startDate: string, length: number) => {
     setCalError(null);
     setPlanning(true);
-    try { await planningApi.makeCalendar(business.id, start, weeks); await refresh(); }
+    try { await planningApi.makeCalendar(business.id, startDate, length); await refresh(); }
     catch (e) { setCalError(e instanceof Error ? e.message : t("Could not plan the calendar")); }
     finally { setPlanning(false); }
   };
@@ -80,6 +81,8 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
     [t("Content pillars"), st.pillars.map((p) => p.name).join(", ")],
   ];
 
+  const approveCalendar = async () => { if (await run(() => planningApi.approveCalendar(business.id))) { await refresh(); go("studio"); } };
+
   return (
     <>
       <div className="page-title row">
@@ -105,7 +108,22 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
       <div className="plan-grid">
         <div className="plan-cal">
           {entries.length > 0 ? (
-            <CalendarCard entries={entries} />
+            <CalendarCard
+              entries={entries}
+              actions={approved ? <span className="badge ok">{t("approved")}</span> : (
+                <>
+                  <button onClick={approveCalendar} disabled={busy || planning}>{t("Approve calendar")}</button>
+                  <details className="more cal-replan">
+                    <summary>{t("Regenerate")}</summary>
+                    <div className="inline">
+                      <label>{t("Start date")}<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+                      <label>{t("Weeks")}<select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select></label>
+                      <button className="secondary" onClick={() => void planCalendar(start, weeks)} disabled={busy || planning}>{t(planning ? "Planning..." : "Regenerate")}</button>
+                    </div>
+                  </details>
+                </>
+              )}
+            />
           ) : s.status === "approved" ? (
             <CalendarSetup planning={planning} error={calError} onPlan={planCalendar} />
           ) : (
@@ -142,7 +160,6 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
           </dl>
         </div>
       </div>
-      {entries.length > 0 && <EntriesCard business={business} entries={entries} strategy={st} refresh={refresh} go={go} />}
     </>
   );
 }

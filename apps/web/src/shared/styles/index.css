@@ -42,3 +42,9 @@ label{display:block;font-size:12px;font-weight:600;margin-block:12px 5px}input,t
 .creating-art{animation:creating-glow 5s ease-in-out infinite}
 @keyframes creating-shimmer{from{background-position:0 0}to{background-position:300% 0}}
 @keyframes creating-glow{0%,100%{filter:hue-rotate(0deg)}50%{filter:hue-rotate(35deg)}}
+
+/* Calendar toolbar: approve and replan live with the calendar, not in a separate table. */
+.cal-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-inline-start:auto}
+.cal-actions button{margin:0}
+.cal-replan summary{cursor:pointer;font-size:12px;color:var(--accent)}
+.cal-replan .inline{margin-top:10px;min-width:260px}

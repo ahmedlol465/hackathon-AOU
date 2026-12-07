@@ -113,53 +113,45 @@ describe("calendar views", () => {
   });
 });
 
-describe("calendar entries card", () => {
-  const card = (entries = [entry()]) => {
+describe("calendar actions", () => {
+  const calendar = (entries = [entry()]) => {
     const refresh = vi.fn(async () => undefined);
     const go = vi.fn();
     render(<Plan business={business} d={data({ calendar: entries })} refresh={refresh} go={go} />);
     return { refresh, go };
   };
 
-  it("edits a draft entry and saves it", async () => {
-    const edit = vi.spyOn(planningApi, "editEntry").mockResolvedValue(entry({ topic: "Meet our head roaster" }));
-    const { refresh } = card();
-    const u = userEvent.setup();
-    await u.click(screen.getByRole("button", { name: "Edit" }));
-    const topic = screen.getByLabelText("Topic");
-    await u.clear(topic);
-    await u.type(topic, "Meet our head roaster");
-    await u.click(screen.getByRole("button", { name: "Save" }));
-    expect(edit).toHaveBeenCalledWith("e1", { topic: "Meet our head roaster", date: "2026-12-07", channel: "instagram", pillar: "Beans" });
-    expect(refresh).toHaveBeenCalled();
-  });
-
-  it("keeps approved entries read-only", () => {
-    card([entry({ status: "approved" })]);
+  it("has no separate all-entries table any more", () => {
+    calendar();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    expect(screen.getAllByText("approved").length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Approve calendar" })).not.toBeInTheDocument();
   });
 
-  it("approves the whole calendar and hands off to the studio", async () => {
+  it("approves the whole calendar from the calendar and hands off to the studio", async () => {
     const approve = vi.spyOn(planningApi, "approveCalendar").mockResolvedValue({ approved: 2 });
-    const { go, refresh } = card([entry({ id: "e1" }), entry({ id: "e2" })]);
+    const { go, refresh } = calendar([entry({ id: "e1" }), entry({ id: "e2" })]);
     await userEvent.setup().click(screen.getByRole("button", { name: "Approve calendar" }));
     expect(approve).toHaveBeenCalledWith("biz-1");
     expect(refresh).toHaveBeenCalled();
     expect(go).toHaveBeenCalledWith("studio");
   });
 
-  it("replans with a different start date and length", async () => {
+  it("replans with a different start date and length from the calendar", async () => {
     const plan = vi.spyOn(planningApi, "makeCalendar").mockResolvedValue([entry()]);
-    card();
+    calendar();
     const u = userEvent.setup();
-    await u.click(screen.getByText("Change start date or length before replanning"));
+    await u.click(screen.getByText("Regenerate", { selector: "summary" }));
     const start = screen.getByLabelText("Start date");
     await u.clear(start);
     await u.type(start, "2027-01-04");
     await u.selectOptions(screen.getByLabelText("Weeks"), "2");
     await u.click(screen.getByRole("button", { name: "Regenerate" }));
     await waitFor(() => expect(plan).toHaveBeenCalledWith("biz-1", "2027-01-04", 2));
+  });
+
+  it("keeps an approved calendar read-only apart from the days themselves", () => {
+    calendar([entry({ status: "approved" })]);
+    expect(screen.queryByRole("button", { name: "Approve calendar" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("approved").length).toBeGreaterThan(0);
   });
 });

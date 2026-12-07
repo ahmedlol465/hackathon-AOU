@@ -1,6 +1,6 @@
 import { planningApi } from "./planning.api";
 import { useState } from "react";
-import type { Business } from "@aou/shared";
+import type { Business, CalendarEntry, Post } from "@aou/shared";
 
 import type { BizData, Page } from "../../shared/model/workspace";
 import { useAction } from "../../shared/hooks/useAction";
@@ -10,6 +10,47 @@ import { t } from "../../shared/i18n";
 import { CalendarCard, nextMonday } from "./CalendarGrid";
 import { StrategyEditor } from "./StrategyEditor";
 import { DayDrawer } from "./DayDrawer";
+
+const mondayOf = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * How many posts each week of the plan holds. When the business has recorded results the
+ * pace came from them; without results it is the strategy's rate, and it says so instead of
+ * showing empty numbers.
+ */
+function PaceStrip({ entries, posts, base }: { entries: CalendarEntry[]; posts: Post[]; base: number }) {
+  const planned = new Map<string, number>();
+  for (const entry of entries) planned.set(mondayOf(entry.date), (planned.get(mondayOf(entry.date)) ?? 0) + 1);
+  const published = new Map<string, number>();
+  for (const post of posts) {
+    if (!post.publishedAt) continue;
+    const week = mondayOf(post.publishedAt.slice(0, 10));
+    published.set(week, (published.get(week) ?? 0) + 1);
+  }
+  const measured = posts.some((post) => post.status === "published");
+  return (
+    <section className="card pace-strip" aria-label={t("Weekly pace")}>
+      <div className="card-head">
+        <div><span className="eyebrow overline">{t("Weekly pace")}</span>
+          <p className="muted small">{measured ? t("Pace follows the results you recorded.") : t("Your strategy's plan of {n} a week, not measured results yet.", { n: base })}</p>
+        </div>
+      </div>
+      <ul>
+        {[...planned].sort(([a], [b]) => a.localeCompare(b)).map(([week, count]) => (
+          <li key={week}>
+            <span className="pace-week">{new Date(`${week}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" })}</span>
+            <strong>{t("{n} planned", { n: count })}</strong>
+            {published.get(week) ? <span className="muted small">{t("{n} published", { n: published.get(week)! })}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /** Shown when the strategy is approved but no calendar exists yet (or auto-planning failed). */
 function CalendarSetup({ planning, error, onPlan }: { planning: boolean; error: string | null; onPlan: (start: string, weeks: number) => Promise<void> }) {
@@ -111,6 +152,7 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
       {error && <p role="alert" className="error">{error}</p>}
       <div className="plan-grid">
         <div className="plan-cal">
+          {entries.length > 0 && <PaceStrip entries={entries} posts={d.posts} base={st.postsPerWeek} />}
           {entries.length > 0 ? (
             <CalendarCard
               entries={entries}

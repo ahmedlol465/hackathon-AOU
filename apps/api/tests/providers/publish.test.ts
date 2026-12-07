@@ -75,7 +75,7 @@ describe("MetaPublisher request shapes (no live calls)", () => {
       url = String(u); isForm = init?.body instanceof FormData;
       return new Response(JSON.stringify({ id: "x", post_id: "page1_123" }), { status: 200 });
     });
-    const r = await p.publish({ content, channel: "facebook", images: [{ data: Buffer.from([1, 2]), mime: "image/png" }] });
+    const r = await p.publish({ content, channel: "facebook", images: [{ id: "img-1", data: Buffer.from([1, 2]), mime: "image/png" }] });
     expect(url).toBe("https://graph.facebook.com/v21.0/page1/photos?access_token=tok");
     expect(isForm).toBe(true);
     expect(r.externalUrl).toBe("https://www.facebook.com/page1_123");
@@ -98,7 +98,7 @@ describe("MetaPublisher request shapes (no live calls)", () => {
   it("instagram is explicit about the public-image-hosting requirement", async () => {
     const p = new MetaPublisher("instagram", { accessToken: "tok", igUserId: "ig1" }, async () => new Response("{}"));
     await expect(p.publish({ content, channel: "instagram", images: [] })).rejects.toThrow("approved image");
-    await expect(p.publish({ content, channel: "instagram", images: [{ data: Buffer.from([1]), mime: "image/png" }] })).rejects.toThrow("public media hosting");
+    await expect(p.publish({ content, channel: "instagram", images: [{ id: "img-1", data: Buffer.from([1]), mime: "image/png" }] })).rejects.toThrow("PUBLIC_MEDIA_BASE_URL not set");
   });
 });
 

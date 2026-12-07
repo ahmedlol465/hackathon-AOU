@@ -4,6 +4,7 @@ import type { BizData, Page } from "../../shared/model/workspace";
 import { Icon, Loading } from "../../shared/ui";
 import { GraphView } from "./GraphView";
 import { InterviewStep } from "./InterviewStep";
+import { t } from "../../shared/i18n";
 
 export function Business({ business, d, refresh, go }: { business: BusinessType; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
   const [answered, setAnswered] = useState(0);
@@ -21,14 +22,14 @@ export function Business({ business, d, refresh, go }: { business: BusinessType;
   return (
     <>
       <div className="page-title">
-        <h2>Business Onboarding</h2>
-        <p className="muted">Tell the AI about {business.name} once. It builds the strategy, calendar and posts from your answers.</p>
+        <h2>{t("Business Onboarding")}</h2>
+        <p className="muted">{t("Tell the AI about {name} once. It builds the strategy, calendar and posts from your answers.", { name: business.name })}</p>
       </div>
-      <ol className="onboard-steps" aria-label="Onboarding steps">
+      <ol className="onboard-steps" aria-label={t("Onboarding steps")}>
         {steps.map((s, i) => (
           <li key={s.label} className={s.state}>
             <span className="num">{s.state === "done" ? <Icon name="check" size={12} /> : i + 1}</span>
-            <span className="step-label">{s.label}</span>
+            <span className="step-label">{t(s.label)}</span>
             {i < steps.length - 1 && <i className="line" aria-hidden="true" />}
           </li>
         ))}
@@ -36,7 +37,7 @@ export function Business({ business, d, refresh, go }: { business: BusinessType;
       <div className="onboard-grid">
         <div className="onboard-art" aria-hidden="true">
           <Icon name="bot" size={84} />
-          <p>The AI interviews you, then builds your brand profile.</p>
+          <p>{t("The AI interviews you, then builds your brand profile.")}</p>
         </div>
         <InterviewStep business={business} hasProfile={hasProfile} onChanged={refresh} onContinue={() => go("creating")} onProgress={setAnswered} />
       </div>

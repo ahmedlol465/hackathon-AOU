@@ -6,3 +6,4 @@ export * from "./media.js";
 export * from "./learning.js";
 export * from "./knowledge-graph.js";
 export * from "./generation.js";
+export * from "./integrations.js";

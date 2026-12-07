@@ -23,6 +23,9 @@ const MESSAGES: Record<string, string> = {
   post_not_ready: "The post draft is not ready yet.",
   not_reviewable: "The post is not ready for review yet.",
   unauthorized: "Please sign in again.",
+  too_many_attempts: "Too many attempts. Wait a few minutes and try again.",
+  invalid_token: "This link is invalid or has expired. Request a new one.",
+  already_verified: "This email is already confirmed.",
 };
 export const errorMessage = (e: unknown) =>
   e instanceof ApiError ? MESSAGES[e.code] ?? `Something went wrong (${e.code}).` : "Network error. Is the API running?";

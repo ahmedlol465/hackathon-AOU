@@ -141,16 +141,66 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     await s.updateImageData("00000000-0000-0000-0000-000000000000", Buffer.from([1])); // no-op, no throw
   });
 
-  it("llm usage: log and list newest first", async () => {
-    const u = (n: number, ok = true) => ({
-      at: new Date(2026, 0, n).toISOString(), model: "m", promptTokens: n, completionTokens: null, latencyMs: n, ok, error: ok ? null : "boom",
+  it("scheduled publishing queue: only due approved posts, one claim at a time", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const b = await s.createBusiness(u.id, { name: "Scheduler", industry: "food" });
+    const due = await s.createPost(b.id, "due", "instagram", "2026-12-07T09:00:00.000Z");
+    const future = await s.createPost(b.id, "future", "instagram", "2027-01-01T00:00:00.000Z");
+    const draft = await s.createPost(b.id, "draft", "instagram", "2026-12-07T09:00:00.000Z");
+    const unscheduled = await s.createPost(b.id, "unscheduled", "instagram", null);
+    await s.updatePost(due.id, { status: "approved" });
+    await s.updatePost(future.id, { status: "approved" });
+    await s.updatePost(draft.id, { status: "draft_ready" });
+    await s.updatePost(unscheduled.id, { status: "approved" });
+
+    const now = "2026-12-08T00:00:00.000Z";
+    const claim = (claimId: string, extra = {}) => s.claimDuePosts({ claimId, now, ...extra });
+    expect((await claim("sweep-a")).map((p) => p.id)).toEqual([due.id]);
+    // The same post is not handed to a second sweep while the first still holds it.
+    expect(await claim("sweep-b")).toEqual([]);
+    // A claim left behind by a dead process expires and the post becomes available again.
+    expect((await claim("sweep-c", { claimTtlMs: 0 })).map((p) => p.id)).toEqual([due.id]);
+    await s.releasePostClaim(due.id, "sweep-c");
+    expect((await claim("sweep-d")).map((p) => p.id)).toEqual([due.id]);
+
+    expect(await s.bumpPublishAttempts(due.id)).toBe(1);
+    expect(await s.bumpPublishAttempts(due.id)).toBe(2);
+    expect(await claim("sweep-e", { maxAttempts: 2 })).toEqual([]);
+    expect((await claim("sweep-f", { maxAttempts: 3 })).map((p) => p.id)).toEqual([due.id]);
+    expect(await s.bumpPublishAttempts(due.id)).toBe(3);
+    expect(await claim("sweep-g")).toEqual([]);
+  });
+
+  it("rate limit counters are shared state, counted per key and window", async () => {
+    const first = await s.hitRateLimit("login:1.2.3.4", 60_000, "2026-12-07T09:00:00.000Z");
+    expect(first).toEqual({ count: 1, resetAt: "2026-12-07T09:01:00.000Z" });
+    expect((await s.hitRateLimit("login:1.2.3.4", 60_000, "2026-12-07T09:00:30.000Z")).count).toBe(2);
+    // Another limiter (its name is part of the key) and another client start at one.
+    expect((await s.hitRateLimit("register:1.2.3.4", 60_000, "2026-12-07T09:00:30.000Z")).count).toBe(1);
+    expect((await s.hitRateLimit("login:5.6.7.8", 60_000, "2026-12-07T09:00:30.000Z")).count).toBe(1);
+    // The window ends and the count starts again from one.
+    expect(await s.hitRateLimit("login:1.2.3.4", 60_000, "2026-12-07T09:01:00.000Z")).toEqual({ count: 1, resetAt: "2026-12-07T09:02:00.000Z" });
+  });
+
+  it("llm usage: logged per business and only visible to its owner", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const other = (await s.createUser({ email: "usage@x.com", name: "U", passwordHash: "h" }))!;
+    const mine = await s.createBusiness(u.id, { name: "Mine", industry: "food" });
+    const theirs = await s.createBusiness(other.id, { name: "Theirs", industry: "food" });
+    const record = (n: number, businessId: string, ok = true) => ({
+      at: new Date(2026, 0, n).toISOString(), model: "m", promptTokens: n, completionTokens: null, latencyMs: n, ok, error: ok ? null : "boom", businessId,
     });
-    await s.logUsage(u(1));
-    await s.logUsage(u(2, false));
-    const rows = await s.listUsage();
-    expect(rows.map((r) => r.latencyMs)).toEqual([2, 1]);
-    expect(rows[0]).toMatchObject({ model: "m", promptTokens: 2, completionTokens: null, ok: false, error: "boom" });
-    expect((await s.listUsage(1)).map((r) => r.latencyMs)).toEqual([2]);
+    await s.logUsage(record(1, mine.id));
+    await s.logUsage(record(2, mine.id, false));
+    await s.logUsage(record(3, theirs.id));
+
+    const mineRows = await s.listUsage(u.id);
+    expect(mineRows.map((r) => r.businessId)).toEqual([mine.id, mine.id]);
+    expect(mineRows[0]!.at).toBe(new Date(2026, 0, 2).toISOString()); // newest first
+    expect((await s.listUsage(u.id, { businessId: mine.id })).length).toBe(2);
+    // Another owner's usage is not in the answer, and an unattributed call belongs to nobody.
+    expect((await s.listUsage(other.id)).map((r) => r.businessId)).toEqual([theirs.id]);
+    expect(await s.listUsage(u.id, { businessId: theirs.id })).toEqual([]);
   });
 
   it("post publishing fields: publishedAt + externalUrl roundtrip", async () => {

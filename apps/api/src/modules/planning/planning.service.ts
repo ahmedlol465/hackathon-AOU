@@ -1,6 +1,7 @@
 import type { EntryPatch } from "@aou/shared";
 import { isUuid, ownedBusiness } from "../../core/access.js";
 import { aiOperation, AppError } from "../../core/errors.js";
+import { withBusiness } from "../../lib/usage-context.js";
 import { addDays, generateCalendar, generateStrategy } from "./ai/generate.js";
 import type { LLMProvider } from "../../providers/llm.js";
 import type { PlanningRepository } from "./planning.repository.js";
@@ -13,11 +14,11 @@ export function createPlanningService(repository: PlanningRepository, llm: LLMPr
       const profile = await repository.getProfile(businessId);
       if (!profile) throw new AppError(409, "interview_required");
       if ((await repository.getStrategy(businessId))?.status === "approved") throw new AppError(409, "strategy_approved");
-      return aiOperation(async () => {
+      return withBusiness(businessId, () => aiOperation(async () => {
         const strategy = await generateStrategy(llm, business, profile);
         await repository.saveStrategy(businessId, strategy, "draft");
         return { strategy, status: "draft" };
-      });
+      }));
     },
     async strategy(ownerId: string, businessId: string) {
       await ownedBusiness(repository, ownerId, businessId);
@@ -38,7 +39,7 @@ export function createPlanningService(repository: PlanningRepository, llm: LLMPr
       const strategy = await repository.getStrategy(businessId);
       if (strategy?.status !== "approved") throw new AppError(409, "strategy_not_approved");
       if ((await repository.listCalendar(businessId)).some((e) => e.status === "approved")) throw new AppError(409, "calendar_approved");
-      return aiOperation(async () => repository.replaceCalendar(businessId, await generateCalendar(llm, business, strategy.strategy, options.startDate, options.weeks)));
+      return withBusiness(businessId, () => aiOperation(async () => repository.replaceCalendar(businessId, await generateCalendar(llm, business, strategy.strategy, options.startDate, options.weeks))));
     },
     async calendar(ownerId: string, businessId: string) {
       await ownedBusiness(repository, ownerId, businessId);

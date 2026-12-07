@@ -9,3 +9,21 @@ export type RegisterInput = z.infer<typeof registerInput>;
 
 export const loginInput = z.object({ email: z.string().email(), password: z.string().min(1) });
 export type LoginInput = z.infer<typeof loginInput>;
+
+/** Asks for a reset link. The answer never says whether the address exists. */
+export const forgotPasswordInput = z.object({ email: z.string().email().max(254) });
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordInput>;
+
+export const resetPasswordInput = z.object({ token: z.string().min(10).max(200), password: z.string().min(8).max(128) });
+export type ResetPasswordInput = z.infer<typeof resetPasswordInput>;
+
+export const verifyEmailInput = z.object({ token: z.string().min(10).max(200) });
+export type VerifyEmailInput = z.infer<typeof verifyEmailInput>;
+
+/** What the signed-in user sees about their own account. */
+export interface Account {
+  id: string;
+  name: string;
+  email: string;
+  emailVerifiedAt: string | null;
+}

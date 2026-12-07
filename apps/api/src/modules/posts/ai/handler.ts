@@ -4,6 +4,7 @@ import type { EmbeddingProvider } from "../../../providers/embeddings.js";
 import type { LLMProvider } from "../../../providers/llm.js";
 import type { BusinessStore, LearningStore, PlanningStore, PostStore } from "../../../storage/index.js";
 import { buildPostGraph } from "./generation/graph.js";
+import { withBusiness } from "../../../lib/usage-context.js";
 import type { GenerationRepository, PostPatch } from "./generation/repository.js";
 import type { EvidenceCollector } from "./generation/evidence.js";
 export { buildPostGraph } from "./generation/graph.js";
@@ -53,7 +54,7 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
         }
         return { ...r, context, country: b.country ?? "unknown", request: post.request, channel: post.channel ?? st.strategy.channels[0]!, next: "evidence" as const };
       }, collector);
-      const out = (await graph.invoke({ run }, { recursionLimit: 40 })).run;
+      const out = (await withBusiness(post.businessId, () => graph.invoke({ run: run! }, { recursionLimit: 40 }))).run!;
       const content = out.drafts.at(-1)!.content;
       const first = out.drafts[0]!.content;
       await save({ ...out, status: "completed", error: null }, {

@@ -25,6 +25,8 @@ export interface UsageRecord {
   latencyMs: number;
   ok: boolean;
   error: string | null;
+  /** The business the call was made for, when the call site knew one. */
+  businessId?: string | null;
 }
 
 export class OpenAICompatibleProvider implements LLMProvider {

@@ -81,10 +81,25 @@ describe("business onboarding page", () => {
     await u.click(screen.getByRole("button", { name: "Send" }));
 
     expect(answer).toHaveBeenCalledWith("s1", "specialty coffee and pastries");
-    expect(await screen.findByTestId("profile")).toHaveTextContent("Cozy neighbourhood cafe");
+    expect(await screen.findByTestId("profile", undefined, { timeout: 4000 })).toHaveTextContent("Cozy neighbourhood cafe");
     expect(refresh).toHaveBeenCalled();
     await u.click(screen.getByRole("button", { name: "Create my experience" }));
     expect(go).toHaveBeenCalledWith("creating");
+  });
+
+  it("says the interview finished, then shows the profile with a notice when the scripted questions ran", async () => {
+    vi.spyOn(businessApi, "startInterview").mockResolvedValue({ sessionId: "s1", question: "What do you sell?", source: "scripted" });
+    vi.spyOn(businessApi, "answer").mockResolvedValue({ done: true, profile, source: "scripted" });
+    vi.spyOn(businessApi, "graph").mockResolvedValue(graph);
+    page({ profile: null, strategy: null, calendar: [] });
+
+    const u = userEvent.setup();
+    await u.type(await screen.findByLabelText("Your answer"), "specialty coffee");
+    await u.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText("Saving what you told the AI")).toBeInTheDocument();
+    expect(await screen.findByText(/Interview complete/, undefined, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText(/guided questions ran instead/)).toBeInTheDocument();
   });
 
   it("keeps the interview going when the profile is not finished yet", async () => {

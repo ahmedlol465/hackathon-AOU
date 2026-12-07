@@ -1,6 +1,39 @@
-export interface Config { port: number; jwtSecret: string; imageStorageDir?: string }
+export interface RateLimitRule { limit: number; windowMs: number }
+
+/** Login is guessed often; registration is abused for spam. Both are counted per IP address. */
+export const DEFAULT_RATE_LIMITS: { login: RateLimitRule; register: RateLimitRule } = {
+  login: { limit: 10, windowMs: 15 * 60_000 },
+  register: { limit: 20, windowMs: 60 * 60_000 },
+};
+
+export interface Config {
+  port: number;
+  jwtSecret: string;
+  imageStorageDir?: string;
+  /** Overrides for the auth rate limits; omitted fields fall back to DEFAULT_RATE_LIMITS. */
+  rateLimits?: { login?: RateLimitRule; register?: RateLimitRule };
+}
+
+const positive = (raw: string | undefined, fallback: number) => {
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
+};
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const jwtSecret = env.JWT_SECRET;
   if (!jwtSecret || jwtSecret.length < 16) throw new Error("JWT_SECRET must be set (16+ chars)");
-  return { port: Number(env.PORT ?? 3000), jwtSecret, imageStorageDir: env.IMAGE_STORAGE_DIR || undefined };
+  const login = {
+    limit: positive(env.LOGIN_RATE_LIMIT, DEFAULT_RATE_LIMITS.login.limit),
+    windowMs: positive(env.LOGIN_RATE_WINDOW_MINUTES, DEFAULT_RATE_LIMITS.login.windowMs / 60_000) * 60_000,
+  };
+  const register = {
+    limit: positive(env.REGISTER_RATE_LIMIT, DEFAULT_RATE_LIMITS.register.limit),
+    windowMs: positive(env.REGISTER_RATE_WINDOW_MINUTES, DEFAULT_RATE_LIMITS.register.windowMs / 60_000) * 60_000,
+  };
+  return {
+    port: Number(env.PORT ?? 3000),
+    jwtSecret,
+    imageStorageDir: env.IMAGE_STORAGE_DIR || undefined,
+    rateLimits: { login, register },
+  };
 }

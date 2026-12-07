@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Business } from "../../src/features/business/Business";
+import { BusinessList } from "../../src/features/business/BusinessList";
+import { GraphView } from "../../src/features/business/GraphView";
+import { businessApi } from "../../src/features/business/business.api";
+import { business, data, graph, profile } from "../support/fixtures";
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe("business list (onboarding entry)", () => {
+  it("explains the empty state and registers the first business with the sign-up form answers", async () => {
+    const created = vi.spyOn(businessApi, "createBusiness").mockResolvedValue({ ...business, id: "biz-9" });
+    const onCreated = vi.fn();
+    render(<BusinessList businesses={[]} onOpen={vi.fn()} onCreated={onCreated} />);
+
+    expect(screen.getByText("No business yet")).toBeInTheDocument();
+    const u = userEvent.setup();
+    await u.type(screen.getByLabelText("Business name"), "Cafe Luna");
+    await u.type(screen.getByLabelText("Industry"), "coffee");
+    await u.type(screen.getByLabelText(/What do you sell/), "specialty coffee");
+    await u.click(screen.getByRole("button", { name: "Register business" }));
+
+    expect(created).toHaveBeenCalledWith({ name: "Cafe Luna", industry: "coffee", intake: { offerings: "specialty coffee" } });
+    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: "biz-9" }));
+  });
+
+  it("lists existing businesses and opens the chosen one", async () => {
+    const onOpen = vi.fn();
+    render(<BusinessList businesses={[business, { ...business, id: "biz-2", name: "Roastery", industry: "retail" }]} onOpen={onOpen} onCreated={vi.fn()} />);
+    expect(screen.getByText("Roastery")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: /Cafe Luna/ }));
+    expect(onOpen).toHaveBeenCalledWith(business);
+  });
+
+  it("shows the server error instead of silently failing", async () => {
+    vi.spyOn(businessApi, "createBusiness").mockRejectedValue(new Error("offline"));
+    render(<BusinessList businesses={null} onOpen={vi.fn()} onCreated={vi.fn()} />);
+    const u = userEvent.setup();
+    await u.type(await screen.findByLabelText("Business name"), "Cafe");
+    await u.type(screen.getByLabelText("Industry"), "coffee");
+    await u.click(screen.getByRole("button", { name: "Register business" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Network error. Is the API running?");
+  });
+});
+
+describe("business onboarding page", () => {
+  const page = (over = {}) => {
+    const refresh = vi.fn(async () => undefined);
+    const go = vi.fn();
+    render(<Business business={business} d={data(over)} refresh={refresh} go={go} />);
+    return { refresh, go };
+  };
+
+  it("loads before deciding which step is active", () => {
+    render(<Business business={business} d={data({ loaded: false })} refresh={vi.fn()} go={vi.fn()} />);
+    expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
+  it("runs the interview, shows the finished profile and moves on to the experience", async () => {
+    vi.spyOn(businessApi, "startInterview").mockResolvedValue({ sessionId: "s1", question: "What do you sell?" });
+    const answer = vi.spyOn(businessApi, "answer").mockResolvedValue({ done: true, profile });
+    vi.spyOn(businessApi, "graph").mockResolvedValue(graph);
+    const { go, refresh } = page({ profile: null, strategy: null, calendar: [] });
+
+    expect(screen.getByRole("heading", { name: "Business Onboarding" })).toBeInTheDocument();
+    expect(await screen.findByText("What do you sell?")).toBeInTheDocument();
+
+    const u = userEvent.setup();
+    await u.type(screen.getByLabelText("Your answer"), "specialty coffee and pastries");
+    await u.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(answer).toHaveBeenCalledWith("s1", "specialty coffee and pastries");
+    expect(await screen.findByTestId("profile")).toHaveTextContent("Cozy neighbourhood cafe");
+    expect(refresh).toHaveBeenCalled();
+    await u.click(screen.getByRole("button", { name: "Create my experience" }));
+    expect(go).toHaveBeenCalledWith("creating");
+  });
+
+  it("keeps the interview going when the profile is not finished yet", async () => {
+    vi.spyOn(businessApi, "startInterview").mockResolvedValue({ sessionId: "s1", question: "Who buys from you?" });
+    vi.spyOn(businessApi, "answer").mockResolvedValue({ done: false, question: "What tone fits your brand?" });
+    page({ profile: null, strategy: null, calendar: [] });
+
+    const u = userEvent.setup();
+    await u.type(await screen.findByLabelText("Your answer"), "students");
+    await u.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("What tone fits your brand?")).toBeInTheDocument();
+    expect(screen.getByText("1 answered")).toBeInTheDocument();
+  });
+
+  it("shows the profile and what the AI knows once onboarding is done", async () => {
+    vi.spyOn(businessApi, "profile").mockResolvedValue(profile);
+    vi.spyOn(businessApi, "graph").mockResolvedValue(graph);
+    page();
+    expect(await screen.findByTestId("profile")).toHaveTextContent("Students and remote workers");
+    expect(await screen.findByText("What the AI knows")).toBeInTheDocument();
+    expect(screen.getByText("3 facts, 2 links")).toBeInTheDocument();
+    expect(screen.getByText("Sells")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Knowledge graph of your business" })).toBeInTheDocument();
+  });
+});
+
+describe("knowledge graph view", () => {
+  it("renders nothing when the graph cannot be loaded", async () => {
+    vi.spyOn(businessApi, "graph").mockRejectedValue(new Error("offline"));
+    const { container } = render(<GraphView businessId="biz-1" version={profile} />);
+    await waitFor(() => expect(businessApi.graph).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+  });
+});

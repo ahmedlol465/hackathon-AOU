@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/app/App";
+import { AppShell } from "../src/app/AppShell";
+import { businessApi } from "../src/features/business/business.api";
+import { planningApi } from "../src/features/planning/planning.api";
+import { postsApi } from "../src/features/posts/posts.api";
+import { setToken, setUser } from "../src/shared/auth/session";
+import { ApiError } from "../src/shared/api/http";
+import { business } from "./support/fixtures";
+
+beforeEach(() => localStorage.clear());
+afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
+
+const shell = (over: Partial<Parameters<typeof AppShell>[0]> = {}) => {
+  const onNavigate = vi.fn();
+  const onPickBusiness = vi.fn();
+  const signOut = vi.fn();
+  render(<AppShell businesses={[business]} current={business} page="dashboard" user={{ name: "Ann Lee", email: "ann@example.com" }} review={0}
+    onNavigate={onNavigate} onPickBusiness={onPickBusiness} signOut={signOut} {...over}><p>screen</p></AppShell>);
+  return { onNavigate, onPickBusiness, signOut };
+};
+
+describe("app shell", () => {
+  it("navigates with the sidebar and shows the signed-in account", async () => {
+    const { onNavigate, signOut } = shell();
+    expect(screen.getAllByText("Ann Lee").length).toBeGreaterThan(0);
+    expect(screen.getByText("ann@example.com")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: /Plan/ }));
+    expect(onNavigate).toHaveBeenCalledWith("plan");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Sign out" }));
+    expect(signOut).toHaveBeenCalled();
+  });
+
+  it("disables everything that needs a business first", () => {
+    shell({ current: null, businesses: [] });
+    expect(screen.getByRole("button", { name: /Dashboard/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /My Business/ })).toBeEnabled();
+    for (const label of ["Plan", "Content Studio", "Media", "Analytics", "Settings"]) {
+      expect(screen.getByRole("button", { name: new RegExp(label) })).toBeDisabled();
+    }
+    expect(screen.getByRole("button", { name: /Content Studio/ })).toHaveAttribute("title", "Pick a business first");
+  });
+
+  it("shows how many posts are waiting for review", () => {
+    shell({ review: 3 });
+    expect(screen.getByTitle("Posts waiting for review")).toHaveTextContent("3");
+  });
+
+  it("switches business and can start a new one", async () => {
+    const { onPickBusiness } = shell();
+    const u = userEvent.setup();
+    const [sidebarSelect] = screen.getAllByLabelText("Current business");
+    await u.selectOptions(sidebarSelect!, "biz-1");
+    expect(onPickBusiness).toHaveBeenCalledWith("biz-1");
+    await u.selectOptions(sidebarSelect!, "__new");
+    expect(onPickBusiness).toHaveBeenCalledWith("__new");
+  });
+
+  it("opens and closes the mobile drawer", async () => {
+    shell();
+    const u = userEvent.setup();
+    await u.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(screen.getByRole("navigation", { name: "Main" }).closest("aside")).toHaveClass("open");
+    await u.click(screen.getAllByRole("button", { name: "Close menu" })[0]!);
+    expect(screen.getByRole("navigation", { name: "Main" }).closest("aside")).not.toHaveClass("open");
+  });
+
+  it("marks unfinished product areas as coming soon", () => {
+    shell();
+    expect(screen.getByLabelText("Search (coming soon)")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Notifications (coming soon)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Upgrade" })).toBeDisabled();
+  });
+});
+
+describe("app entry", () => {
+  it("shows the auth screen when there is no session", () => {
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Welcome Back" })).toBeInTheDocument();
+  });
+
+  it("asks for the first business when the account has none", async () => {
+    setToken("tok");
+    setUser({ name: "Ann", email: "ann@example.com" });
+    vi.spyOn(businessApi, "listBusinesses").mockResolvedValue([]);
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "No business yet" })).toBeInTheDocument();
+  });
+
+  it("opens the only business straight into the dashboard", async () => {
+    setToken("tok");
+    setUser({ name: "Ann Lee", email: "ann@example.com" });
+    vi.spyOn(businessApi, "listBusinesses").mockResolvedValue([business]);
+    vi.spyOn(businessApi, "profile").mockResolvedValue({
+      summary: "Cozy", audience: "Students", tone: ["warm"], valueProps: ["Fresh"], competitors: [], goals: ["Grow"], colors: [],
+    });
+    vi.spyOn(planningApi, "strategy").mockRejectedValue(new ApiError(404, "no_strategy"));
+    vi.spyOn(planningApi, "calendar").mockResolvedValue([]);
+    vi.spyOn(postsApi, "posts").mockResolvedValue([]);
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Welcome back, Ann!" })).toBeInTheDocument();
+  });
+
+  it("signs out and forgets the session when the token is rejected", async () => {
+    setToken("stale");
+    setUser({ name: "Ann", email: "ann@example.com" });
+    vi.spyOn(businessApi, "listBusinesses").mockRejectedValue(new ApiError(401, "unauthorized"));
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Welcome Back" })).toBeInTheDocument());
+    expect(localStorage.getItem("aou_token")).toBeNull();
+  });
+});

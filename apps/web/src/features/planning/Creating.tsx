@@ -12,10 +12,11 @@ const STEPS = ["Reading your brand profile", "Building your marketing strategy",
  * The shortest time the "creating" screen stays up once the work starts.
  *
  * The strategy usually comes back in a few seconds, which made the screen flash past. A
- * fixed showcase holds it long enough to be seen, and never adds a second after the model
- * has answered - a slow model simply runs past it.
+ * short floor holds it long enough to be read, and never adds a second after the model
+ * has answered - a slow model simply runs past it. Long enough to see, short enough that
+ * nobody waits on the animation.
  */
-export const SHOWCASE_MS = 20_000;
+export const SHOWCASE_MS = 2_500;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** "Creating your experience": generates the strategy after the interview, then lands on the plan page. */

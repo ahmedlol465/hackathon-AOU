@@ -18,6 +18,7 @@ import { createPublishingService } from "../modules/publishing/publishing.servic
 import { createPublishingRepository } from "../modules/publishing/publishing.repository.js";
 import { MAX_PUBLISH_ATTEMPTS, PUBLISH_SWEEP_MS, publishDuePosts } from "../jobs/publish-scheduler.js";
 import { mediaSecret, publicImageUrl } from "../lib/media-signature.js";
+import { createMailer } from "../lib/mailer.js";
 
 export type RuntimeRole = "embedded" | "api" | "worker";
 export function validateRuntimeRole(role: RuntimeRole, env: NodeJS.ProcessEnv = process.env) {
@@ -106,7 +107,7 @@ export async function createRuntime(role: RuntimeRole = "embedded") {
       void sweep();
     }
 
-    const context: AppContext = { store, config, llm, queue, images, blobs, publishers };
+    const context: AppContext = { store, config, llm, queue, images, blobs, publishers, mailer: createMailer(config.smtp) };
     return { context, close };
   } catch (e) { await close(); throw e; }
 }

@@ -12,14 +12,21 @@ const POINTS = [
 ];
 
 export function Auth({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const { busy, error, run, clear } = useAction();
 
+  const [requested, setRequested] = useState(false);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (mode === "forgot") {
+      const asked = await run(() => authApi.forgotPassword(email));
+      if (asked) setRequested(true);
+      return;
+    }
     const r = await run(() => (mode === "login" ? authApi.login(email, password) : authApi.register(email, password, name)));
     if (r) { setToken(r.token); setUser(r.user); onDone(); }
   };
@@ -39,14 +46,15 @@ export function Auth({ onDone }: { onDone: () => void }) {
       </section>
       <section className="auth-panel">
         <div className="auth card">
-          <h2>{mode === "login" ? "Welcome Back" : "Create your account"}</h2>
-          <p className="muted">{mode === "login" ? "Sign in to your account" : "Tell the AI about your business once. It does the rest."}</p>
+          <h2>{mode === "forgot" ? "Reset your password" : mode === "login" ? "Welcome Back" : "Create your account"}</h2>
+          <p className="muted">{mode === "forgot" ? "We will send a link to choose a new one." : mode === "login" ? "Sign in to your account" : "Tell the AI about your business once. It does the rest."}</p>
           <form onSubmit={submit}>
             {mode === "register" && (<label>Your name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} /></label>)}
             <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-            <label>Password<input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+            {mode !== "forgot" && <label>Password<input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>}
             {error && <p role="alert" className="error">{error}</p>}
-            <button className="block" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
+            {requested && <p role="status" className="muted">If that address has an account, a reset link is on its way. Check the inbox, then come back here.</p>}
+            <button className="block" disabled={busy}>{busy ? "Please wait..." : mode === "forgot" ? "Send reset link" : mode === "login" ? "Sign in" : "Create account"}</button>
           </form>
           <div className="auth-alt">
             <span className="muted">or continue with</span>
@@ -56,9 +64,14 @@ export function Auth({ onDone }: { onDone: () => void }) {
             </div>
           </div>
           <p className="auth-switch">
-            <button className="link" onClick={() => { clear(); setMode(mode === "login" ? "register" : "login"); }}>
+            <button className="link" onClick={() => { clear(); setRequested(false); setMode(mode === "login" ? "register" : "login"); }}>
               {mode === "login" ? "Don't have an account? Create an account" : "Have an account? Sign in"}
             </button>
+          </p>
+          <p className="auth-switch">
+            {mode === "forgot"
+              ? <button className="link" onClick={() => { clear(); setRequested(false); setMode("login"); }}>Back to sign in</button>
+              : <button className="link" onClick={() => { clear(); setMode("forgot"); }}>Forgot your password?</button>}
           </p>
         </div>
       </section>

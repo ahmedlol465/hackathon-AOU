@@ -33,6 +33,9 @@ Indigo accent (#5b4bff), dark navy sidebar with icon+label nav (Dashboard, My Bu
 
 ## API
 - `POST /auth/register`, `POST /auth/login` -> `{ token }`. Both are rate limited per client IP: 10 login attempts per 15 minutes and 20 registrations per hour by default (`LOGIN_RATE_LIMIT`, `LOGIN_RATE_WINDOW_MINUTES`, `REGISTER_RATE_LIMIT`, `REGISTER_RATE_WINDOW_MINUTES`); over the limit returns 429 `too_many_attempts` with a `retry-after` header. The counters live in process memory, so they reset on restart and are per instance.
+- `POST /auth/forgot-password` `{ email }` -> `202 { requested: true }`, always the same answer, so it never reveals whether an address has an account. `POST /auth/reset-password` `{ token, password }` sets a new password and burns the link; `POST /auth/verify-email` `{ token }` confirms the address. `GET /auth/me` -> `{ id, name, email, emailVerifiedAt }`, and `POST /auth/verify-email/resend` (signed in) sends a fresh confirmation link.
+- Mail is plain SMTP from the environment: `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE` (`true`, or implied by port 465), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`. Any provider that speaks SMTP works (Resend, SES, Gmail, a relay). With no `SMTP_HOST` the message is printed to the log instead of sent, so the reset link is visible during development; nothing provider-specific is wired in. `WEB_BASE_URL` (default `http://localhost:5173`) is the origin the reset and confirmation links point at. Reset links work once for an hour, confirmation links once for 24 hours; only a SHA-256 hash of each is stored.
+- Registration records a confirmation but does not block sign-in until the address is confirmed. Making it blocking is a product decision, not a setting.
 - `POST /businesses`, `GET /businesses` (Bearer token)
 - `POST /businesses/:id/interview` -> `{ sessionId, question }`
 - `POST /interviews/:sid/answer` `{ answer }` -> next `question`, or `{ done: true, profile }` after 6 answers

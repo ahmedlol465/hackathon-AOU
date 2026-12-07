@@ -1,3 +1,5 @@
+import { smtpFromEnv, type SmtpConfig } from "./mailer.js";
+
 export interface RateLimitRule { limit: number; windowMs: number }
 
 /** Login is guessed often; registration is abused for spam. Both are counted per IP address. */
@@ -12,6 +14,10 @@ export interface Config {
   /** Absolute origin the outside world reaches this API on; needed for public image links (Instagram). */
   publicMediaBaseUrl?: string;
   imageStorageDir?: string;
+  /** Origin the browser app is served from; used to build reset and verification links. */
+  webBaseUrl?: string;
+  /** SMTP relay for transactional mail. Null means the mail is written to the log instead. */
+  smtp?: SmtpConfig | null;
   /** Overrides for the auth rate limits; omitted fields fall back to DEFAULT_RATE_LIMITS. */
   rateLimits?: { login?: RateLimitRule; register?: RateLimitRule };
 }
@@ -37,6 +43,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     jwtSecret,
     imageStorageDir: env.IMAGE_STORAGE_DIR || undefined,
     publicMediaBaseUrl: env.PUBLIC_MEDIA_BASE_URL?.replace(/\/+$/, "") || undefined,
+    webBaseUrl: (env.WEB_BASE_URL || "http://localhost:5173").replace(/\/+$/, ""),
+    smtp: smtpFromEnv(env),
     rateLimits: { login, register },
   };
 }

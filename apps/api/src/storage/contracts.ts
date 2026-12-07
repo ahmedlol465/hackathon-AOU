@@ -3,10 +3,23 @@ import type { UsageRecord } from "../providers/llm.js";
 import type { GenerationRepository } from "../modules/posts/ai/generation/repository.js";
 
 export interface User { id: string; email: string; name: string; passwordHash: string }
+/** One-time links: a password reset, or proving the address belongs to the person who registered. */
+export type AuthTokenKind = "reset" | "verify";
+export interface NewAuthToken { id: string; userId: string; kind: AuthTokenKind; tokenHash: string; expiresAt: string }
 
 interface StorageMethods {
   createUser(u: Omit<User, "id">): Promise<User | null>;
   findUserByEmail(email: string): Promise<User | null>;
+  getUser(id: string): Promise<User | null>;
+  updatePassword(userId: string, passwordHash: string): Promise<void>;
+  /** Stores a one-time token. Only its hash is kept, never the link itself. */
+  createAuthToken(token: NewAuthToken): Promise<void>;
+  /** Marks a token used and returns its user id, or null when unknown, used or expired. */
+  consumeAuthToken(tokenHash: string, kind: AuthTokenKind, now: string): Promise<string | null>;
+  /** Drops every outstanding token of one kind for a user (issuing a new one invalidates the old). */
+  deleteAuthTokens(userId: string, kind: AuthTokenKind): Promise<void>;
+  markEmailVerified(userId: string, at: string): Promise<void>;
+  getEmailVerifiedAt(userId: string): Promise<string | null>;
   createBusiness(ownerId: string, input: BusinessInput): Promise<Business>;
   listBusinesses(ownerId: string): Promise<Business[]>;
   getBusiness(id: string): Promise<Business | null>;
@@ -58,6 +71,7 @@ interface StorageMethods {
 export interface StoredEmbedding { id: string; businessId: string; kind: string; refId: string; vector: number[]; similarity: number }
 
 export type IdentityStore = Pick<StorageMethods, "createUser" | "findUserByEmail">;
+export type AccountStore = Pick<StorageMethods, "findUserByEmail" | "getUser" | "updatePassword" | "createAuthToken" | "consumeAuthToken" | "deleteAuthTokens" | "markEmailVerified" | "getEmailVerifiedAt">;
 export type BusinessStore = Pick<StorageMethods, "createBusiness" | "listBusinesses" | "getBusiness" | "createSession" | "getSession" | "saveSession" | "saveGraph" | "getGraph" | "saveProfile" | "getProfile">;
 export type PlanningStore = Pick<StorageMethods, "saveStrategy" | "getStrategy" | "replaceCalendar" | "listCalendar" | "getEntry" | "updateEntry" | "approveCalendar">;
 export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPosts" | "updatePost">;
@@ -67,4 +81,4 @@ export type MediaStore = Pick<StorageMethods, "createImage" | "updateImageData" 
 export type UsageStore = Pick<StorageMethods, "logUsage" | "listUsage">;
 export type LearningStore = Pick<StorageMethods, "saveEmbedding" | "similarEmbeddings" | "saveMetrics" | "getMetrics" | "topPosts">;
 /** Composite only at the application boundary; features can depend on narrow contracts. */
-export interface Store extends IdentityStore, BusinessStore, PlanningStore, PostStore, PublishStore, MediaStore, UsageStore, LearningStore, GenerationRepository {}
+export interface Store extends IdentityStore, AccountStore, BusinessStore, PlanningStore, PostStore, PublishStore, MediaStore, UsageStore, LearningStore, GenerationRepository {}

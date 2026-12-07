@@ -2,6 +2,7 @@ import { ownedImage, ownedPost } from "../../core/access.js";
 import { AppError } from "../../core/errors.js";
 import { brandImagePrompt, type ImageProvider } from "../../providers/images.js";
 import { extForMime, type ImageBlobs } from "../../providers/blobs.js";
+import { compressImage } from "../../lib/image-compress.js";
 import type { MediaRepository } from "./media.repository.js";
 export function createMediaService(repository: MediaRepository, images: ImageProvider, blobs: ImageBlobs) {
   return {
@@ -14,10 +15,11 @@ export function createMediaService(repository: MediaRepository, images: ImagePro
       const prompt = brandImagePrompt(post.content.imagePrompt, profile);
       try {
         const generated = await images.generate(prompt);
-        const image = await repository.createImage(postId, prompt, generated.mime, blobs.keepDbCopy ? generated.data : Buffer.alloc(0));
+        const stored = await compressImage(generated.data, generated.mime);
+        const image = await repository.createImage(postId, prompt, stored.mime, blobs.keepDbCopy ? stored.data : Buffer.alloc(0));
         if (!blobs.keepDbCopy) {
-          try { await blobs.put(image.id, generated.data, extForMime(generated.mime)); }
-          catch { await repository.updateImageData(image.id, generated.data); }
+          try { await blobs.put(image.id, stored.data, extForMime(stored.mime)); }
+          catch { await repository.updateImageData(image.id, stored.data); }
         }
         return image;
       } catch (e) { console.error("Image generation failed", (e as Error).message); throw new AppError(502, "image_failed"); }

@@ -42,8 +42,8 @@ describe("images", () => {
     expect(s.provider.prompts[0]).toContain("#aa5500");
 
     const file = await request(s.app).get(`/images/${r.body.id}`).set(s.a).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on("data", (d: Buffer) => c.push(d)); res.on("end", () => cb(null, Buffer.concat(c))); });
-    expect(file.headers["content-type"]).toContain("image/png");
-    expect((file.body as Buffer).subarray(1, 4).toString()).toBe("PNG");
+    expect(file.headers["content-type"]).toContain("image/jpeg"); // stored compressed
+    expect((file.body as Buffer).subarray(0, 2).toString("hex")).toBe("ffd8"); // a real JPEG
 
     expect((await request(s.app).get(`/images/${r.body.id}`).set(s.b)).status).toBe(404);
     expect((await request(s.app).post(`/images/${r.body.id}/approve`).set(s.b)).status).toBe(404);

@@ -142,4 +142,5 @@ Edit source `.ts`/`.tsx`; `.js`, `.d.ts` and `.js.map` in `dist` are generated. 
 - The app does not train/load model weights, automatically calibrate personas or collect human surveys. See the [pilot](evaluation/HUMAN-PILOT.md).
 - Scheduled publishing has no claim step: two API processes would run the same sweep and could publish one post twice. Run one API process until a claim column exists.
 - Auth rate limits are in-process counters (per instance, reset on restart), not a shared store.
+- Public image links are bearer URLs: anyone holding one can fetch that approved image until the post changes. They are signed per image and only cover approved images.
 - Automated coverage uses scripted models, fake provider responses and PGlite. Live provider quality, Redis lifecycle, advisory-lock behavior under real concurrent connections and pgvector require deployment verification.

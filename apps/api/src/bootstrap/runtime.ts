@@ -17,6 +17,7 @@ import { recoverGenerations } from "../modules/posts/ai/generation/recovery.js";
 import { createPublishingService } from "../modules/publishing/publishing.service.js";
 import { createPublishingRepository } from "../modules/publishing/publishing.repository.js";
 import { MAX_PUBLISH_ATTEMPTS, PUBLISH_SWEEP_MS, publishDuePosts } from "../jobs/publish-scheduler.js";
+import { mediaSecret, publicImageUrl } from "../lib/media-signature.js";
 
 export type RuntimeRole = "embedded" | "api" | "worker";
 export function validateRuntimeRole(role: RuntimeRole, env: NodeJS.ProcessEnv = process.env) {
@@ -82,7 +83,8 @@ export async function createRuntime(role: RuntimeRole = "embedded") {
     const imageConfig = cloudflareConfigFromEnv();
     const images = imageConfig ? new CloudflareImageProvider(imageConfig) : { generate: async () => { throw new Error("Image provider not configured"); } };
     const blobs = config.imageStorageDir ? await FsBlobs.open(config.imageStorageDir) : new DbBlobs();
-    const publishers = publishersFromEnv();
+    const mediaUrl = (id: string) => publicImageUrl(config.publicMediaBaseUrl, id, mediaSecret(config.jwtSecret));
+    const publishers = publishersFromEnv(process.env, mediaUrl);
     const publishing = createPublishingService(createPublishingRepository(store), blobs, publishers);
 
     // Scheduled publishing belongs to the HTTP role: the worker stays focused on generation.

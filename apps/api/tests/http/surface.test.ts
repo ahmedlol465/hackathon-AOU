@@ -52,10 +52,11 @@ const SURFACE = [
   "GET /posts/:pid/metrics",
   "GET /businesses/:id/insights",
   "GET /usage",
+  "GET /public/images/:iid",
 ];
 
-/** Public by design: health, and the two ways to get a token. */
-const PUBLIC = new Set(["GET /health", "POST /auth/register", "POST /auth/login"]);
+/** Public by design: health, the two ways to get a token, and signed image links for platforms. */
+const PUBLIC = new Set(["GET /health", "POST /auth/register", "POST /auth/login", "GET /public/images/:iid"]);
 
 type Layer = { route?: { path: string; methods: Record<string, boolean> }; handle?: { stack?: Layer[] } };
 
@@ -107,7 +108,7 @@ describe("http surface", () => {
     const { app } = await boot();
     const uuid = "11111111-1111-4111-8111-111111111111";
     const anonymous = SURFACE.filter((route) => !PUBLIC.has(route));
-    expect(anonymous).toHaveLength(SURFACE.length - 3);
+    expect(anonymous).toHaveLength(SURFACE.length - PUBLIC.size);
 
     for (const route of anonymous) {
       const [method, raw] = route.split(" ") as [string, string];
@@ -188,7 +189,7 @@ describe("http surface", () => {
     expect((await call.get(`/posts/${postId}/images`).set(auth(token))).body).toHaveLength(1);
     const bytes = await call.get(`/images/${imageId}`).set(auth(token));
     expect(bytes.status).toBe(200);
-    expect(bytes.headers["content-type"]).toContain("image/png");
+    expect(bytes.headers["content-type"]).toContain("image/jpeg"); // re-encoded on the way in
     expect((await call.post(`/images/${imageId}/approve`).set(auth(token))).body.status).toBe("approved");
     expect((await call.post(`/images/${imageId}/reject`).set(auth(token))).status).toBe(409); // already reviewed
 

@@ -18,7 +18,7 @@ export function createPublishingService(repository: PublishingRepository, blobs:
     const images = [];
     for (const image of (await repository.listImages(post.id)).filter((i) => i.status === "approved")) {
       const data = await bytes(image.id);
-      if (data.length) images.push({ data, mime: image.mime });
+      if (data.length) images.push({ id: image.id, data, mime: image.mime });
     }
     try {
       const result = await publisher.publish({ content: post.content!, channel, images });

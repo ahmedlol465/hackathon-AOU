@@ -118,16 +118,16 @@ describe("post export", () => {
     expect(r.headers["content-type"]).toContain("application/zip");
     expect(r.headers["content-disposition"]).toContain(`post-${post.id}.zip`);
     const zip = r.body as Buffer;
-    expect(unzipNames(zip)).toEqual(["caption.txt", "hashtags.txt", "image-prompt.txt", "meta.json", "image-1-draft.png"]);
+    expect(unzipNames(zip)).toEqual(["caption.txt", "hashtags.txt", "image-prompt.txt", "meta.json", "image-1-draft.jpeg"]);
     expect(unzipFirst(zip).data.toString()).toBe("Hello\n\nBody\n");
     const all = unzipAll(zip);
-    expect([...all.keys()]).toEqual(["caption.txt", "hashtags.txt", "image-prompt.txt", "meta.json", "image-1-draft.png"]);
+    expect([...all.keys()]).toEqual(["caption.txt", "hashtags.txt", "image-prompt.txt", "meta.json", "image-1-draft.jpeg"]);
     expect(all.get("caption.txt")!.toString()).toBe("Hello\n\nBody\n");
     expect(all.get("hashtags.txt")!.toString()).toBe("#a #b\n");
     const meta = JSON.parse(all.get("meta.json")!.toString());
     expect(meta.channel).toBeNull(); // setup creates the post without a channel
     expect(meta.status).toBe("draft_ready");
-    expect(all.get("image-1-draft.png")!.subarray(1, 4).toString()).toBe("PNG");
+    expect(all.get("image-1-draft.jpeg")!.subarray(0, 2).toString("hex")).toBe("ffd8"); // a real JPEG
   });
 
   it("guards: owner only, and content must exist", async () => {
@@ -146,12 +146,12 @@ describe("blob backends", () => {
     const { app, a, store, post } = await setup(blobs);
     const img = (await request(app).post(`/posts/${post.id}/images`).set(a)).body;
     expect((await store.getImage(img.id))!.data.length).toBe(0); // metadata only in the DB
-    const file = path.join(dir, `${img.id}.png`);
+    const file = path.join(dir, `${img.id}.jpeg`); // stored compressed
     const onDisk = await readFile(file);
     expect(onDisk.length).toBeGreaterThan(0);
     const r = await bin(request(app).get(`/images/${img.id}`).set(a));
     expect(r.status).toBe(200);
-    expect(r.headers["content-type"]).toContain("image/png");
+    expect(r.headers["content-type"]).toContain("image/jpeg"); // stored compressed
     expect((r.body as Buffer).equals(onDisk)).toBe(true);
   });
 

@@ -26,11 +26,15 @@ export function addDays(iso: string, n: number): string {
 }
 
 /** Entries off-strategy (unknown channel/pillar) or outside the window are dropped, never trusted. */
-export async function generateCalendar(llm: LLMProvider, b: Business, s: Strategy, startDate: string, weeks: number): Promise<NewCalendarEntry[]> {
+export async function generateCalendar(llm: LLMProvider, b: Business, s: Strategy, startDate: string, weeks: number, results = ""): Promise<NewCalendarEntry[]> {
   addDays(startDate, 0);
+  // With results to go on, the weeks set their own pace; without them, the strategy's rate is the plan.
+  const pace = results
+    ? "Decide how many posts each week needs from the results below: more where engagement was strong, fewer where it was weak, at least 1 and at most 14 a week, and let the weeks differ from each other."
+    : `About ${s.postsPerWeek} posts per week.`;
   const raw = await completeJson(llm, [
-    { role: "system", content: `You plan a social media calendar. Return ONLY a JSON array of {day (0-${weeks * 7 - 1}), channel, pillar, topic}. About ${s.postsPerWeek} posts per week. Use only the given channels and pillars.` },
-    { role: "user", content: `Business: ${b.name} (${b.industry})\nCountry: ${b.country ?? "unknown"}\nDescription: ${b.description ?? "Not provided"}\nStrategy: ${JSON.stringify(s)}\nWeeks: ${weeks}` },
+    { role: "system", content: `You plan a social media calendar. Return ONLY a JSON array of {day (0-${weeks * 7 - 1}), channel, pillar, topic}. ${pace} Use only the given channels and pillars.` },
+    { role: "user", content: `Business: ${b.name} (${b.industry})\nCountry: ${b.country ?? "unknown"}\nDescription: ${b.description ?? "Not provided"}\nStrategy: ${JSON.stringify(s)}\nWeeks: ${weeks}${results ? `\nResults so far, best engagement first:\n${results}` : ""}` },
   ], planned);
   const pillars = new Set(s.pillars.map((p) => p.name));
   const channels = new Set(s.channels);

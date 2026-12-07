@@ -8,6 +8,19 @@ import { businessLanguage, withOutputLanguage } from "../../providers/language.j
 import type { PlanningRepository } from "./planning.repository.js";
 
 const validateDate = (date: string) => { try { addDays(date, 0); } catch { throw new AppError(400, "invalid_input"); } };
+/**
+ * What the business's recorded results say, one line per post, so the calendar's weekly pace
+ * follows what actually worked. Empty for a business that has not recorded results yet.
+ */
+async function resultEvidence(repository: PlanningRepository, businessId: string): Promise<string> {
+  const top = await repository.topPosts(businessId, 8);
+  return top.map(({ post, metrics }) => {
+    const day = post.publishedAt?.slice(0, 10) ?? "undated";
+    const notes = metrics.notes ? ` - ${metrics.notes}` : "";
+    return `${day} ${post.channel ?? "post"}: "${post.content?.headline ?? post.request}" - reach ${metrics.reach}, likes ${metrics.likes}, comments ${metrics.comments}, shares ${metrics.shares}${notes}`;
+  }).join("\n");
+}
+
 export function createPlanningService(repository: PlanningRepository, llm: LLMProvider) {
   return {
     async makeStrategy(ownerId: string, businessId: string) {
@@ -49,7 +62,8 @@ export function createPlanningService(repository: PlanningRepository, llm: LLMPr
       const strategy = await repository.getStrategy(businessId);
       if (strategy?.status !== "approved") throw new AppError(409, "strategy_not_approved");
       if ((await repository.listCalendar(businessId)).some((e) => e.status === "approved")) throw new AppError(409, "calendar_approved");
-      return withBusiness(businessId, () => aiOperation(async () => repository.replaceCalendar(businessId, await generateCalendar(withOutputLanguage(llm, businessLanguage(business)), business, strategy.strategy, options.startDate, options.weeks))));
+      const results = await resultEvidence(repository, businessId);
+      return withBusiness(businessId, () => aiOperation(async () => repository.replaceCalendar(businessId, await generateCalendar(withOutputLanguage(llm, businessLanguage(business)), business, strategy.strategy, options.startDate, options.weeks, results))));
     },
     async calendar(ownerId: string, businessId: string) {
       await ownedBusiness(repository, ownerId, businessId);

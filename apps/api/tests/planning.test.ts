@@ -17,7 +17,9 @@ const cal = [
   { day: 4, channel: "instagram", pillar: "Nope", topic: "bad pillar" },
   { day: 40, channel: "instagram", pillar: "Tips", topic: "out of window" },
 ];
+const prompts: string[] = [];
 const llmFn = (m: LlmMessage[]) => {
+  prompts.push(m.map((x) => x.content).join("\n"));
   const sys = m[0]?.content ?? "";
   if (sys.startsWith("You are a marketing strategist")) return JSON.stringify(strat);
   if (sys.startsWith("You plan a social")) return JSON.stringify(cal);
@@ -33,7 +35,7 @@ async function setup(withProfile = true) {
   const a = { authorization: `Bearer ${t1}` };
   const biz = (await request(app).post("/businesses").set(a).send({ country: "EG", description: "A neighbourhood business serving local customers.", name: "Cafe", industry: "food" })).body;
   if (withProfile) await store.saveProfile(biz.id, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
-  return { app, a, b: { authorization: `Bearer ${t2}` }, biz };
+  return { app, a, b: { authorization: `Bearer ${t2}` }, biz, store };
 }
 
 describe("strategy + calendar", () => {
@@ -136,6 +138,34 @@ describe("channel normalization", () => {
     const llm = new MockProvider([JSON.stringify({ ...strat, channels: ["smoke signals"] })]);
     const s = await generateStrategy(llm, { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "" }, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
     expect(s.channels).toEqual(["instagram", "facebook"]);
+  });
+
+  it("plans the weekly pace from recorded results, and keeps the strategy's rate without them", async () => {
+    const seen: string[] = [];
+    const llm = new MockProvider((m: LlmMessage[]) => {
+      seen.push(m.map((x) => x.content).join("\n"));
+      return JSON.stringify([{ day: 0, channel: "instagram", pillar: "Tips", topic: "good" }]);
+    });
+    const b = { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "" };
+    await generateCalendar(llm, b, strat, "2026-01-05", 2, '2026-01-05 instagram: "Winter menu" - reach 900, likes 40, comments 5, shares 2');
+    expect(seen.at(-1)).toContain("reach 900");
+    expect(seen.at(-1)).toContain("Decide how many posts each week");
+    await generateCalendar(llm, b, strat, "2026-01-05", 2);
+    expect(seen.at(-1)).toContain("About 3 posts per week");
+  });
+
+  it("hands the business's recorded results to the calendar planner", async () => {
+    const { app, a, biz, store } = await setup();
+    const post = await store.createPost(biz.id, "Winter menu", "instagram");
+    await store.updatePost(post.id, { status: "published", publishedAt: "2026-12-01T09:00:00.000Z", content: { headline: "Winter menu is here", body: "b", hashtags: [], imagePrompt: "p" } });
+    await store.saveMetrics(post.id, biz.id, { reach: 900, likes: 40, comments: 5, shares: 2 });
+    prompts.length = 0;
+    expect((await request(app).post(`/businesses/${biz.id}/strategy`).set(a)).status).toBe(201);
+    expect((await request(app).post(`/businesses/${biz.id}/strategy/approve`).set(a)).status).toBe(200);
+    expect((await request(app).post(`/businesses/${biz.id}/calendar`).set(a).send({ startDate: "2026-12-07", weeks: 2 })).status).toBe(201);
+    const calendarPrompt = prompts.find((p) => p.includes("You plan a social"));
+    expect(calendarPrompt).toContain("reach 900");
+    expect(calendarPrompt).toContain("Winter menu is here");
   });
 
   it("generateCalendar tolerates LLM channel casing/variants", async () => {

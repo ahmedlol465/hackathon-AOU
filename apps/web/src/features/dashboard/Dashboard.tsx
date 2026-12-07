@@ -71,7 +71,7 @@ export function Dashboard({ name, business, d, go }: { name: string; business: B
           <div className="card-head"><h3><Icon name="chart" /> Marketing performance</h3><Soon /></div>
           <div className="chart-placeholder">
             <Icon name="chart" size={30} />
-            <p>Charts turn on once posts are published and results come back. Publishing is coming soon, so there are no real numbers yet.</p>
+            <p>Charts turn on once posts are published and you record their results from the Content Studio.</p>
           </div>
         </div>
         <div className="card">

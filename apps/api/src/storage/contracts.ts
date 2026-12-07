@@ -43,9 +43,15 @@ interface StorageMethods {
   getPost(id: string): Promise<Post | null>;
   listPosts(businessId: string): Promise<Post[]>;
   updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "externalUrl">>): Promise<void>;
-  /** Approved posts whose scheduled time has arrived, oldest first, with attempts left. */
-  listDuePosts(now: string, options?: { limit?: number; maxAttempts?: number }): Promise<Post[]>;
-  /** Counts one failed scheduled publish and returns the new attempt count. */
+  /**
+   * Takes the approved posts whose scheduled time has arrived, oldest first, and marks them
+   * claimed by `claimId` in the same statement. Two API processes therefore never take the
+   * same post; a claim older than `claimTtlMs` is treated as abandoned and can be taken again.
+   */
+  claimDuePosts(claim: PublishClaim): Promise<Post[]>;
+  /** Drops a claim this caller still holds, after the post was published. */
+  releasePostClaim(id: string, claimId: string): Promise<void>;
+  /** Counts one failed scheduled publish, drops the claim, and returns the new attempt count. */
   bumpPublishAttempts(id: string): Promise<number>;
   createImage(postId: string, prompt: string, mime: string, data: Buffer): Promise<PostImage>;
   /** Replaces the stored bytes of an image (used when the primary blob backend fails). */
@@ -68,6 +74,9 @@ interface StorageMethods {
   topPosts(businessId: string, limit?: number): Promise<{ post: Post; metrics: PostMetrics }[]>;
 }
 
+/** One sweep's claim on the scheduled queue. */
+export interface PublishClaim { claimId: string; now: string; limit?: number; maxAttempts?: number; claimTtlMs?: number }
+
 export interface StoredEmbedding { id: string; businessId: string; kind: string; refId: string; vector: number[]; similarity: number }
 
 export type IdentityStore = Pick<StorageMethods, "createUser" | "findUserByEmail">;
@@ -76,7 +85,7 @@ export type BusinessStore = Pick<StorageMethods, "createBusiness" | "listBusines
 export type PlanningStore = Pick<StorageMethods, "saveStrategy" | "getStrategy" | "replaceCalendar" | "listCalendar" | "getEntry" | "updateEntry" | "approveCalendar">;
 export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPosts" | "updatePost">;
 /** What scheduled publishing needs: the due queue and the failure counter. */
-export type PublishStore = Pick<StorageMethods, "listDuePosts" | "bumpPublishAttempts" | "updatePost">;
+export type PublishStore = Pick<StorageMethods, "claimDuePosts" | "releasePostClaim" | "bumpPublishAttempts" | "updatePost">;
 export type MediaStore = Pick<StorageMethods, "createImage" | "updateImageData" | "getImage" | "listImages" | "setImageStatus">;
 export type UsageStore = Pick<StorageMethods, "logUsage" | "listUsage">;
 export type LearningStore = Pick<StorageMethods, "saveEmbedding" | "similarEmbeddings" | "saveMetrics" | "getMetrics" | "topPosts">;

@@ -141,7 +141,7 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     await s.updateImageData("00000000-0000-0000-0000-000000000000", Buffer.from([1])); // no-op, no throw
   });
 
-  it("scheduled publishing queue: only due approved posts, attempts counted", async () => {
+  it("scheduled publishing queue: only due approved posts, one claim at a time", async () => {
     const u = (await s.findUserByEmail("a@x.com"))!;
     const b = await s.createBusiness(u.id, { name: "Scheduler", industry: "food" });
     const due = await s.createPost(b.id, "due", "instagram", "2026-12-07T09:00:00.000Z");
@@ -154,13 +154,21 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     await s.updatePost(unscheduled.id, { status: "approved" });
 
     const now = "2026-12-08T00:00:00.000Z";
-    expect((await s.listDuePosts(now)).map((p) => p.id)).toEqual([due.id]);
+    const claim = (claimId: string, extra = {}) => s.claimDuePosts({ claimId, now, ...extra });
+    expect((await claim("sweep-a")).map((p) => p.id)).toEqual([due.id]);
+    // The same post is not handed to a second sweep while the first still holds it.
+    expect(await claim("sweep-b")).toEqual([]);
+    // A claim left behind by a dead process expires and the post becomes available again.
+    expect((await claim("sweep-c", { claimTtlMs: 0 })).map((p) => p.id)).toEqual([due.id]);
+    await s.releasePostClaim(due.id, "sweep-c");
+    expect((await claim("sweep-d")).map((p) => p.id)).toEqual([due.id]);
+
     expect(await s.bumpPublishAttempts(due.id)).toBe(1);
     expect(await s.bumpPublishAttempts(due.id)).toBe(2);
-    expect(await s.listDuePosts(now, { maxAttempts: 2 })).toEqual([]);
-    expect((await s.listDuePosts(now, { maxAttempts: 3 })).map((p) => p.id)).toEqual([due.id]);
+    expect(await claim("sweep-e", { maxAttempts: 2 })).toEqual([]);
+    expect((await claim("sweep-f", { maxAttempts: 3 })).map((p) => p.id)).toEqual([due.id]);
     expect(await s.bumpPublishAttempts(due.id)).toBe(3);
-    expect(await s.listDuePosts(now)).toEqual([]);
+    expect(await claim("sweep-g")).toEqual([]);
   });
 
   it("llm usage: log and list newest first", async () => {

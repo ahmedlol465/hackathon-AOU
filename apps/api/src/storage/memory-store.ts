@@ -3,11 +3,12 @@ import type { AudienceEvidence, GenerationRun, ApprovalStatus, BusinessGraph, Bu
 import { LEASE_MS, newGeneration, type PostPatch } from "../modules/posts/ai/generation/repository.js";
 import { cosineSimilarity } from "../providers/embeddings.js";
 import type { UsageRecord } from "../providers/llm.js";
-import type { AuthTokenKind, NewAuthToken, Store, User } from "./contracts.js";
+import type { AuthTokenKind, NewAuthToken, PublishClaim, Store, User } from "./contracts.js";
 
 export class MemoryStore implements Store {
   private generations: { run: GenerationRun; owner: string | null; until: number }[] = [];
   private publishAttempts = new Map<string, number>();
+  private publishClaims = new Map<string, { claimId: string; at: string }>();
   async createPostGeneration(input: { businessId: string; request: string; channel: string | null; publishAt: string | null; evidence: AudienceEvidence[] }) {
     const post = await this.createPost(input.businessId, input.request, input.channel, input.publishAt);
     await this.createGeneration(post.id, "", input.evidence);
@@ -148,18 +149,28 @@ export class MemoryStore implements Store {
     const p = this.posts.find((x) => x.id === id);
     if (p) Object.assign(p, structuredClone(patch));
   }
-  async listDuePosts(now: string, options: { limit?: number; maxAttempts?: number } = {}) {
-    const { limit = 20, maxAttempts = 3 } = options;
+  async claimDuePosts(claim: PublishClaim) {
+    const { claimId, now, limit = 20, maxAttempts = 3, claimTtlMs = 5 * 60_000 } = claim;
     const at = Date.parse(now);
-    return this.posts
-      .filter((p) => p.status === "approved" && p.publishAt !== null && Date.parse(p.publishAt) <= at && (this.publishAttempts.get(p.id) ?? 0) < maxAttempts)
+    const free = (id: string) => {
+      const held = this.publishClaims.get(id);
+      return !held || Date.parse(held.at) <= at - claimTtlMs;
+    };
+    const due = this.posts
+      .filter((p) => p.status === "approved" && p.publishAt !== null && Date.parse(p.publishAt) <= at
+        && (this.publishAttempts.get(p.id) ?? 0) < maxAttempts && free(p.id))
       .sort((a, b) => Date.parse(a.publishAt!) - Date.parse(b.publishAt!))
-      .slice(0, limit)
-      .map((p) => structuredClone(p));
+      .slice(0, limit);
+    for (const post of due) this.publishClaims.set(post.id, { claimId, at: now });
+    return due.map((p) => structuredClone(p));
+  }
+  async releasePostClaim(id: string, claimId: string) {
+    if (this.publishClaims.get(id)?.claimId === claimId) this.publishClaims.delete(id);
   }
   async bumpPublishAttempts(id: string) {
     const next = (this.publishAttempts.get(id) ?? 0) + 1;
     this.publishAttempts.set(id, next);
+    this.publishClaims.delete(id);
     return next;
   }
   async createImage(postId: string, prompt: string, mime: string, data: Buffer) {

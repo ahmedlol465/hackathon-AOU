@@ -125,7 +125,7 @@ Regeneration starts a new attempt with owner feedback, retains previous attempts
 
 ## Jobs, process lifecycle and database startup
 
-The default embedded mode runs HTTP and job processing together, with an in-process fallback when Redis is absent. With `API_WORKER_MODE=external`, the API only enqueues; `worker.ts` processes jobs. Both separate roles require Postgres and Redis. Worker leases last 60 seconds and renew every 15 seconds; writes require the current token and an unexpired lease. Recovery redispatches queued/expired work every 30 seconds. A provider call interrupted before checkpointing may repeat.
+The default embedded mode runs HTTP and job processing together, with an in-process fallback when Redis is absent. With `API_WORKER_MODE=external`, the API only enqueues; `worker.ts` processes jobs. Both separate roles require Postgres and Redis. Worker leases last 60 seconds and renew every 15 seconds; writes require the current token and an unexpired lease. Recovery redispatches queued/expired work every 30 seconds. A separate sweep in the API process publishes approved posts whose scheduled time has arrived; failed deliveries are counted on the post and abandoned after three attempts. Recovery runs in whichever process owns generation; the publish sweep runs only in the HTTP role. A provider call interrupted before checkpointing may repeat.
 
 The runtime owns worker/queue/pool/timer cleanup; entry points invoke it on termination signals. API and worker can boot together: migration discovery/application holds a session advisory lock on one dedicated Postgres connection. An unreleased lock destroys that pool connection. This concurrency mechanism has fake-client tests; deployment against real Redis/Postgres still needs integration verification.
 
@@ -140,4 +140,6 @@ Edit source `.ts`/`.tsx`; `.js`, `.d.ts` and `.js.map` in `dist` are generated. 
 - Usage remains readable by any signed-in user under the existing single-tenant MVP policy; multi-tenant usage scoping needs a separate data-model change.
 - Storage SQL/memory implementations are shared adapters. Module repositories limit capabilities; they are not separate databases.
 - The app does not train/load model weights, automatically calibrate personas or collect human surveys. See the [pilot](evaluation/HUMAN-PILOT.md).
+- Scheduled publishing has no claim step: two API processes would run the same sweep and could publish one post twice. Run one API process until a claim column exists.
+- Auth rate limits are in-process counters (per instance, reset on restart), not a shared store.
 - Automated coverage uses scripted models, fake provider responses and PGlite. Live provider quality, Redis lifecycle, advisory-lock behavior under real concurrent connections and pgvector require deployment verification.

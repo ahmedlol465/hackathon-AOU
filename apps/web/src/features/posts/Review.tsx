@@ -61,7 +61,7 @@ export function Review({ post, onBack, onChange }: { post: Post; onBack: () => v
           <button onClick={() => review("approve")} disabled={busy || post.status !== "draft_ready"}>Approve</button>
         </div>
       </div>
-      <p className="muted note"><Icon name="bell" size={13} /> Publishing to the platform is coming soon. Approving marks the post ready to publish.</p>
+      <p className="muted note"><Icon name="bell" size={13} /> Approving marks the post ready to publish. Publish it from the studio card, or let its scheduled time send it.</p>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="review-grid">
         <div className="card review-media">

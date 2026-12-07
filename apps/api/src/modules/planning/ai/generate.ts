@@ -14,7 +14,7 @@ async function jsonWithRetry<T>(llm: LLMProvider, messages: Parameters<LLMProvid
 export async function generateStrategy(llm: LLMProvider, b: Business, p: BrandProfile): Promise<Strategy> {
   const parsed = await jsonWithRetry(llm, [
     { role: "system", content: `You are a marketing strategist. Return ONLY JSON with keys: positioning (string), pillars ([{name, description}], max 6), channels (string[], max 5, from: ${KNOWN_CHANNELS.join(", ")}), postsPerWeek (integer 1-14), kpis (string[]).` },
-    { role: "user", content: `Business: ${b.name} (${b.industry})\nBrand profile: ${JSON.stringify(p)}` },
+    { role: "user", content: `Business: ${b.name} (${b.industry})\nCountry: ${b.country ?? "unknown"}\nDescription: ${b.description ?? "Not provided"}\nBrand profile: ${JSON.stringify(p)}` },
   ], (x) => strategySchema.parse(x));
   // LLMs return free-form channel names; normalize to canonical ids, dedupe, never trust unknowns.
   const channels = [...new Set(parsed.channels.map(normalizeChannel).filter((c): c is Channel => c !== null))];
@@ -38,7 +38,7 @@ export async function generateCalendar(llm: LLMProvider, b: Business, s: Strateg
   addDays(startDate, 0);
   const raw = await jsonWithRetry(llm, [
     { role: "system", content: `You plan a social media calendar. Return ONLY a JSON array of {day (0-${weeks * 7 - 1}), channel, pillar, topic}. About ${s.postsPerWeek} posts per week. Use only the given channels and pillars.` },
-    { role: "user", content: `Business: ${b.name} (${b.industry})\nStrategy: ${JSON.stringify(s)}\nWeeks: ${weeks}` },
+    { role: "user", content: `Business: ${b.name} (${b.industry})\nCountry: ${b.country ?? "unknown"}\nDescription: ${b.description ?? "Not provided"}\nStrategy: ${JSON.stringify(s)}\nWeeks: ${weeks}` },
   ], (x) => planned.parse(x));
   const pillars = new Set(s.pillars.map((p) => p.name));
   const channels = new Set(s.channels);

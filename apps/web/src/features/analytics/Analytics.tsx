@@ -1,3 +1,4 @@
+import { useI18n } from "../../shared/i18n";
 import { analyticsApi } from "./analytics.api";
 import { useEffect, useState } from "react";
 import type { Business } from "@aou/shared";
@@ -9,18 +10,21 @@ type Insights = Awaited<ReturnType<typeof analyticsApi.insights>>;
 type Usage = Awaited<ReturnType<typeof analyticsApi.usage>>;
 
 export function Analytics({ business }: { business: Business | null }) {
+  const { tx } = useI18n();
   const [insights, setInsights] = useState<Insights | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!business) return;
-    setInsights(null);
+    let active = true;
+    setInsights(null); setUsage(null); setError(null);
     void Promise.all([analyticsApi.insights(business.id), analyticsApi.usage()])
-      .then(([i, u]) => { setInsights(i); setUsage(u); })
-      .catch((e) => setError(errorMessage(e)));
+      .then(([i, u]) => { if (active) { setInsights(i); setUsage(u); } })
+      .catch((e) => { if (active) setError(errorMessage(e)); });
+    return () => { active = false; };
   }, [business]);
 
-  if (!business) return <Empty icon="chart" title="No business yet">Create a business first.</Empty>;
+  if (!business) return <Empty icon="chart" title={tx("No business yet")}>{tx("Create a business first.")}</Empty>;
   if (error) return <p role="alert" className="error">{error}</p>;
   if (!insights || !usage) return <Loading rows={4} />;
 
@@ -37,36 +41,36 @@ export function Analytics({ business }: { business: Business | null }) {
     <>
       <div className="page-title row">
         <div>
-          <h2>Analytics</h2>
-          <p className="muted">Results from your published posts.</p>
+          <h2>{tx("Analytics")}</h2>
+          <p className="muted">{tx("Results from your published posts.")}</p>
         </div>
         <span className="soon-wrap">
-          <select disabled aria-label="Date range (coming soon)" title="Coming soon"><option>Last 30 days</option></select>
+          <select disabled aria-label={tx("Date range (coming soon)")} title={tx("Coming soon")}><option>{tx("Last 30 days")}</option></select>
           <Soon />
         </span>
       </div>
       <div className="stat-grid">
         <div className="stat-card">
           <span className="stat-ico"><Icon name="chart" size={18} /></span>
-          <div><span className="stat-label">Total reach</span><strong className="stat-value">{totals.reach.toLocaleString()}</strong></div>
+          <div><span className="stat-label">{tx("Total reach")}</span><strong className="stat-value">{totals.reach.toLocaleString()}</strong></div>
         </div>
         <div className="stat-card">
           <span className="stat-ico"><Icon name="target" size={18} /></span>
-          <div><span className="stat-label">Total engagement</span><strong className="stat-value">{totals.engagement.toLocaleString()}</strong></div>
+          <div><span className="stat-label">{tx("Total engagement")}</span><strong className="stat-value">{totals.engagement.toLocaleString()}</strong></div>
         </div>
         <div className="stat-card">
           <span className="stat-ico"><Icon name="pen" size={18} /></span>
-          <div><span className="stat-label">Posts measured</span><strong className="stat-value">{insights.measuredPosts}</strong></div>
+          <div><span className="stat-label">{tx("Posts measured")}</span><strong className="stat-value">{insights.measuredPosts}</strong></div>
         </div>
         <div className="stat-card">
           <span className="stat-ico"><Icon name="wand" size={18} /></span>
-          <div><span className="stat-label">AI calls</span><strong className="stat-value">{usage.calls}</strong></div>
+          <div><span className="stat-label">{tx("AI calls")}</span><strong className="stat-value">{usage.calls}</strong></div>
         </div>
       </div>
       <div className="card">
-        <div className="card-head"><h3><Icon name="chart" /> Top posts</h3></div>
+        <div className="card-head"><h3><Icon name="chart" />{tx("Top posts")}</h3></div>
         {insights.topPosts.length === 0 ? (
-          <Empty icon="chart" title="No results yet">Publish a post, then record its results from the Content Studio.</Empty>
+          <Empty icon="chart" title={tx("No results yet")}>{tx("Publish a post, then record its results from the Content Studio.")}</Empty>
         ) : (
           <ul className="insight-list">
             {insights.topPosts.map((t, i) => {
@@ -77,9 +81,9 @@ export function Analytics({ business }: { business: Business | null }) {
                   <div className="insight-main">
                     <strong>{t.request}</strong>
                     <span className="muted small">
-                      {t.channel ?? "default"} · reach {t.metrics.reach.toLocaleString()} · {t.metrics.likes} likes · {t.metrics.comments} comments · {t.metrics.shares} shares
-                      {t.metrics.notes ? ` · ${t.metrics.notes}` : ""}
-                      {t.externalUrl ? <> · <a href={t.externalUrl} target="_blank" rel="noreferrer">view post</a></> : null}
+                      {t.channel ? tx(t.channel) : tx("default channel")} {tx("· reach")} {t.metrics.reach.toLocaleString()} · {t.metrics.likes} {tx("Likes")} · {t.metrics.comments} {tx("Comments")} · {t.metrics.shares} {tx("Shares")}
+                      {t.metrics.notes ? tx(" · {v0}", { v0: t.metrics.notes }) : ""}
+                      {t.externalUrl ? <> · <a href={t.externalUrl} target="_blank" rel="noreferrer">{tx("view post")}</a></> : null}
                     </span>
                     <div className="bar"><span style={{ width: `${Math.max(3, Math.round((score / maxScore) * 100))}%` }} /></div>
                   </div>
@@ -90,17 +94,17 @@ export function Analytics({ business }: { business: Business | null }) {
         )}
       </div>
       <div className="card">
-        <div className="card-head"><h3><Icon name="wand" /> AI usage</h3></div>
+        <div className="card-head"><h3><Icon name="wand" />{tx("AI usage")}</h3></div>
         <dl className="facts">
           {Object.entries(usage.byModel).map(([model, m]) => (
             <div className="fact" key={model}>
               <dt>{model}</dt>
-              <dd>{m.calls} calls · {m.promptTokens.toLocaleString()} prompt tokens · {m.completionTokens.toLocaleString()} completion tokens{m.errors ? ` · ${m.errors} errors` : ""}</dd>
+              <dd>{m.calls}{tx("calls ·")} {m.promptTokens.toLocaleString()}{tx("prompt tokens ·")} {m.completionTokens.toLocaleString()}{tx("completion tokens")}{m.errors ? tx(" · {v0} errors", { v0: m.errors }) : ""}</dd>
             </div>
           ))}
-          {usage.calls === 0 && <div className="fact"><dt>No AI calls yet</dt><dd>Usage appears here once the AI runs.</dd></div>}
+          {usage.calls === 0 && <div className="fact"><dt>{tx("No AI calls yet")}</dt><dd>{tx("Usage appears here once the AI runs.")}</dd></div>}
         </dl>
-        <p className="muted small">Charts, audience and revenue views <Soon /></p>
+        <p className="muted small">{tx("Charts, audience and revenue views")} <Soon /></p>
       </div>
     </>
   );

@@ -32,11 +32,22 @@ describe("api", () => {
     expect((await request(app).post("/businesses").send({})).status).toBe(401);
     const t1 = (await reg("one@x.com")).body.token as string;
     const t2 = (await reg("two@x.com")).body.token as string;
-    const created = await request(app).post("/businesses").set("authorization", `Bearer ${t1}`).send({ name: "Cafe", industry: "food" });
+    const created = await request(app).post("/businesses").set("authorization", `Bearer ${t1}`).send({ country: "EG", description: "A neighbourhood business serving local customers.", name: "Cafe", industry: "food" });
     expect(created.status).toBe(201);
     expect((await request(app).get("/businesses").set("authorization", `Bearer ${t1}`)).body).toHaveLength(1);
     expect((await request(app).get("/businesses").set("authorization", `Bearer ${t2}`)).body).toHaveLength(0);
     expect((await request(app).post("/businesses").set("authorization", `Bearer ${t1}`).send({ name: "" })).status).toBe(400);
+  });
+
+  it("requires country and meaningful description at the API boundary", async () => {
+    const auth = { authorization: `Bearer ${(await reg()).body.token}` };
+    const valid = { name: "Cafe", industry: "coffee", country: "EG", description: "Coffee and fresh pastries for local students.", intake: { language: "ar" } };
+    for (const invalid of [{ ...valid, country: undefined }, { ...valid, country: "" }, { ...valid, country: "Atlantis" }, { ...valid, description: undefined }, { ...valid, description: "   " }, { ...valid, name: "  " }]) {
+      expect((await request(app).post("/businesses").set(auth).send(invalid)).status).toBe(400);
+    }
+    const response = await request(app).post("/businesses").set(auth).send(valid);
+    expect(response.status).toBe(201);
+    expect(response.body).toMatchObject(valid);
   });
 });
 

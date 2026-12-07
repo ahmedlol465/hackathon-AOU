@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { PostContent } from "./posts.js";
+import { modelTextList } from "./model-values.js";
 
 export const audienceEvidence = z.object({
   id: z.string().min(1).max(80),
@@ -16,8 +17,8 @@ export const evidencePersona = z.object({
   segment: z.string().min(1).max(300),
   goal: z.string().min(1).max(500),
   objection: z.string().min(1).max(500),
-  evidenceIds: z.array(z.string()).max(20),
-  assumptions: z.array(z.string().max(500)).max(10),
+  evidenceIds: modelTextList(20, 80),
+  assumptions: modelTextList(10, 500),
 });
 export type EvidencePersona = z.infer<typeof evidencePersona>;
 export interface AudienceSnapshot {
@@ -73,5 +74,6 @@ export interface GenerationRun {
   drafts: DraftVersion[];
   rounds: ReviewRound[];
   error: string | null;
+  language?: "ar" | "en";
 }
 export const regenerateInput = z.object({ feedback: z.string().trim().min(3).max(4000) });

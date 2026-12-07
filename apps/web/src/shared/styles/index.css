@@ -1,4 +1,4 @@
-/* Design system "Mockup" (phase 6f): indigo accent, dark navy sidebar, lavender page, white rounded cards. Inter only. */
+/* Shared design tokens and application layout. */
 :root {
   --accent: #5b4bff; --accent-d: #4a3ce8; --accent-soft: #eeecff; --accent-ink: #413d88;
   --side: #201d4e; --side-text: #b9b8dd; --side-active: #413d88;

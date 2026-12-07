@@ -33,9 +33,15 @@ async function auditAudience(llm: LLMProvider, run: GenerationRun, round?: Gener
 
 async function structured<T extends z.ZodTypeAny>(llm: LLMProvider, system: string, data: unknown, schema: T): Promise<z.output<T>> {
   let error: unknown;
+  const messages: Parameters<LLMProvider["complete"]>[0] = [{ role: "system", content: system + rules }, { role: "user", content: JSON.stringify(data) }];
   for (let attempt = 0; attempt < 2; attempt++) {
-    try { return schema.parse(extractJson(await llm.complete([{ role: "system", content: system + rules }, { role: "user", content: JSON.stringify(data) }]))); }
-    catch (e) { error = e; }
+    const raw = await llm.complete(messages);
+    try { return schema.parse(extractJson(raw)); }
+    catch (e) {
+      error = e;
+      const issues = e instanceof z.ZodError ? e.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ") : "Return valid JSON without surrounding prose";
+      messages.push({ role: "assistant", content: raw.slice(0, 16000) }, { role: "user", content: `Correct the JSON representation while preserving the facts. ${issues}. List-valued fields must be JSON arrays. Return only the corrected JSON.` });
+    }
   }
   throw new Error(`Invalid agent output: ${(error as Error).message.slice(0, 200)}`);
 }
@@ -67,7 +73,7 @@ export function buildPostGraph(
     ])).trim() })))
     .addNode("culture", node("writing", async (r) => ({ ...r, next: "creative", culture: (await llm.complete([
       { role: "system", content: "You are a local culture advisor. Give relevant language, customs and sensitivities as tentative guidance. Flag stereotypes; infer no beliefs from demographics alone. This is AI guidance, not religious or legal advice." + rules },
-      { role: "user", content: `Country: ${r.country}\nRequest: ${r.request}\nMarket analysis:\n${r.market}` },
+      { role: "user", content: `Country: ${r.country}\nBusiness context: ${r.context}\nRequest: ${r.request}\nMarket analysis:\n${r.market}` },
     ])).trim() })))
     .addNode("creative", node("writing", async (r) => ({ ...r, next: "audience", creative: await structured(llm,
       "You are a copywriter. Independently create a fresh post idea from the brand, brief and user feedback. Return ONLY JSON: headline, body, hashtags (string[]), imagePrompt. No market or culture analysis is provided to you.",

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Business, BrandProfile, GenerationRun, Strategy } from "@aou/shared";
 import type { EmbeddingProvider } from "../../../providers/embeddings.js";
 import type { LLMProvider } from "../../../providers/llm.js";
+import { businessLanguage, withOutputLanguage } from "../../../providers/language.js";
 import type { BusinessStore, LearningStore, PlanningStore, PostStore } from "../../../storage/index.js";
 import { buildPostGraph } from "./generation/graph.js";
 import type { GenerationRepository, PostPatch } from "./generation/repository.js";
@@ -9,7 +10,7 @@ import type { EvidenceCollector } from "./generation/evidence.js";
 export { buildPostGraph } from "./generation/graph.js";
 
 export function brandContext(b: Business, p: BrandProfile, s: Strategy) {
-  return `Business: ${b.name} (${b.industry})\nBrand: ${JSON.stringify(p)}\nStrategy: ${JSON.stringify(s)}`;
+  return `Business: ${b.name} (${b.industry})\nDescription: ${b.description ?? "Not provided"}\nBrand: ${JSON.stringify(p)}\nStrategy: ${JSON.stringify(s)}`;
 }
 
 /** Leased across workers, with a durable checkpoint after each stage. */
@@ -31,8 +32,10 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
       run = structuredClone(next);
     };
     try {
-      const graph = buildPostGraph(llm, save, async (r) => {
-        const b = await store.getBusiness(post.businessId);
+      const b = await store.getBusiness(post.businessId);
+      if (!b) throw new Error("missing business context");
+      const language = run.language ?? businessLanguage(b);
+      const graph = buildPostGraph(withOutputLanguage(llm, language), save, async (r) => {
         const p = await store.getProfile(post.businessId);
         const st = await store.getStrategy(post.businessId);
         if (!b || !p || !st) throw new Error("missing business context");
@@ -51,7 +54,7 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
             if (topics) context += `\nSimilar past posts (do not repeat the same angle): ${topics}`;
           } catch (e) { console.error("similarity lookup failed (post unaffected)", (e as Error).message); }
         }
-        return { ...r, context, country: b.country ?? "unknown", request: post.request, channel: post.channel ?? st.strategy.channels[0]!, next: "evidence" as const };
+        return { ...r, language, context, country: b.country ?? "unknown", request: post.request, channel: post.channel ?? st.strategy.channels[0]!, next: "evidence" as const };
       }, collector);
       const out = (await graph.invoke({ run }, { recursionLimit: 40 })).run;
       const content = out.drafts.at(-1)!.content;

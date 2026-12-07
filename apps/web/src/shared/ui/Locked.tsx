@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import type { BizData, Page } from "../model/workspace";
 import { Empty, Icon } from "./index";
 
@@ -21,19 +22,20 @@ export function firstMissing(d: BizData, need: Need) {
 
 /** Explains why a page is locked and offers a button to the step that unlocks it. */
 export function Locked({ d, need, title, go }: { d: BizData; need: Need; title: string; go: (p: Page) => void }) {
+  const { tx } = useI18n();
   const step = firstMissing(d, need);
   if (!step) return null;
   return (
-    <Empty icon="lock" title={`${title} is locked`}>
-      <p>It needs the earlier setup steps first. Next step: <strong>{step.label.slice(3)}</strong>.</p>
+    <Empty icon="lock" title={tx("{v0} is locked", { v0: title })}>
+      <p>{tx("It needs the earlier setup steps first. Next step:")} <strong>{tx(step.label)}</strong>.</p>
       <ol className="lock-steps">
         {STEPS.map((s) => (
           <li key={s.key} className={done(d, s.key) ? "ok" : s.key === step.key ? "now" : ""}>
-            <Icon name={done(d, s.key) ? "check" : "dot"} size={13} /> {s.label}
+            <Icon name={done(d, s.key) ? "check" : "dot"} size={13} /> {tx(s.label)}
           </li>
         ))}
       </ol>
-      <button onClick={() => go(step.page)}>{step.button}</button>
+      <button onClick={() => go(step.page)}>{tx(step.button)}</button>
     </Empty>
   );
 }

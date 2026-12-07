@@ -1,0 +1,40 @@
+.language-switcher { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; }
+.language-switcher select { width: auto; margin: 0; min-width: 100px; }
+.auth-panel { gap: 20px; }
+.auth-panel > .language-switcher { align-self: flex-end; }
+.auth-hero h1 { font-size: clamp(28px,3.3vw,48px); line-height: 1.4; }
+[dir="rtl"] { --sans: "Segoe UI", Tahoma, Arial, sans-serif; }
+[dir="rtl"] :is(h1,h2,h3,h4) { letter-spacing: 0; line-height: 1.65; }
+[dir="rtl"] body { line-height: 1.8; }
+.side-item,.grow,.biz,.creating-steps,th,.lock-steps { text-align: start; }
+.graph-legend i { margin-right: 0; margin-inline-end: 5px; }
+.pillar { border-left: 0; border-inline-start: 3px solid var(--accent); }
+.main { margin-left: 0; margin-inline-start: 240px; }
+.sidebar { left: auto; inset-inline-start: 0; }
+.top-right { margin-left: 0; margin-inline-start: auto; }
+[dir="rtl"] .month-nav .icon-btn svg { transform: rotate(180deg); }
+[dir="rtl"] .biz > svg,[dir="rtl"] .nextup button svg { transform: rotate(180deg); }
+.card-head { flex-wrap: wrap; }
+.card-head h3,.card-head h4 { min-width: 0; }
+.post .req { white-space: normal; overflow-wrap: anywhere; }
+.draft h4 { line-height: 1.6; overflow-wrap: anywhere; }
+@media(max-width:900px) {
+  .main { margin-inline-start: 0; }
+  [dir="rtl"] .sidebar { transform: translateX(105%); }
+  [dir="rtl"] .sidebar.open { transform: none; }
+  .mobilebar-biz { text-align: end; }
+  .sidebar > .language-switcher { color: white; padding: 8px; }
+  .sidebar > .language-switcher select { flex: 1; }
+}
+@media(min-width:901px) { .sidebar > .language-switcher { display: none; } }
+@media(max-width:640px) {
+  .auth-hero .auth-points,.auth-hero .auth-bars,.auth-hero .auth-tag { display: none; }
+  .auth-hero h1 { font-size: 25px; max-width: 28ch; margin: 0; }
+  .auth-hero { padding: 20px 24px; gap: 18px; }
+  .auth-panel { padding: 24px; }
+  .cal-toolbar { flex-wrap: wrap; }
+  .month { overflow-x: auto; }
+  .month-head,.month-grid { min-width: 560px; }
+  .plan-list li { flex-wrap: wrap; }
+  .plan-list-topic { flex-basis: 50%; }
+}

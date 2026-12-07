@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import type { ReactNode } from "react";
 
 const PATHS: Record<string, string> = {
@@ -37,9 +38,10 @@ export function Icon({ name, size = 18 }: { name: keyof typeof PATHS | string; s
 }
 
 export function Loading({ rows = 3 }: { rows?: number }) {
+  const { tx } = useI18n();
   return (
     <div className="skeleton-wrap" role="status">
-      <span className="sr-only">Loading...</span>
+      <span className="sr-only">{tx("Loading...")}</span>
       {Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton" style={{ width: `${100 - i * 12}%` }} />)}
     </div>
   );
@@ -59,6 +61,7 @@ export function PageTitle({ title, sub }: { title: string; sub?: string }) {
   return (<div className="page-title"><h2>{title}</h2>{sub && <p className="muted">{sub}</p>}</div>);
 }
 
-export function Soon({ children = "Coming soon" }: { children?: ReactNode }) {
-  return <span className="soon">{children}</span>;
+export function Soon({ children }: { children?: ReactNode }) {
+  const { tx } = useI18n();
+  return <span className="soon">{children ?? tx("Coming soon")}</span>;
 }

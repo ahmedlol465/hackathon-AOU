@@ -1,3 +1,4 @@
+import { useI18n } from "../../shared/i18n";
 import { useState } from "react";
 import type { Business as BusinessType } from "@aou/shared";
 import type { BizData, Page } from "../../shared/model/workspace";
@@ -6,25 +7,26 @@ import { GraphView } from "./GraphView";
 import { InterviewStep } from "./InterviewStep";
 
 export function Business({ business, d, refresh, go }: { business: BusinessType; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
+  const { tx } = useI18n();
   const [answered, setAnswered] = useState(0);
   if (!d.loaded) return <Loading />;
   const hasProfile = !!d.profile;
 
   // The 6-question interview covers "Brand Details" (first half) and "Goals" (second half).
   const steps = [
-    { label: "Business Info", state: "done" },
-    { label: "Brand Details", state: hasProfile || answered >= 3 ? "done" : "active" },
-    { label: "Goals", state: hasProfile ? "done" : answered >= 3 ? "active" : "todo" },
-    { label: "Review", state: hasProfile ? "done" : "todo" },
+    { label: tx("Business Info"), state: "done" },
+    { label: tx("Brand Details"), state: hasProfile || answered >= 3 ? "done" : "active" },
+    { label: tx("Goals"), state: hasProfile ? "done" : answered >= 3 ? "active" : "todo" },
+    { label: tx("Review"), state: hasProfile ? "done" : "todo" },
   ];
 
   return (
     <>
       <div className="page-title">
-        <h2>Business Onboarding</h2>
-        <p className="muted">Tell the AI about {business.name} once. It builds the strategy, calendar and posts from your answers.</p>
+        <h2>{tx("Business Onboarding")}</h2>
+        <p className="muted">{tx("Tell the AI about")} {business.name}{tx("once. It builds the strategy, calendar and posts from your answers.")}</p>
       </div>
-      <ol className="onboard-steps" aria-label="Onboarding steps">
+      <ol className="onboard-steps" aria-label={tx("Onboarding steps")}>
         {steps.map((s, i) => (
           <li key={s.label} className={s.state}>
             <span className="num">{s.state === "done" ? <Icon name="check" size={12} /> : i + 1}</span>
@@ -36,7 +38,7 @@ export function Business({ business, d, refresh, go }: { business: BusinessType;
       <div className="onboard-grid">
         <div className="onboard-art" aria-hidden="true">
           <Icon name="bot" size={84} />
-          <p>The AI interviews you, then builds your brand profile.</p>
+          <p>{tx("The AI interviews you, then builds your brand profile.")}</p>
         </div>
         <InterviewStep business={business} hasProfile={hasProfile} onChanged={refresh} onContinue={() => go("creating")} onProgress={setAnswered} />
       </div>

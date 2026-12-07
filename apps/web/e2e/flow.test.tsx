@@ -1,3 +1,4 @@
+import { setLocale } from "../src/shared/i18n";
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -33,7 +34,7 @@ const llm = new MockProvider((m: LlmMessage[]) => {
 
 let server: Server;
 const realFetch = globalThis.fetch;
-beforeAll(async () => {
+beforeAll(async () => { setLocale("en");
   const store = new MemoryStore();
   const handler = makePostHandler(store, llm);
   const app = createApp({ store, config: { port: 0, jwtSecret: "test-secret-test-secret" }, llm, queue: { enqueue: async (id) => { setTimeout(() => void handler(id), 50); } }, images: new MockImageProvider() });
@@ -63,6 +64,8 @@ describe("web app, end to end against the real API", () => {
 
     await u.type(await screen.findByLabelText("Business name"), "Cafe Luna");
     await u.type(screen.getByLabelText("Industry"), "coffee");
+    await u.selectOptions(screen.getByLabelText("Country"), "EG");
+    await u.type(screen.getByLabelText("Business description"), "A cozy cafe serving students and local families.");
     await u.click(screen.getByRole("button", { name: "Register business" }));
 
     // interview: 6 answers
@@ -97,14 +100,14 @@ describe("web app, end to end against the real API", () => {
     expect(await within(card).findByText("Warm winter", {}, { timeout: 8000 })).toBeInTheDocument();
     expect(within(card).getByText("Ready for review")).toBeInTheDocument();
     await u.click(within(card).getByRole("button", { name: "Review" }));
-    expect(await screen.findByText(/Attempt 1 · completed/)).toBeInTheDocument();
+    expect(await screen.findByText((_, element) => element?.tagName === "SUMMARY" && /Attempt 1.*completed/.test(element.textContent ?? ""))).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Regenerate" }));
     await u.type(screen.getByLabelText("Regeneration feedback"), "Make the benefit more specific");
     await u.click(screen.getByRole("button", { name: "Regenerate with feedback" }));
     await waitFor(() => expect(screen.getByTestId("post")).toHaveTextContent("Ready for review"), { timeout: 8000 });
     card = screen.getByTestId("post");
     await u.click(within(card).getByRole("button", { name: "Review" }));
-    expect(await screen.findByText(/Attempt 2 · completed/)).toBeInTheDocument();
+    expect(await screen.findByText((_, element) => element?.tagName === "SUMMARY" && /Attempt 2.*completed/.test(element.textContent ?? ""))).toBeInTheDocument();
     expect(screen.getByText("Make the benefit more specific")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Back to studio" }));
     card = screen.getByTestId("post");

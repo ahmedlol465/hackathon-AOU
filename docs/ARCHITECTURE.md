@@ -92,6 +92,7 @@ apps/web/src/
   shared/
     api/http.ts                  JSON/binary transport and error mapping
     auth/session.ts              Session storage
+    i18n/                        Arabic/English catalog, locale subscription and switcher
     hooks/useAction.ts           Shared action state
     model/workspace.ts           Shared view data and workflow selectors
     ui/                          General components/icons and prerequisite screen
@@ -101,6 +102,16 @@ apps/web/src/
 Each feature owns its screens, components and API client. The app layer imports public feature components and coordinates them. A feature never imports app code; shared code never imports features or app code. Cross-feature consumers use the other feature's public `index.ts` or explicit `<feature>.api.ts`. All `fetch` mechanics and session-token attachment live in the shared transport. Product/data contracts remain in `packages/shared/src`, split by domain; the shared package's `index.ts` only re-exports them.
 
 Workspace navigation currently selects views in React state, preserving the existing flow; it is not URL routing. Introducing deep links/browser-history routes is a separate behavior change. Local feature forms keep local React state. Account-level coordination is in `useWorkspace`, including rejecting late responses after logout and resetting automatic business selection for the next account.
+
+### Language, validation and AI presentation
+
+`shared/i18n` owns the interface locale, persisted under `mysm_language`. Arabic is the default. `useI18n` subscribes screens to changes; the switcher updates the document's `lang`, `dir` and title immediately. English strings are canonical catalog keys. Translate interface labels, never user content or API identifiers. Localized option labels must keep explicit canonical `value` attributes. Dates use `dateLocale()`. The stylesheet order is base theme, AI content, then locale/responsive rules; use logical CSS properties for directional spacing.
+
+New business registration validates `businessRegistrationInput` in both the form and HTTP router: trimmed name/industry, supported country and a description of at least 10 characters. Legacy persisted businesses continue to use the compatible `BusinessInput` shape. The selected **content** language lives in `intake.language`; changing the interface language does not translate saved posts. `providers/language.ts` applies this selection to model calls, preserving JSON keys/enums/source references. Business description reaches interview, planning, market and cultural prompts. Generation snapshots its language for consistent retries.
+
+`AiText` renders model paragraphs, headings, lists and emphasis as React elements, without interpreting supplied HTML. `GenerationHistory` separates audience cards, frozen review rounds and draft versions into keyboard-accessible RTL-aware tabs. Sources have an explicit visible action and inline validation. Generation failures show mapped messages, while internal schema details stay out of the UI.
+
+`modelTextList` tolerates a single model string or a stringified JSON array for declared text-list fields, then applies item types, lengths and count limits. Objects, numbers and invented source references still fail validation. Structured-generation retries include the prior response and field errors so the model can repair its representation; semantic checks and the fixed three-round workflow remain enforced.
 
 ## Follow a post request
 

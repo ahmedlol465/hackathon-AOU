@@ -5,7 +5,7 @@ import { DbBlobs } from "../../src/providers/blobs.js";
 import type { Publisher } from "../../src/providers/publishers.js";
 import { createPublishingRepository } from "../../src/modules/publishing/publishing.repository.js";
 import { createPublishingService } from "../../src/modules/publishing/publishing.service.js";
-import { MAX_PUBLISH_ATTEMPTS, publishDuePosts } from "../../src/jobs/publish-scheduler.js";
+import { MAX_PUBLISH_ATTEMPTS, PUBLISH_CLAIM_TTL_MS, publishDuePosts } from "../../src/jobs/publish-scheduler.js";
 
 const content = { headline: "Warm winter", body: "Come in.", hashtags: ["#cozy"], imagePrompt: "a latte" };
 const businessId = "biz-1";
@@ -81,6 +81,35 @@ describe("scheduled publishing", () => {
     await publishDuePosts({ store, publishing: service }, now);
     expect(publish).toHaveBeenCalledTimes(MAX_PUBLISH_ATTEMPTS);
     expect((await store.getPost(postId))!.status).toBe("approved");
+  });
+
+  it("publishes once when two API processes sweep at the same moment", async () => {
+    const publish = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5)); // a real delivery takes time
+      return { externalUrl: null };
+    });
+    const publishers = new Map<string, Publisher>([["instagram", { channel: "instagram", publish }]]);
+    const { store, service, postId } = await setup({ publishers });
+    const now = at("2026-12-07T09:00:30.000Z");
+
+    const [first, second] = await Promise.all([
+      publishDuePosts({ store, publishing: service }, now),
+      publishDuePosts({ store, publishing: service }, now),
+    ]);
+
+    expect([...first.published, ...second.published]).toEqual([postId]);
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  it("picks up a post whose claiming process died before publishing it", async () => {
+    const { store, service, postId } = await setup();
+    const now = at("2026-12-07T09:00:30.000Z");
+    // A claim with no delivery behind it, as a crashed process leaves it.
+    await store.claimDuePosts({ claimId: "dead-process", now: now.toISOString() });
+
+    expect((await publishDuePosts({ store, publishing: service }, now)).published).toEqual([]);
+    const later = new Date(now.getTime() + PUBLISH_CLAIM_TTL_MS + 1_000);
+    expect((await publishDuePosts({ store, publishing: service }, later)).published).toEqual([postId]);
   });
 
   it("does not touch a post that was published by hand before its time", async () => {

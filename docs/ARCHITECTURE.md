@@ -140,7 +140,8 @@ Edit source `.ts`/`.tsx`; `.js`, `.d.ts` and `.js.map` in `dist` are generated. 
 - Usage remains readable by any signed-in user under the existing single-tenant MVP policy; multi-tenant usage scoping needs a separate data-model change.
 - Storage SQL/memory implementations are shared adapters. Module repositories limit capabilities; they are not separate databases.
 - The app does not train/load model weights, automatically calibrate personas or collect human surveys. See the [pilot](evaluation/HUMAN-PILOT.md).
-- Scheduled publishing has no claim step: two API processes would run the same sweep and could publish one post twice. Run one API process until a claim column exists.
+
+- The publish sweep claims each post in the statement that selects it (`publish_claimed_at`, five-minute expiry), so several API processes can run it without double-publishing; a claim from a dead process is picked up after it expires.
 - Auth rate limits are in-process counters (per instance, reset on restart), not a shared store.
 - Accounts carry an optional `users.email_verified_at`. One-time links live in `auth_tokens` (kind `reset` or `verify`, only a SHA-256 hash of the token, an expiry and a `used_at`); redeeming one is a single conditional UPDATE, so the same link cannot be used twice concurrently. Mail goes through `lib/mailer.ts`: SMTP when configured, the log otherwise.
 - Public image links are bearer URLs: anyone holding one can fetch that approved image until the post changes. They are signed per image and only cover approved images.

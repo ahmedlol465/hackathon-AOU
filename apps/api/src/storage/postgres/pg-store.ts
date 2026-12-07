@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { AudienceEvidence, GenerationRun } from "@aou/shared";
 import { newGeneration, type PostPatch } from "../../modules/posts/ai/generation/repository.js";
 import { generationRuns } from "./schema.js";
-import { and, asc, desc, eq, gt, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PersonaNote, PostContent, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
-import type { AuthTokenKind, NewAuthToken, Store, User } from "../index.js";
+import type { AuthTokenKind, NewAuthToken, PublishClaim, Store, User } from "../index.js";
 import { cosineSimilarity } from "../../providers/embeddings.js";
 import type { StoredEmbedding } from "../index.js";
 import { authTokens, brandProfiles, businesses, graphEdges, graphNodes, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
@@ -247,15 +247,29 @@ export class PgStore implements Store {
     const set = { ...rest, ...(publishedAt !== undefined ? { publishedAt: publishedAt ? new Date(publishedAt) : null } : {}) };
     if (Object.keys(set).length) await this.db.update(posts).set(set).where(eq(posts.id, id));
   }
-  async listDuePosts(now: string, options: { limit?: number; maxAttempts?: number } = {}) {
-    const { limit = 20, maxAttempts = 3 } = options;
-    const rows = await this.db.select().from(posts)
-      .where(and(eq(posts.status, "approved"), isNotNull(posts.publishAt), lte(posts.publishAt, new Date(now)), lt(posts.publishAttempts, maxAttempts)))
+  async claimDuePosts(claim: PublishClaim) {
+    const { claimId, now, limit = 20, maxAttempts = 3, claimTtlMs = 5 * 60_000 } = claim;
+    const at = new Date(now);
+    const staleBefore = new Date(at.getTime() - claimTtlMs);
+    const free = or(isNull(posts.publishClaimedAt), lte(posts.publishClaimedAt, staleBefore));
+    const candidates = this.db.select({ id: posts.id }).from(posts)
+      .where(and(eq(posts.status, "approved"), isNotNull(posts.publishAt), lte(posts.publishAt, at), lt(posts.publishAttempts, maxAttempts), free))
       .orderBy(asc(posts.publishAt)).limit(limit);
+    // One UPDATE: Postgres re-checks the claim condition after taking each row's lock, so a
+    // row another process just claimed no longer matches and is left to that process.
+    const rows = await this.db.update(posts)
+      .set({ publishClaimedAt: at, publishClaimedBy: claimId })
+      .where(and(inArray(posts.id, candidates), free))
+      .returning();
     return rows.map(toPost);
   }
+  async releasePostClaim(id: string, claimId: string) {
+    await this.db.update(posts).set({ publishClaimedAt: null, publishClaimedBy: null })
+      .where(and(eq(posts.id, id), eq(posts.publishClaimedBy, claimId)));
+  }
   async bumpPublishAttempts(id: string) {
-    const [row] = await this.db.update(posts).set({ publishAttempts: sql`${posts.publishAttempts} + 1` })
+    const [row] = await this.db.update(posts)
+      .set({ publishAttempts: sql`${posts.publishAttempts} + 1`, publishClaimedAt: null, publishClaimedBy: null })
       .where(eq(posts.id, id)).returning({ attempts: posts.publishAttempts });
     return row?.attempts ?? 0;
   }

@@ -9,6 +9,8 @@ export const DEFAULT_RATE_LIMITS: { login: RateLimitRule; register: RateLimitRul
 export interface Config {
   port: number;
   jwtSecret: string;
+  /** Absolute origin the outside world reaches this API on; needed for public image links (Instagram). */
+  publicMediaBaseUrl?: string;
   imageStorageDir?: string;
   /** Overrides for the auth rate limits; omitted fields fall back to DEFAULT_RATE_LIMITS. */
   rateLimits?: { login?: RateLimitRule; register?: RateLimitRule };
@@ -34,6 +36,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: Number(env.PORT ?? 3000),
     jwtSecret,
     imageStorageDir: env.IMAGE_STORAGE_DIR || undefined,
+    publicMediaBaseUrl: env.PUBLIC_MEDIA_BASE_URL?.replace(/\/+$/, "") || undefined,
     rateLimits: { login, register },
   };
 }

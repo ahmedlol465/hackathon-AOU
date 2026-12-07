@@ -188,15 +188,26 @@ export class MemoryStore implements Store {
     return mine.length;
   }
   async createPost(businessId: string, request: string, channel: string | null, publishAt: string | null = null) {
-    const p: Post = { id: randomUUID(), businessId, request, channel, status: "queued" as PostStatus, research: null, content: null, firstDraft: null, personaNotes: null, error: null, publishedAt: null, publishAt, externalUrl: null };
+    const p: Post = { id: randomUUID(), businessId, request, channel, status: "queued" as PostStatus, research: null, content: null, firstDraft: null, personaNotes: null, error: null, publishedAt: null, publishAt, externalUrl: null, missedAt: null };
     this.posts.push(p);
     return { ...p };
   }
   async getPost(id: string) { const p = this.posts.find((x) => x.id === id); return p ? structuredClone(p) : null; }
   async listPosts(businessId: string) { return this.posts.filter((p) => p.businessId === businessId).map((p) => structuredClone(p)); }
-  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "externalUrl">>) {
+  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "publishAt" | "externalUrl" | "missedAt">>) {
     const p = this.posts.find((x) => x.id === id);
     if (p) Object.assign(p, structuredClone(patch));
+  }
+  async closeMissedPosts(before: string, businessId: string | null) {
+    const limit = Date.parse(before);
+    let closed = 0;
+    for (const p of this.posts) {
+      if (businessId && p.businessId !== businessId) continue;
+      if (!p.publishAt || p.status === "published" || Date.parse(p.publishAt) > limit) continue;
+      Object.assign(p, { status: "draft_ready" as PostStatus, publishAt: null, missedAt: new Date().toISOString() });
+      closed += 1;
+    }
+    return closed;
   }
   async claimDuePosts(claim: PublishClaim) {
     const { claimId, now, limit = 20, maxAttempts = 3, claimTtlMs = 5 * 60_000 } = claim;

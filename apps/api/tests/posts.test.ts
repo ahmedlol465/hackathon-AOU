@@ -34,6 +34,20 @@ async function setup(llmFn = good, approved = true, collector?: EvidenceCollecto
 }
 
 describe("post generation", () => {
+  it("returns a post to drafts when its scheduled time passed long ago, and leaves a fresh one alone", async () => {
+    const s = await setup();
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const late = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "Winter menu", publishAt: at(86400000) });
+    const soon = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "Fresh pastry", publishAt: at(2 * 3600000) });
+    await s.store.updatePost(late.body.id, { status: "approved", publishAt: at(-2 * 3600000) });
+    await s.store.updatePost(soon.body.id, { status: "approved", publishAt: at(-5 * 60000) });
+    const list = await request(s.app).get(`/businesses/${s.biz.id}/posts`).set(s.a);
+    const missed = list.body.find((p: { id: string }) => p.id === late.body.id);
+    expect(missed).toMatchObject({ status: "draft_ready", publishAt: null });
+    expect(missed.missedAt).toBeTruthy();
+    expect(list.body.find((p: { id: string }) => p.id === soon.body.id).publishAt).toBeTruthy();
+  });
+
   it("marks the calendar idea a post came from, and refuses an idea from nowhere", async () => {
     const s = await setup();
     const made = await request(s.app).post(`/businesses/${s.biz.id}/calendar/entries`).set(s.a).send({ date: "2027-01-04", channel: "instagram", pillar: "Tips", topic: "Meet the roaster" });

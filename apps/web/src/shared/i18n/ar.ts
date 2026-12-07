@@ -501,6 +501,7 @@ export const AR: Record<string, string> = {
   "Reviewing audience feedback and cultural fit": "مراجعة آراء الجمهور والملاءمة الثقافية",
   "From your calendar": "من الكالندر بتاعك",
   "used in a post": "اتعمل عنه بوست",
+  "Missed its scheduled time": "فات ميعاد النشر",
   "One click drafts the post": "كليك واحد يعمل مسودة البوست",
   "Draft": "مسودة",
   "Draft post: {v0}": "إنشاء مسودة: {v0}",

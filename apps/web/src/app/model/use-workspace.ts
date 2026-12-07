@@ -5,6 +5,7 @@ import { ApiError, errorMessage } from "../../shared/api/http";
 import { getToken, getUser, setToken, setUser } from "../../shared/auth/session";
 import type { Page } from "../../shared/model/workspace";
 import { useBusinessData } from "./use-business-data";
+import { navigate, useRoute } from "../router";
 
 /** Application-level coordination. Feature components own their local forms/actions. */
 export function useWorkspace() {
@@ -12,7 +13,11 @@ export function useWorkspace() {
   const [businesses, setBusinesses] = useState<Business[] | null>(null);
   const [businessError, setBusinessError] = useState("");
   const [current, setCurrent] = useState<Business | null>(null);
-  const [page, setPage] = useState<Page>("dashboard");
+  const route = useRoute();
+  const page = route.page;
+  // Read inside callbacks without making them change identity on every navigation.
+  const routeRef = useRef(route);
+  routeRef.current = route;
   const autoSelected = useRef(false);
   const request = useRef(0);
   const { d, refresh } = useBusinessData(current);
@@ -20,7 +25,8 @@ export function useWorkspace() {
   const signOut = useCallback(() => {
     request.current++;
     autoSelected.current = false;
-    setToken(null); setUser(null); setAuthed(false); setCurrent(null); setBusinesses(null); setBusinessError(""); setPage("dashboard");
+    setToken(null); setUser(null); setAuthed(false); setCurrent(null); setBusinesses(null); setBusinessError("");
+    navigate({ page: "dashboard" }, { replace: true });
   }, []);
   const load = useCallback(async () => {
     const sequence = ++request.current;
@@ -29,7 +35,12 @@ export function useWorkspace() {
       const rows = await businessApi.listBusinesses();
       if (sequence !== request.current) return;
       setBusinesses(rows);
-      if (!autoSelected.current && rows.length === 1) { autoSelected.current = true; setCurrent(rows[0]!); }
+      if (!autoSelected.current && rows.length === 1) {
+        autoSelected.current = true;
+        setCurrent(rows[0]!);
+        // Put the business in the address so a refresh stays on it.
+        if (!routeRef.current.businessId) navigate({ page: routeRef.current.page, businessId: rows[0]!.id }, { replace: true });
+      }
     } catch (e) {
       if (sequence !== request.current) return;
       if (e instanceof ApiError && e.status === 401) signOut();
@@ -41,14 +52,29 @@ export function useWorkspace() {
     return () => { request.current++; };
   }, [authed, load]);
 
+  // A business id in the address wins: that is what makes a pasted link open the right workspace.
+  useEffect(() => {
+    if (!businesses || !route.businessId) return;
+    const fromUrl = businesses.find((b) => b.id === route.businessId);
+    if (fromUrl && fromUrl.id !== current?.id) setCurrent(fromUrl);
+  }, [businesses, route.businessId, current?.id]);
+
+  const go = (next: Page) => navigate({ page: next, businessId: current?.id ?? route.businessId ?? null });
+  const openPost = (postId: string | null) => navigate({ page: "studio", businessId: current?.id ?? null, postId });
   const pickBusiness = (value: string) => {
-    if (value === "__new") { setCurrent(null); setPage("dashboard"); return; }
-    setCurrent((businesses ?? []).find((b) => b.id === value) ?? null);
+    if (value === "__new") { setCurrent(null); navigate({ page: "dashboard" }); return; }
+    const picked = (businesses ?? []).find((b) => b.id === value) ?? null;
+    setCurrent(picked);
+    navigate({ page: "dashboard", businessId: picked?.id ?? null });
   };
-  const openBusiness = (business: Business) => { setCurrent(business); setPage("dashboard"); };
-  const addBusiness = (business: Business) => { setBusinesses((rows) => [...(rows ?? []), business]); setCurrent(business); setPage("business"); };
+  const openBusiness = (business: Business) => { setCurrent(business); navigate({ page: "dashboard", businessId: business.id }); };
+  const addBusiness = (business: Business) => {
+    setBusinesses((rows) => [...(rows ?? []), business]);
+    setCurrent(business);
+    navigate({ page: "business", businessId: business.id });
+  };
   return {
-    authed, user: getUser(), businesses, businessError, current, page, d, refresh, load, signOut,
-    signIn: () => setAuthed(true), go: setPage, pickBusiness, openBusiness, addBusiness,
+    authed, user: getUser(), businesses, businessError, current, page, postId: route.postId, d, refresh, load, signOut,
+    signIn: () => setAuthed(true), go, openPost, pickBusiness, openBusiness, addBusiness,
   };
 }

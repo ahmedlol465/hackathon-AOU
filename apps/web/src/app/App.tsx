@@ -21,6 +21,6 @@ export function App() {
     {businessError ? <div className="card"><p role="alert" className="error">{businessError}</p><button onClick={() => void workspace.load()}>Retry loading</button></div>
       : !current ? <BusinessList businesses={businesses} onOpen={workspace.openBusiness} onCreated={workspace.addBusiness} />
       : d.error ? <div className="card"><p role="alert" className="error">{d.error}</p><button onClick={() => void refresh()}>Retry loading</button></div>
-      : <WorkspaceRouter page={page} business={current} d={d} refresh={refresh} go={go} name={user?.name ?? "there"} signOut={signOut} />}
+      : <WorkspaceRouter page={page} business={current} d={d} refresh={refresh} go={go} name={user?.name ?? "there"} signOut={signOut} openPostId={workspace.postId} openPost={workspace.openPost} />}
   </AppShell>;
 }

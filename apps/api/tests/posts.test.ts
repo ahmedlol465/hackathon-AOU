@@ -1,0 +1,244 @@
+import request from "supertest";
+import { describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { MockProvider, type LlmMessage } from "../src/providers/llm.js";
+import { makePostHandler } from "../src/modules/posts/ai/handler.js";
+import { MockImageProvider } from "../src/providers/images.js";
+import { InlineQueue } from "../src/jobs/post-queue.js";
+import { MemoryStore } from "../src/storage/index.js";
+import { postReply, testPersonas } from "./support/post-replies.js";
+import { recoverGenerations } from "../src/modules/posts/ai/generation/recovery.js";
+import type { EvidenceCollector } from "../src/modules/posts/ai/generation/evidence.js";
+
+const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
+const strat = { positioning: "p", pillars: [{ name: "Tips", description: "d" }], channels: ["instagram", "facebook"], postsPerWeek: 3, kpis: ["reach"] };
+const content = { headline: "Hello", body: "Body", hashtags: ["#a"], imagePrompt: "a cup of coffee" };
+const good = (m: LlmMessage[]) => postReply(m, content);
+const evidence = [{ id: "source-1", url: "https://example.com/reviews", observedAt: "2026-12-01T00:00:00.000Z", observation: "Several reviews ask about quiet seating for study." }];
+
+async function setup(llmFn = good, approved = true, collector?: EvidenceCollector) {
+  const store = new MemoryStore();
+  const llm = new MockProvider(llmFn);
+  const queue = new InlineQueue();
+  const handler = makePostHandler(store, llm, undefined, collector);
+  queue.setHandler(handler);
+  const app = createApp({ store, config: cfg, llm, queue, images: new MockImageProvider() });
+  const reg = (email: string) => request(app).post("/auth/register").send({ email, password: "password123", name: "N" });
+  const a = { authorization: `Bearer ${(await reg("a@x.com")).body.token}` };
+  const b = { authorization: `Bearer ${(await reg("b@x.com")).body.token}` };
+  const biz = (await request(app).post("/businesses").set(a).send({ name: "Cafe", industry: "food" })).body;
+  await store.saveProfile(biz.id, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
+  await store.saveStrategy(biz.id, strat, approved ? "approved" : "draft");
+  const create = () => request(app).post(`/businesses/${biz.id}/posts`).set(a).send({ request: "announce winter menu", channel: "instagram" });
+  return { app, a, b, biz, queue, store, handler, llm, create };
+}
+
+describe("post generation", () => {
+  it("runs independent creative, real synthesis and exactly three complete audience rounds", async () => {
+    let combines = 0;
+    const s = await setup((m) => m[0]!.content.startsWith("You are a combination editor")
+      ? JSON.stringify({ content: { ...content, headline: `Version ${combines++}` }, rationale: "Combined evidence and feedback" }) : good(m));
+    const response = await s.create();
+    expect(response.status).toBe(202);
+    expect(s.llm.calls).toHaveLength(0);
+    await s.queue.drain();
+    const post = (await s.store.getPost(response.body.id))!;
+    expect(post.status).toBe("draft_ready");
+    expect(post.content!.headline).toBe("Version 3");
+    expect(post.firstDraft!.headline).toBe("Version 0");
+    const [run] = await s.store.listGenerations(post.id);
+    expect(run!.rounds).toHaveLength(3);
+    expect(run!.drafts.map((d) => d.version)).toEqual([0, 1, 2, 3]);
+    expect(run!.rounds.map((r) => r.reviews.length)).toEqual([2, 2, 2]);
+    const creative = s.llm.calls.find((c) => c[0]!.content.startsWith("You are a copywriter"))!;
+    expect(creative[1]!.content).not.toContain("- hook");
+    expect(creative[1]!.content).not.toContain("- culture note");
+    const reviewers = s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a persona reviewer"));
+    expect(reviewers.map((c) => JSON.parse(c[1]!.content).draft.headline)).toEqual(["Version 0", "Version 0", "Version 1", "Version 1", "Version 2", "Version 2"]);
+    const before = s.llm.calls.length;
+    await s.handler(post.id);
+    expect(s.llm.calls).toHaveLength(before);
+    expect((await request(s.app).post(`/posts/${post.id}/approve`).set(s.a)).body.status).toBe("approved");
+  });
+
+  it("handles an objection from the last persona without advancing past the audience", async () => {
+    const s = await setup((m) => m[0]!.content.startsWith("You are a persona reviewer")
+      ? JSON.stringify({ approve: false, opinion: "Clarify the benefit", scores: { clarity: 2, relevance: 3, trust: 3 } }) : good(m));
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.status).toBe("completed");
+    expect(run!.rounds.flatMap((r) => r.reviews)).toHaveLength(6);
+    expect(run!.rounds.every((r) => r.reviews.every((x) => x.approve === false))).toBe(true);
+  });
+
+  it("stores source cards and a fixed behavioral audience snapshot", async () => {
+    const s = await setup((m) => m[0]!.content.startsWith("You are an audience strategist")
+      ? JSON.stringify(testPersonas.map((p) => ({ ...p, evidenceIds: ["source-1"] }))) : good(m));
+    const r = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "quiet study corner", evidence });
+    await s.queue.drain();
+    const history = await request(s.app).get(`/posts/${r.body.id}/generations`).set(s.a);
+    expect(history.body[0].audience.evidence).toEqual(evidence);
+    expect(history.body[0].audience.basis).toBe("provided_evidence");
+    expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are an audience strategist"))).toHaveLength(1);
+    expect((await request(s.app).get(`/posts/${r.body.id}/generations`).set(s.b)).status).toBe(404);
+  });
+
+  it("rejects invented evidence references and resumes from the failed stage", async () => {
+    let invented = true;
+    const s = await setup((m) => m[0]!.content.startsWith("You are an audience strategist") && invented
+      ? JSON.stringify(testPersonas.map((p) => ({ ...p, evidenceIds: ["invented"] }))) : good(m));
+    const r = await s.create();
+    await expect(s.queue.drain()).rejects.toThrow("unknown evidence");
+    expect((await s.store.listGenerations(r.body.id))[0]!.next).toBe("audience");
+    invented = false;
+    expect((await request(s.app).post(`/posts/${r.body.id}/retry`).set(s.a)).status).toBe(202);
+    await s.queue.drain();
+    expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a marketing researcher"))).toHaveLength(1);
+    expect((await s.store.getPost(r.body.id))!.status).toBe("draft_ready");
+  });
+
+  it("records malformed reviews as incomplete, never as approvals", async () => {
+    const s = await setup((m) => m[0]!.content.startsWith("You are a persona reviewer") ? "broken" : good(m));
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.rounds.every((r) => r.reviews.every((x) => x.status === "incomplete" && x.approve === null))).toBe(true);
+    expect(run!.drafts).toHaveLength(4);
+  });
+
+  it("audits persona cards and each round, forwards findings and retains exactly three rounds", async () => {
+    const s = await setup((m) => {
+      if (m[0]!.content.startsWith("You are a cultural auditor")) {
+        const input = JSON.parse(m[1]!.content);
+        return JSON.stringify({ findings: [{ persona: "Sara", category: input.reviews ? "persona_drift" : "unsupported_inference", severity: "warning", detail: "Avoid assuming a preference without evidence" }],
+          consistency: (input.reviews ?? []).filter((r: { status: string }) => r.status === "complete").map((r: { persona: string }) => ({ persona: r.persona, consistent: r.persona !== "Sara", reason: "Compared the review with the fixed goal" })) });
+      }
+      return good(m);
+    });
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.audience!.culturalAudit!.findings).toHaveLength(1);
+    expect(run!.rounds).toHaveLength(3); expect(run!.drafts).toHaveLength(4);
+    expect(run!.rounds.every((r) => r.diagnostics!.consistencyRate === 0.5)).toBe(true);
+    const reviews = s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a persona reviewer"));
+    expect(reviews.map((c) => JSON.parse(c[1]!.content).persona)).toEqual([...testPersonas, ...testPersonas, ...testPersonas]);
+    const editor = s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a combination editor")).at(-1)!;
+    expect(JSON.parse(editor[1]!.content).reviewAudit.findings[0].category).toBe("persona_drift");
+    expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a cultural auditor"))).toHaveLength(4);
+  });
+
+  it("labels failed cultural audits as unavailable rather than declaring clearance", async () => {
+    const s = await setup((m) => m[0]!.content.startsWith("You are a cultural auditor") ? "broken" : good(m));
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.status).toBe("completed");
+    expect(run!.audience!.culturalAudit!.status).toBe("incomplete");
+    expect(run!.rounds.every((r) => r.culturalAudit!.status === "incomplete" && r.diagnostics!.consistencyRate === null)).toBe(true);
+  });
+
+  it("collects bounded sources before market analysis and keeps retrieval provenance", async () => {
+    const automatic = { ...evidence[0]!, id: "auto-source", origin: "search_excerpt" as const, retrievedAt: evidence[0]!.observedAt };
+    let searches = 0;
+    const s = await setup((m) => m[0]!.content.startsWith("You are an audience strategist")
+      ? JSON.stringify(testPersonas.map((p) => ({ ...p, evidenceIds: ["auto-source"] }))) : good(m), true, { collect: async () => { searches++; return [automatic]; } });
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.evidenceCollection).toMatchObject({ status: "collected", added: 1 });
+    expect(run!.audience!.evidence).toEqual([automatic]);
+    expect(s.llm.calls[0]![1]!.content).toContain("auto-source");
+    await s.handler(r.body.id); expect(searches).toBe(1);
+  });
+
+  it("continues explicitly as hypotheses when automatic sources fail", async () => {
+    const s = await setup(good, true, { collect: async () => { throw new Error("provider down"); } });
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.evidenceCollection!.status).toBe("failed");
+    expect(run!.evidence).toEqual([]); expect(run!.audience!.basis).toBe("hypothesis");
+    expect(run!.rounds).toHaveLength(3);
+  });
+
+  it("fails on malformed synthesis and does not silently accept it", async () => {
+    const s = await setup((m) => m[0]!.content.startsWith("You are a combination editor") ? '{"conflict":false}' : good(m));
+    const r = await s.create();
+    await expect(s.queue.drain()).rejects.toThrow("Invalid agent output");
+    expect((await s.store.getPost(r.body.id))!.status).toBe("failed");
+    expect((await s.store.listGenerations(r.body.id))[0]!.drafts).toHaveLength(0);
+  });
+
+  it("regenerates with user feedback, preserves prior versions, rejects concurrent regenerations", async () => {
+    const s = await setup(); const r = await s.create(); await s.queue.drain();
+    const before = (await s.store.listGenerations(r.body.id))[0]!;
+    expect((await request(s.app).post(`/posts/${r.body.id}/regenerate`).set(s.a)).status).toBe(400);
+    const responses = await Promise.all([1, 2].map(() => request(s.app).post(`/posts/${r.body.id}/regenerate`).set(s.a).send({ feedback: "Make the hook more specific" })));
+    expect(responses.map((r) => r.status).sort()).toEqual([202, 409]);
+    expect((await s.store.getPost(r.body.id))!.content).toEqual(content);
+    await s.queue.drain();
+    const runs = await s.store.listGenerations(r.body.id);
+    expect(runs).toHaveLength(2); expect(runs[0]).toEqual(before);
+    expect(runs[1]!.feedback).toContain("hook more specific");
+    expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a copywriter")).at(-1)![1]!.content).toContain("hook more specific");
+    await request(s.app).post(`/posts/${r.body.id}/reject`).set(s.a);
+    expect((await request(s.app).post(`/posts/${r.body.id}/regenerate`).set(s.a).send({ feedback: "Use a warmer voice" })).status).toBe(202);
+  });
+
+  it("resumes failed rounds without repeating already recorded persona verdicts", async () => {
+    let broken = true;
+    const s = await setup((m) => {
+      if (broken && m[0]!.content.startsWith("You are a combination editor") && JSON.parse(m[1]!.content).reviews) return "bad";
+      return good(m);
+    });
+    const r = await s.create();
+    await expect(s.queue.drain()).rejects.toThrow("Invalid agent output");
+    const partial = (await s.store.listGenerations(r.body.id))[0]!;
+    expect(partial.rounds).toHaveLength(1); expect(partial.next).toBe("combine");
+    broken = false;
+    // Rebuild handler to simulate worker restart; state comes entirely from the repository.
+    await makePostHandler(s.store, s.llm)(r.body.id);
+    expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a persona reviewer"))).toHaveLength(6);
+    expect((await s.store.listGenerations(r.body.id))[0]!.status).toBe("completed");
+  });
+
+  it("runs only one worker for concurrent deliveries", async () => {
+    const s = await setup(); const r = await s.create();
+    await Promise.all([s.handler(r.body.id), s.handler(r.body.id), s.handler(r.body.id)]);
+    expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a copywriter"))).toHaveLength(1);
+    expect((await s.store.listGenerations(r.body.id))).toHaveLength(1);
+  });
+
+  it("recovers a queued run after dispatch failure", async () => {
+    const s = await setup();
+    const app = createApp({ store: s.store, config: cfg, llm: s.llm, queue: { enqueue: async () => { throw new Error("redis down"); } }, images: new MockImageProvider() });
+    const r = await request(app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "recover this post" });
+    expect(r.status).toBe(202);
+    await recoverGenerations(s.store, s.queue); await s.queue.drain();
+    expect((await s.store.getPost(r.body.id))!.status).toBe("draft_ready");
+  });
+
+  it("accepts durable work without waiting for Redis to reconnect", async () => {
+    const s = await setup();
+    const app = createApp({ store: s.store, config: cfg, llm: s.llm, queue: { enqueue: () => new Promise<void>(() => undefined) }, images: new MockImageProvider() });
+    const r = await request(app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "queue while offline" }).timeout(2000);
+    expect(r.status).toBe(202);
+    expect(await s.store.recoverableGenerationPosts()).toContain(r.body.id);
+  });
+
+  it("guards channel, ownership, approval, input and history", async () => {
+    const un = await setup(good, false);
+    expect((await un.create()).body.error).toBe("strategy_not_approved");
+    const s = await setup();
+    expect((await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.b).send({ request: "foreign business" })).status).toBe(404);
+    expect((await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "test", channel: "unknown" })).status).toBe(400);
+    expect((await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "test", evidence: [evidence[0], evidence[0]] })).status).toBe(400);
+    await s.store.saveStrategy(s.biz.id, { ...strat, channels: ["Instagram"] }, "approved");
+    const r = await s.create(); expect(r.body.channel).toBe("Instagram");
+    expect((await request(s.app).post(`/posts/${r.body.id}/approve`).set(s.a)).status).toBe(409);
+    await s.queue.drain();
+    const edited = { ...content, headline: "Edited" };
+    expect((await request(s.app).put(`/posts/${r.body.id}/content`).set(s.a).send(edited)).status).toBe(200);
+    expect((await request(s.app).put(`/posts/${r.body.id}/content`).set(s.b).send(edited)).status).toBe(404);
+    expect((await request(s.app).put(`/posts/${r.body.id}/content`).set(s.a).send({ headline: "x" })).status).toBe(400);
+    await request(s.app).post(`/posts/${r.body.id}/approve`).set(s.a);
+    expect((await request(s.app).put(`/posts/${r.body.id}/content`).set(s.a).send(edited)).status).toBe(409);
+    expect((await request(s.app).post(`/posts/${r.body.id}/regenerate`).set(s.a).send({ feedback: "Another try" })).status).toBe(409);
+  });
+});

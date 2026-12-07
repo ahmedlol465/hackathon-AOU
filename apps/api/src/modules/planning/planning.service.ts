@@ -1,0 +1,66 @@
+import type { EntryPatch } from "@aou/shared";
+import { isUuid, ownedBusiness } from "../../core/access.js";
+import { aiOperation, AppError } from "../../core/errors.js";
+import { addDays, generateCalendar, generateStrategy } from "./ai/generate.js";
+import type { LLMProvider } from "../../providers/llm.js";
+import type { PlanningRepository } from "./planning.repository.js";
+
+const validateDate = (date: string) => { try { addDays(date, 0); } catch { throw new AppError(400, "invalid_input"); } };
+export function createPlanningService(repository: PlanningRepository, llm: LLMProvider) {
+  return {
+    async makeStrategy(ownerId: string, businessId: string) {
+      const business = await ownedBusiness(repository, ownerId, businessId);
+      const profile = await repository.getProfile(businessId);
+      if (!profile) throw new AppError(409, "interview_required");
+      if ((await repository.getStrategy(businessId))?.status === "approved") throw new AppError(409, "strategy_approved");
+      return aiOperation(async () => {
+        const strategy = await generateStrategy(llm, business, profile);
+        await repository.saveStrategy(businessId, strategy, "draft");
+        return { strategy, status: "draft" };
+      });
+    },
+    async strategy(ownerId: string, businessId: string) {
+      await ownedBusiness(repository, ownerId, businessId);
+      const strategy = await repository.getStrategy(businessId);
+      if (!strategy) throw new AppError(404, "no_strategy");
+      return strategy;
+    },
+    async approveStrategy(ownerId: string, businessId: string) {
+      await ownedBusiness(repository, ownerId, businessId);
+      const current = await repository.getStrategy(businessId);
+      if (!current) throw new AppError(404, "no_strategy");
+      await repository.saveStrategy(businessId, current.strategy, "approved");
+      return { strategy: current.strategy, status: "approved" };
+    },
+    async makeCalendar(ownerId: string, businessId: string, options: { startDate: string; weeks: number }) {
+      const business = await ownedBusiness(repository, ownerId, businessId);
+      validateDate(options.startDate);
+      const strategy = await repository.getStrategy(businessId);
+      if (strategy?.status !== "approved") throw new AppError(409, "strategy_not_approved");
+      if ((await repository.listCalendar(businessId)).some((e) => e.status === "approved")) throw new AppError(409, "calendar_approved");
+      return aiOperation(async () => repository.replaceCalendar(businessId, await generateCalendar(llm, business, strategy.strategy, options.startDate, options.weeks)));
+    },
+    async calendar(ownerId: string, businessId: string) {
+      await ownedBusiness(repository, ownerId, businessId);
+      return repository.listCalendar(businessId);
+    },
+    async editEntry(ownerId: string, entryId: string, patch: EntryPatch) {
+      const entry = isUuid(entryId) ? await repository.getEntry(entryId) : null;
+      if (!entry) throw new AppError(404, "not_found");
+      await ownedBusiness(repository, ownerId, entry.businessId);
+      if (entry.status === "approved") throw new AppError(409, "entry_approved");
+      const strategy = await repository.getStrategy(entry.businessId);
+      if (patch.date) validateDate(patch.date);
+      if (patch.channel && !strategy?.strategy.channels.includes(patch.channel)) throw new AppError(400, "unknown_channel");
+      if (patch.pillar && !strategy?.strategy.pillars.some((p) => p.name === patch.pillar)) throw new AppError(400, "unknown_pillar");
+      return repository.updateEntry(entryId, patch);
+    },
+    async approveCalendar(ownerId: string, businessId: string) {
+      await ownedBusiness(repository, ownerId, businessId);
+      const approved = await repository.approveCalendar(businessId);
+      if (!approved) throw new AppError(409, "nothing_to_approve");
+      return { approved };
+    },
+  };
+}
+export type PlanningService = ReturnType<typeof createPlanningService>;

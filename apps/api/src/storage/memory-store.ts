@@ -1,0 +1,166 @@
+import { randomUUID } from "node:crypto";
+import type { AudienceEvidence, GenerationRun, ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostImage, PostMetrics, PostMetricsInput, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
+import { LEASE_MS, newGeneration, type PostPatch } from "../modules/posts/ai/generation/repository.js";
+import { cosineSimilarity } from "../providers/embeddings.js";
+import type { UsageRecord } from "../providers/llm.js";
+import type { Store, User } from "./contracts.js";
+
+export class MemoryStore implements Store {
+  private generations: { run: GenerationRun; owner: string | null; until: number }[] = [];
+  async createPostGeneration(input: { businessId: string; request: string; channel: string | null; publishAt: string | null; evidence: AudienceEvidence[] }) {
+    const post = await this.createPost(input.businessId, input.request, input.channel, input.publishAt);
+    await this.createGeneration(post.id, "", input.evidence);
+    return post;
+  }
+  async recoverableGenerationPosts() {
+    return this.generations.filter((g) => g.run.status === "queued" || (g.run.status === "running" && g.until <= Date.now())).map((g) => g.run.postId);
+  }
+  async createGeneration(postId: string, feedback: string, evidence: AudienceEvidence[]) {
+    const post = this.posts.find((p) => p.id === postId);
+    if (!post || !["queued", "draft_ready", "rejected"].includes(post.status)) return null;
+    if (this.generations.some((g) => g.run.postId === postId && ["queued", "running", "failed"].includes(g.run.status))) return null;
+    const run = newGeneration(postId, feedback, evidence);
+    this.generations.push({ run, owner: null, until: 0 });
+    for (const entry of this.images.values()) if (entry.image.postId === postId) entry.image.status = "rejected";
+    Object.assign(post, { status: "queued", error: null });
+    return structuredClone(run);
+  }
+  async listGenerations(postId: string) { return structuredClone(this.generations.filter((g) => g.run.postId === postId).map((g) => g.run)); }
+  async retryGeneration(postId: string) {
+    if (this.posts.find((p) => p.id === postId)?.status !== "failed") return false;
+    const g = this.generations.filter((g) => g.run.postId === postId).at(-1);
+    if (!g || g.run.status !== "failed") return false;
+    g.run.status = "queued"; g.run.error = null; g.owner = null; g.until = 0;
+    await this.updatePost(postId, { status: "queued", error: null });
+    return true;
+  }
+  async claimGeneration(postId: string, owner: string) {
+    const g = this.generations.filter((g) => g.run.postId === postId).at(-1);
+    if (!g || !["queued", "running", "failed"].includes(g.run.status) || g.until > Date.now()) return null;
+    g.owner = owner; g.until = Date.now() + LEASE_MS; g.run.status = "running"; g.run.error = null;
+    return structuredClone(g.run);
+  }
+  async renewGeneration(id: string, owner: string) {
+    const g = this.generations.find((g) => g.run.id === id && g.owner === owner && g.until > Date.now());
+    if (!g) return false;
+    g.until = Date.now() + LEASE_MS; return true;
+  }
+  async saveGeneration(run: GenerationRun, owner: string, patch?: PostPatch) {
+    const g = this.generations.find((g) => g.run.id === run.id && g.owner === owner && g.until > Date.now());
+    if (!g) return false;
+    g.run = structuredClone(run);
+    if (patch) Object.assign(this.posts.find((p) => p.id === run.postId)!, structuredClone(patch));
+    if (run.status !== "running") { g.owner = null; g.until = 0; }
+    return true;
+  }
+  private users = new Map<string, User>();
+  private businesses: Business[] = [];
+  private sessions = new Map<string, InterviewSession>();
+  private profiles = new Map<string, BrandProfile>();
+  private strategies = new Map<string, StoredStrategy>();
+  private entries: CalendarEntry[] = [];
+  private posts: Post[] = [];
+  private images = new Map<string, { image: PostImage; data: Buffer }>();
+  private usage: UsageRecord[] = [];
+  async createUser(u: Omit<User, "id">) {
+    const email = u.email.toLowerCase();
+    if (this.users.has(email)) return null;
+    const user = { ...u, email, id: randomUUID() };
+    this.users.set(email, user);
+    return user;
+  }
+  async findUserByEmail(email: string) { return this.users.get(email.toLowerCase()) ?? null; }
+  async createBusiness(ownerId: string, input: BusinessInput) {
+    const b: Business = { ...input, id: randomUUID(), ownerId, createdAt: new Date().toISOString() };
+    this.businesses.push(b);
+    return b;
+  }
+  async listBusinesses(ownerId: string) { return this.businesses.filter((b) => b.ownerId === ownerId); }
+  async getBusiness(id: string) { return this.businesses.find((b) => b.id === id) ?? null; }
+  async createSession(businessId: string, transcript: ChatTurn[]) {
+    const s: InterviewSession = { id: randomUUID(), businessId, status: "active", transcript };
+    this.sessions.set(s.id, s);
+    return structuredClone(s);
+  }
+  async getSession(id: string) { const s = this.sessions.get(id); return s ? structuredClone(s) : null; }
+  async saveSession(id: string, transcript: ChatTurn[], status: "active" | "done") {
+    const s = this.sessions.get(id);
+    if (s) { s.transcript = structuredClone(transcript); s.status = status; }
+  }
+  private graphs = new Map<string, BusinessGraph>();
+  async saveGraph(businessId: string, g: BusinessGraph) { this.graphs.set(businessId, structuredClone(g)); }
+  async getGraph(businessId: string) { const g = this.graphs.get(businessId); return g ? structuredClone(g) : null; }
+  async saveProfile(businessId: string, profile: BrandProfile) { this.profiles.set(businessId, structuredClone(profile)); }
+  async getProfile(businessId: string) { const p = this.profiles.get(businessId); return p ? structuredClone(p) : null; }
+  async saveStrategy(businessId: string, strategy: Strategy, status: ApprovalStatus) {
+    this.strategies.set(businessId, structuredClone({ strategy, status }));
+  }
+  async getStrategy(businessId: string) { const x = this.strategies.get(businessId); return x ? structuredClone(x) : null; }
+  async replaceCalendar(businessId: string, entries: NewCalendarEntry[]) {
+    this.entries = this.entries.filter((e) => e.businessId !== businessId);
+    const made = entries.map((e): CalendarEntry => ({ ...e, id: randomUUID(), businessId, status: "draft" }));
+    this.entries.push(...made);
+    return this.listCalendar(businessId);
+  }
+  async listCalendar(businessId: string) {
+    return this.entries.filter((e) => e.businessId === businessId).sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({ ...e }));
+  }
+  async getEntry(id: string) { const e = this.entries.find((x) => x.id === id); return e ? { ...e } : null; }
+  async updateEntry(id: string, patch: EntryPatch) {
+    const e = this.entries.find((x) => x.id === id);
+    if (!e) return null;
+    Object.assign(e, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
+    return { ...e };
+  }
+  async approveCalendar(businessId: string) {
+    const mine = this.entries.filter((e) => e.businessId === businessId && e.status === "draft");
+    mine.forEach((e) => { e.status = "approved"; });
+    return mine.length;
+  }
+  async createPost(businessId: string, request: string, channel: string | null, publishAt: string | null = null) {
+    const p: Post = { id: randomUUID(), businessId, request, channel, status: "queued" as PostStatus, research: null, content: null, firstDraft: null, personaNotes: null, error: null, publishedAt: null, publishAt, externalUrl: null };
+    this.posts.push(p);
+    return { ...p };
+  }
+  async getPost(id: string) { const p = this.posts.find((x) => x.id === id); return p ? structuredClone(p) : null; }
+  async listPosts(businessId: string) { return this.posts.filter((p) => p.businessId === businessId).map((p) => structuredClone(p)); }
+  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "externalUrl">>) {
+    const p = this.posts.find((x) => x.id === id);
+    if (p) Object.assign(p, structuredClone(patch));
+  }
+  async createImage(postId: string, prompt: string, mime: string, data: Buffer) {
+    const image: PostImage = { id: randomUUID(), postId, prompt, mime, status: "draft" };
+    this.images.set(image.id, { image, data });
+    return { ...image };
+  }
+  async getImage(id: string) { const x = this.images.get(id); return x ? { image: { ...x.image }, data: x.data } : null; }
+  async updateImageData(id: string, data: Buffer) { const x = this.images.get(id); if (x) x.data = data; }
+  async listImages(postId: string) { return [...this.images.values()].filter((x) => x.image.postId === postId).map((x) => ({ ...x.image })); }
+  async setImageStatus(id: string, status: PostImage["status"]) { const x = this.images.get(id); if (x) x.image.status = status; }
+  async logUsage(u: UsageRecord) { this.usage.unshift(u); }
+  async listUsage(limit = 1000) { return this.usage.slice(0, limit); }
+  private embeddings: { id: string; businessId: string; kind: string; refId: string; vector: number[] }[] = [];
+  private metrics = new Map<string, PostMetrics>();
+  async saveMetrics(postId: string, businessId: string, m: PostMetricsInput) {
+    this.metrics.set(postId, { postId, businessId, notes: undefined, ...m, recordedAt: new Date().toISOString() });
+  }
+  async getMetrics(postId: string) { return this.metrics.get(postId) ?? null; }
+  async topPosts(businessId: string, limit = 5) {
+    const score = (m: PostMetrics) => m.likes + 2 * m.comments + 3 * m.shares + m.reach / 100;
+    return this.posts
+      .filter((p) => p.businessId === businessId && p.status === "published" && this.metrics.has(p.id))
+      .map((p) => ({ post: structuredClone(p), metrics: this.metrics.get(p.id)! }))
+      .sort((a, b2) => score(b2.metrics) - score(a.metrics))
+      .slice(0, limit);
+  }
+  async saveEmbedding(businessId: string, kind: string, refId: string, vector: number[]) {
+    this.embeddings.push({ id: randomUUID(), businessId, kind, refId, vector });
+  }
+  async similarEmbeddings(businessId: string, vector: number[], limit = 10) {
+    return this.embeddings
+      .filter((e) => e.businessId === businessId)
+      .map((e) => ({ ...e, similarity: cosineSimilarity(vector, e.vector) }))
+      .sort((a, b) => b.similarity - a.similarity)
+      .slice(0, limit);
+  }
+}

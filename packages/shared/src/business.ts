@@ -47,6 +47,10 @@ export const brandProfile = z.object({
 export type BrandProfile = z.infer<typeof brandProfile>;
 
 export interface ChatTurn { role: "assistant" | "user"; content: string }
+/** Who produced the question: the model, or the scripted interview that runs when it cannot. */
+export type InterviewSource = "model" | "scripted";
+export interface InterviewQuestion { done: false; question: string; source?: InterviewSource }
+export interface InterviewResult { done: true; profile: BrandProfile; source?: InterviewSource }
 export interface InterviewSession {
   id: string;
   businessId: string;

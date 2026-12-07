@@ -1,1 +1,31 @@
-{"name":"@aou/api","version":"0.1.0","type":"module","scripts":{"dev":"tsx watch src/main.ts","start":"node dist/main.js"},"dependencies":{"@aou/shared":"*","@electric-sql/pglite":"^0.6.1","@langchain/core":"^1.5.1","@langchain/langgraph":"^1.7.6","bullmq":"^6.7.10","drizzle-orm":"^0.45.4","express":"^4.21.0","jsonwebtoken":"^9.0.2","pg":"^8.23.1"},"devDependencies":{"@types/express":"^4.17.21","@types/jsonwebtoken":"^9.0.7","@types/pg":"^8.23.1","@types/supertest":"^6.0.2","drizzle-kit":"^0.31.11","supertest":"^7.0.0","tsx":"^4.19.0"}}
+{
+  "name": "@aou/api",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --import tsx --watch src/main.ts",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "dev:worker": "node --env-file-if-exists=../../.env --import tsx --watch src/worker.ts",
+    "start:worker": "node --env-file-if-exists=../../.env dist/worker.js"
+  },
+  "dependencies": {
+    "@aou/shared": "*",
+    "@electric-sql/pglite": "^0.6.1",
+    "@langchain/core": "^1.5.1",
+    "@langchain/langgraph": "^1.7.6",
+    "bullmq": "^6.7.10",
+    "drizzle-orm": "^0.45.4",
+    "express": "^4.21.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^6.0.2",
+    "drizzle-kit": "^0.31.11",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.0"
+  }
+}

@@ -1,1 +1,9 @@
-{ "extends": "../../tsconfig.base.json", "compilerOptions": { "outDir": "dist", "rootDir": "src" }, "include": ["src"], "exclude": ["src/**/*.test.ts"], "references": [{ "path": "../../packages/shared" }] }
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src", "outDir": "dist",
+    "tsBuildInfoFile": "../../node_modules/.cache/aou/api.tsbuildinfo"
+  },
+  "include": ["src"],
+  "references": [{ "path": "../../packages/shared" }]
+}

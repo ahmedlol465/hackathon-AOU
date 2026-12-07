@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client", "@testing-library/jest-dom"],
+    "paths": { "@aou/shared": ["./packages/shared/src/index.ts"] }
+  },
+  "include": [
+    "apps/*/src/**/*.ts", "apps/*/src/**/*.tsx",
+    "apps/*/tests/**/*.ts", "apps/*/tests/**/*.tsx",
+    "apps/web/e2e/**/*.tsx", "apps/web/vite.config.ts",
+    "packages/shared/src/**/*.ts", "scripts/**/*.ts", "vitest.config.ts"
+  ]
+}

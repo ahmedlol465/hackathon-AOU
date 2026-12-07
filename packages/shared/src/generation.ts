@@ -1,0 +1,77 @@
+import { z } from "zod";
+import type { PostContent } from "./posts.js";
+
+export const audienceEvidence = z.object({
+  id: z.string().min(1).max(80),
+  url: z.string().url().refine((s) => /^https?:\/\//.test(s), "HTTP source required"),
+  observedAt: z.string().datetime(),
+  observation: z.string().min(10).max(2000),
+  origin: z.enum(["manual", "search_excerpt"]).optional(),
+  retrievedAt: z.string().datetime().optional(),
+  publishedAt: z.string().datetime().optional(),
+});
+export type AudienceEvidence = z.infer<typeof audienceEvidence>;
+export const evidencePersona = z.object({
+  name: z.string().min(1).max(80),
+  segment: z.string().min(1).max(300),
+  goal: z.string().min(1).max(500),
+  objection: z.string().min(1).max(500),
+  evidenceIds: z.array(z.string()).max(20),
+  assumptions: z.array(z.string().max(500)).max(10),
+});
+export type EvidencePersona = z.infer<typeof evidencePersona>;
+export interface AudienceSnapshot {
+  createdAt: string;
+  basis: "hypothesis" | "provided_evidence";
+  evidence: AudienceEvidence[];
+  personas: EvidencePersona[];
+  culturalAudit?: CulturalAudit;
+}
+export interface CulturalAudit {
+  status: "complete" | "incomplete";
+  findings: { persona: string; category: "stereotyping" | "unsupported_inference" | "cultural_context" | "persona_drift"; severity: "warning" | "high"; detail: string }[];
+  consistency: { persona: string; consistent: boolean; reason: string }[];
+}
+export interface AudienceScores { clarity: number; relevance: number; trust: number }
+export interface DraftVersion { version: number; content: PostContent; rationale: string; createdAt: string }
+export interface AudienceReview {
+  persona: string;
+  status: "complete" | "incomplete";
+  approve: boolean | null;
+  opinion: string;
+  scores?: AudienceScores;
+}
+export interface RoundDiagnostics {
+  scoredReviewers: number;
+  totalReviewers: number;
+  meanPairwiseDistance: number | null;
+  scoreSpread: AudienceScores | null;
+  similarOpinionPairs: number;
+  consistentReviewers: number;
+  checkedReviewers: number;
+  consistencyRate: number | null;
+}
+export interface ReviewRound { round: number; draftVersion: number; reviews: AudienceReview[]; culturalAudit?: CulturalAudit; diagnostics?: RoundDiagnostics }
+export type GenerationStep = "context" | "evidence" | "market" | "culture" | "creative" | "audience" | "personaAudit" | "combine" | "review" | "reviewAudit" | "done";
+export interface GenerationRun {
+  id: string;
+  postId: string;
+  createdAt: string;
+  status: "queued" | "running" | "failed" | "completed";
+  feedback: string;
+  evidence: AudienceEvidence[];
+  evidenceCollection?: { status: "collected" | "disabled" | "failed"; added: number; message: string };
+  next: GenerationStep;
+  context: string;
+  country: string;
+  request: string;
+  channel: string;
+  market: string;
+  culture: string;
+  creative: PostContent | null;
+  audience: AudienceSnapshot | null;
+  drafts: DraftVersion[];
+  rounds: ReviewRound[];
+  error: string | null;
+}
+export const regenerateInput = z.object({ feedback: z.string().trim().min(3).max(4000) });

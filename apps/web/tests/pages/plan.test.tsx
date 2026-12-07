@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Plan } from "../../src/features/planning/Plan";
 import { CalendarCard, nextMonday } from "../../src/features/planning/CalendarGrid";
 import { planningApi } from "../../src/features/planning/planning.api";
-import { business, data, draftStrategy, entry, strategy } from "../support/fixtures";
+import { business, data, draftStrategy, entry, post, strategy } from "../support/fixtures";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -18,6 +18,18 @@ const page = (over = {}) => {
 };
 
 describe("plan page", () => {
+  it("shows how many posts each week holds, and that the pace is the plan until results exist", () => {
+    page({ calendar: [entry(), entry({ id: "e2", date: "2026-12-09" })], posts: [] });
+    expect(screen.getByText("2 planned")).toBeInTheDocument();
+    expect(screen.getByText(/not measured results yet/)).toBeInTheDocument();
+  });
+
+  it("shows recorded results in the weekly pace", () => {
+    page({ calendar: [entry()], posts: [post({ status: "published", publishedAt: "2026-12-07T09:00:00.000Z" })] });
+    expect(screen.getByText("Pace follows the results you recorded.")).toBeInTheDocument();
+    expect(screen.getByText("1 published")).toBeInTheDocument();
+  });
+
   it("marks a planned idea that already became a post", () => {
     page({ calendar: [entry({ usedByPostId: "post-1" })] });
     expect(screen.getByTitle(/used in a post/)).toBeInTheDocument();

@@ -5,10 +5,10 @@ import { generationRuns } from "./schema.js";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PersonaNote, PostContent, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
-import type { AuthTokenKind, NewAuthToken, PublishClaim, Store, User } from "../index.js";
+import type { AuthTokenKind, NewMetaConnection, NewAuthToken, PublishClaim, Store, StoredMetaConnection, User } from "../index.js";
 import { cosineSimilarity } from "../../providers/embeddings.js";
 import type { StoredEmbedding } from "../index.js";
-import { authTokens, rateLimitCounters, brandProfiles, businesses, graphEdges, graphNodes, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
+import { authTokens, metaConnections, rateLimitCounters, brandProfiles, businesses, graphEdges, graphNodes, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
 import type { UsageRecord } from "../../providers/llm.js";
 
 type DB = PgDatabase<PgQueryResultHKT>;
@@ -143,6 +143,41 @@ export class PgStore implements Store {
   }
   async deleteAuthTokens(userId: string, kind: AuthTokenKind) {
     await this.db.delete(authTokens).where(and(eq(authTokens.userId, userId), eq(authTokens.kind, kind)));
+  }
+  private toConnection(r: typeof metaConnections.$inferSelect): StoredMetaConnection {
+    return {
+      id: r.id, userId: r.userId, pageId: r.pageId, pageName: r.pageName,
+      igUserId: r.igUserId, igUsername: r.igUsername, businessId: r.businessId,
+      sealedToken: r.sealedToken, createdAt: r.createdAt.toISOString(),
+    };
+  }
+  async saveMetaConnection(input: NewMetaConnection) {
+    // The page link survives a reconnect: re-authorising must not silently unpick the business.
+    const [row] = await this.db.insert(metaConnections).values({ id: randomUUID(), ...input })
+      .onConflictDoUpdate({
+        target: [metaConnections.userId, metaConnections.pageId],
+        set: { pageName: input.pageName, igUserId: input.igUserId, igUsername: input.igUsername, sealedToken: input.sealedToken },
+      }).returning();
+    return this.toConnection(row!);
+  }
+  async listMetaConnections(userId: string) {
+    return (await this.db.select().from(metaConnections).where(eq(metaConnections.userId, userId)).orderBy(asc(metaConnections.createdAt))).map((r) => this.toConnection(r));
+  }
+  async getMetaConnection(id: string) {
+    const r = (await this.db.select().from(metaConnections).where(eq(metaConnections.id, id)))[0];
+    return r ? this.toConnection(r) : null;
+  }
+  async attachMetaConnection(id: string, businessId: string | null) {
+    await this.db.update(metaConnections).set({ businessId }).where(eq(metaConnections.id, id));
+  }
+  async deleteMetaConnection(id: string) {
+    await this.db.delete(metaConnections).where(eq(metaConnections.id, id));
+  }
+  async findBusinessConnection(businessId: string, channel: "facebook" | "instagram") {
+    const rows = await this.db.select().from(metaConnections)
+      .where(and(eq(metaConnections.businessId, businessId), channel === "instagram" ? isNotNull(metaConnections.igUserId) : sql`true`))
+      .orderBy(asc(metaConnections.createdAt)).limit(1);
+    return rows[0] ? this.toConnection(rows[0]) : null;
   }
   async hitRateLimit(key: string, windowMs: number, now: string) {
     const at = new Date(now);

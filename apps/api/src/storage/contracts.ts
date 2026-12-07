@@ -25,6 +25,15 @@ interface StorageMethods {
    * instance does not forget how many attempts a client has already used.
    */
   hitRateLimit(key: string, windowMs: number, now: string): Promise<RateLimitHit>;
+  /** Saves (or refreshes) one Facebook page the user connected, keeping any business link it had. */
+  saveMetaConnection(input: NewMetaConnection): Promise<StoredMetaConnection>;
+  listMetaConnections(userId: string): Promise<StoredMetaConnection[]>;
+  getMetaConnection(id: string): Promise<StoredMetaConnection | null>;
+  /** Links a page to a business, or unlinks it when `businessId` is null. */
+  attachMetaConnection(id: string, businessId: string | null): Promise<void>;
+  deleteMetaConnection(id: string): Promise<void>;
+  /** The page a business publishes through for a channel, if it has connected one. */
+  findBusinessConnection(businessId: string, channel: "facebook" | "instagram"): Promise<StoredMetaConnection | null>;
   createBusiness(ownerId: string, input: BusinessInput): Promise<Business>;
   listBusinesses(ownerId: string): Promise<Business[]>;
   getBusiness(id: string): Promise<Business | null>;
@@ -85,6 +94,18 @@ export interface PublishClaim { claimId: string; now: string; limit?: number; ma
 /** Result of counting one hit: how many this window now holds, and when the window ends. */
 export interface RateLimitHit { count: number; resetAt: string }
 
+/** A Facebook page the user connected, plus the Instagram account attached to it. */
+export interface MetaConnection {
+  id: string; userId: string; pageId: string; pageName: string;
+  igUserId: string | null; igUsername: string | null; businessId: string | null; createdAt: string;
+}
+/** Stored form: the page token stays encrypted until the publishing path needs it. */
+export interface StoredMetaConnection extends MetaConnection { sealedToken: string }
+export interface NewMetaConnection {
+  userId: string; pageId: string; pageName: string;
+  igUserId: string | null; igUsername: string | null; sealedToken: string;
+}
+
 export interface StoredEmbedding { id: string; businessId: string; kind: string; refId: string; vector: number[]; similarity: number }
 
 export type IdentityStore = Pick<StorageMethods, "createUser" | "findUserByEmail">;
@@ -96,7 +117,9 @@ export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPos
 export type PublishStore = Pick<StorageMethods, "claimDuePosts" | "releasePostClaim" | "bumpPublishAttempts" | "updatePost">;
 export type MediaStore = Pick<StorageMethods, "createImage" | "updateImageData" | "getImage" | "listImages" | "setImageStatus">;
 export type RateLimitStore = Pick<StorageMethods, "hitRateLimit">;
+export type IntegrationsStore = Pick<StorageMethods,
+  "saveMetaConnection" | "listMetaConnections" | "getMetaConnection" | "attachMetaConnection" | "deleteMetaConnection" | "findBusinessConnection">;
 export type UsageStore = Pick<StorageMethods, "logUsage" | "listUsage">;
 export type LearningStore = Pick<StorageMethods, "saveEmbedding" | "similarEmbeddings" | "saveMetrics" | "getMetrics" | "topPosts">;
 /** Composite only at the application boundary; features can depend on narrow contracts. */
-export interface Store extends IdentityStore, AccountStore, BusinessStore, PlanningStore, PostStore, PublishStore, MediaStore, UsageStore, LearningStore, RateLimitStore, GenerationRepository {}
+export interface Store extends IdentityStore, AccountStore, BusinessStore, PlanningStore, PostStore, PublishStore, MediaStore, UsageStore, LearningStore, RateLimitStore, IntegrationsStore, GenerationRepository {}

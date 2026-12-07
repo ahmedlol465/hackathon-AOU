@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { AudienceEvidence, GenerationRun } from "@aou/shared";
 import { newGeneration, type PostPatch } from "../../modules/posts/ai/generation/repository.js";
 import { generationRuns } from "./schema.js";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PersonaNote, PostContent, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
-import type { Store, User } from "../index.js";
+import type { AuthTokenKind, NewMetaConnection, NewAuthToken, PublishClaim, Store, StoredMetaConnection, User } from "../index.js";
 import { cosineSimilarity } from "../../providers/embeddings.js";
 import type { StoredEmbedding } from "../index.js";
-import { brandProfiles, businesses, graphEdges, graphNodes, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
+import { authTokens, metaConnections, rateLimitCounters, brandProfiles, businesses, graphEdges, graphNodes, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
 import type { UsageRecord } from "../../providers/llm.js";
 
 type DB = PgDatabase<PgQueryResultHKT>;
@@ -123,6 +123,84 @@ export class PgStore implements Store {
     const r = (await this.db.select().from(users).where(eq(users.email, email.toLowerCase())))[0];
     return r ? { id: r.id, email: r.email, name: r.name, passwordHash: r.passwordHash } : null;
   }
+  async getUser(id: string) {
+    const r = (await this.db.select().from(users).where(eq(users.id, id)))[0];
+    return r ? { id: r.id, email: r.email, name: r.name, passwordHash: r.passwordHash } : null;
+  }
+  async updatePassword(userId: string, passwordHash: string) {
+    await this.db.update(users).set({ passwordHash }).where(eq(users.id, userId));
+  }
+  async createAuthToken(token: NewAuthToken) {
+    await this.db.insert(authTokens).values({ id: token.id, userId: token.userId, kind: token.kind, tokenHash: token.tokenHash, expiresAt: new Date(token.expiresAt) });
+  }
+  async consumeAuthToken(tokenHash: string, kind: AuthTokenKind, now: string) {
+    // One statement: the row is only taken when it is unused and still valid, so two
+    // concurrent redemptions of the same link cannot both succeed.
+    const [row] = await this.db.update(authTokens).set({ usedAt: new Date(now) })
+      .where(and(eq(authTokens.tokenHash, tokenHash), eq(authTokens.kind, kind), isNull(authTokens.usedAt), gt(authTokens.expiresAt, new Date(now))))
+      .returning({ userId: authTokens.userId });
+    return row?.userId ?? null;
+  }
+  async deleteAuthTokens(userId: string, kind: AuthTokenKind) {
+    await this.db.delete(authTokens).where(and(eq(authTokens.userId, userId), eq(authTokens.kind, kind)));
+  }
+  private toConnection(r: typeof metaConnections.$inferSelect): StoredMetaConnection {
+    return {
+      id: r.id, userId: r.userId, pageId: r.pageId, pageName: r.pageName,
+      igUserId: r.igUserId, igUsername: r.igUsername, businessId: r.businessId,
+      sealedToken: r.sealedToken, createdAt: r.createdAt.toISOString(),
+    };
+  }
+  async saveMetaConnection(input: NewMetaConnection) {
+    // The page link survives a reconnect: re-authorising must not silently unpick the business.
+    const [row] = await this.db.insert(metaConnections).values({ id: randomUUID(), ...input })
+      .onConflictDoUpdate({
+        target: [metaConnections.userId, metaConnections.pageId],
+        set: { pageName: input.pageName, igUserId: input.igUserId, igUsername: input.igUsername, sealedToken: input.sealedToken },
+      }).returning();
+    return this.toConnection(row!);
+  }
+  async listMetaConnections(userId: string) {
+    return (await this.db.select().from(metaConnections).where(eq(metaConnections.userId, userId)).orderBy(asc(metaConnections.createdAt))).map((r) => this.toConnection(r));
+  }
+  async getMetaConnection(id: string) {
+    const r = (await this.db.select().from(metaConnections).where(eq(metaConnections.id, id)))[0];
+    return r ? this.toConnection(r) : null;
+  }
+  async attachMetaConnection(id: string, businessId: string | null) {
+    await this.db.update(metaConnections).set({ businessId }).where(eq(metaConnections.id, id));
+  }
+  async deleteMetaConnection(id: string) {
+    await this.db.delete(metaConnections).where(eq(metaConnections.id, id));
+  }
+  async findBusinessConnection(businessId: string, channel: "facebook" | "instagram") {
+    const rows = await this.db.select().from(metaConnections)
+      .where(and(eq(metaConnections.businessId, businessId), channel === "instagram" ? isNotNull(metaConnections.igUserId) : sql`true`))
+      .orderBy(asc(metaConnections.createdAt)).limit(1);
+    return rows[0] ? this.toConnection(rows[0]) : null;
+  }
+  async hitRateLimit(key: string, windowMs: number, now: string) {
+    const at = new Date(now);
+    const resetAt = new Date(at.getTime() + windowMs);
+    // One upsert: the increment happens inside the row lock, so parallel requests from the
+    // same client cannot both read the old count.
+    const [row] = await this.db.insert(rateLimitCounters).values({ key, count: 1, resetAt })
+      .onConflictDoUpdate({
+        target: rateLimitCounters.key,
+        set: {
+          count: sql`case when ${rateLimitCounters.resetAt} <= ${at} then 1 else ${rateLimitCounters.count} + 1 end`,
+          resetAt: sql`case when ${rateLimitCounters.resetAt} <= ${at} then ${resetAt} else ${rateLimitCounters.resetAt} end`,
+        },
+      }).returning({ count: rateLimitCounters.count, resetAt: rateLimitCounters.resetAt });
+    return { count: row!.count, resetAt: row!.resetAt.toISOString() };
+  }
+  async markEmailVerified(userId: string, at: string) {
+    await this.db.update(users).set({ emailVerifiedAt: new Date(at) }).where(eq(users.id, userId));
+  }
+  async getEmailVerifiedAt(userId: string) {
+    const r = (await this.db.select({ at: users.emailVerifiedAt }).from(users).where(eq(users.id, userId)))[0];
+    return r?.at ? r.at.toISOString() : null;
+  }
   async createBusiness(ownerId: string, input: BusinessInput) {
     const [r] = await this.db.insert(businesses).values({
       id: randomUUID(), ownerId, name: input.name, industry: input.industry,
@@ -219,6 +297,32 @@ export class PgStore implements Store {
     const set = { ...rest, ...(publishedAt !== undefined ? { publishedAt: publishedAt ? new Date(publishedAt) : null } : {}) };
     if (Object.keys(set).length) await this.db.update(posts).set(set).where(eq(posts.id, id));
   }
+  async claimDuePosts(claim: PublishClaim) {
+    const { claimId, now, limit = 20, maxAttempts = 3, claimTtlMs = 5 * 60_000 } = claim;
+    const at = new Date(now);
+    const staleBefore = new Date(at.getTime() - claimTtlMs);
+    const free = or(isNull(posts.publishClaimedAt), lte(posts.publishClaimedAt, staleBefore));
+    const candidates = this.db.select({ id: posts.id }).from(posts)
+      .where(and(eq(posts.status, "approved"), isNotNull(posts.publishAt), lte(posts.publishAt, at), lt(posts.publishAttempts, maxAttempts), free))
+      .orderBy(asc(posts.publishAt)).limit(limit);
+    // One UPDATE: Postgres re-checks the claim condition after taking each row's lock, so a
+    // row another process just claimed no longer matches and is left to that process.
+    const rows = await this.db.update(posts)
+      .set({ publishClaimedAt: at, publishClaimedBy: claimId })
+      .where(and(inArray(posts.id, candidates), free))
+      .returning();
+    return rows.map(toPost);
+  }
+  async releasePostClaim(id: string, claimId: string) {
+    await this.db.update(posts).set({ publishClaimedAt: null, publishClaimedBy: null })
+      .where(and(eq(posts.id, id), eq(posts.publishClaimedBy, claimId)));
+  }
+  async bumpPublishAttempts(id: string) {
+    const [row] = await this.db.update(posts)
+      .set({ publishAttempts: sql`${posts.publishAttempts} + 1`, publishClaimedAt: null, publishClaimedBy: null })
+      .where(eq(posts.id, id)).returning({ attempts: posts.publishAttempts });
+    return row?.attempts ?? 0;
+  }
   async createImage(postId: string, prompt: string, mime: string, data: Buffer) {
     const [r] = await this.db.insert(postImages).values({ id: randomUUID(), postId, prompt, mime, dataBase64: data.toString("base64") }).returning();
     return { id: r!.id, postId, prompt, mime, status: "draft" as const };
@@ -244,7 +348,20 @@ export class PgStore implements Store {
       id: randomUUID(), at: new Date(u.at), model: u.model,
       promptTokens: u.promptTokens, completionTokens: u.completionTokens,
       latencyMs: u.latencyMs, ok: u.ok, error: u.error,
+      businessId: u.businessId ?? null,
     });
+  }
+  async listUsage(ownerId: string, options: { businessId?: string; limit?: number } = {}) {
+    // Joined through the owner's businesses: a signed-in user sees their own usage, not the
+    // whole database's, which is what the single-tenant shortcut used to do.
+    const rows = await this.db.select({ row: llmUsage }).from(llmUsage)
+      .innerJoin(businesses, eq(businesses.id, llmUsage.businessId))
+      .where(and(eq(businesses.ownerId, ownerId), options.businessId ? eq(llmUsage.businessId, options.businessId) : sql`true`))
+      .orderBy(desc(llmUsage.at)).limit(options.limit ?? 1000);
+    return rows.map(({ row }) => ({
+      at: row.at.toISOString(), model: row.model, promptTokens: row.promptTokens, completionTokens: row.completionTokens,
+      latencyMs: row.latencyMs, ok: row.ok, error: row.error, businessId: row.businessId,
+    }));
   }
   async saveEmbedding(businessId: string, kind: string, refId: string, vector: number[]) {
     await this.db.insert(contentEmbeddings).values({ id: randomUUID(), businessId, kind, refId, vector });
@@ -279,12 +396,5 @@ export class PgStore implements Store {
       if (p?.status === "published") out.push({ post: p, metrics: this.toMetrics(r) });
     }
     return out.sort((a, b2) => score(b2.metrics) - score(a.metrics)).slice(0, limit);
-  }
-  async listUsage(limit = 1000): Promise<UsageRecord[]> {
-    const rows = await this.db.select().from(llmUsage).orderBy(desc(llmUsage.at)).limit(limit);
-    return rows.map((r) => ({
-      at: r.at.toISOString(), model: r.model, promptTokens: r.promptTokens,
-      completionTokens: r.completionTokens, latencyMs: r.latencyMs, ok: r.ok, error: r.error,
-    }));
   }
 }

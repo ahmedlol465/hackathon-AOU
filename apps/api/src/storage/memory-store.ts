@@ -3,10 +3,12 @@ import type { AudienceEvidence, GenerationRun, ApprovalStatus, BusinessGraph, Bu
 import { LEASE_MS, newGeneration, type PostPatch } from "../modules/posts/ai/generation/repository.js";
 import { cosineSimilarity } from "../providers/embeddings.js";
 import type { UsageRecord } from "../providers/llm.js";
-import type { Store, User } from "./contracts.js";
+import type { AuthTokenKind, NewAuthToken, NewMetaConnection, PublishClaim, Store, StoredMetaConnection, User } from "./contracts.js";
 
 export class MemoryStore implements Store {
   private generations: { run: GenerationRun; owner: string | null; until: number }[] = [];
+  private publishAttempts = new Map<string, number>();
+  private publishClaims = new Map<string, { claimId: string; at: string }>();
   async createPostGeneration(input: { businessId: string; request: string; channel: string | null; publishAt: string | null; evidence: AudienceEvidence[] }) {
     const post = await this.createPost(input.businessId, input.request, input.channel, input.publishAt);
     await this.createGeneration(post.id, "", input.evidence);
@@ -54,6 +56,10 @@ export class MemoryStore implements Store {
     return true;
   }
   private users = new Map<string, User>();
+  private authTokens = new Map<string, NewAuthToken & { usedAt: string | null }>();
+  private emailVerified = new Map<string, string>();
+  private rateLimits = new Map<string, { count: number; resetAt: string }>();
+  private metaConnections = new Map<string, StoredMetaConnection>();
   private businesses: Business[] = [];
   private sessions = new Map<string, InterviewSession>();
   private profiles = new Map<string, BrandProfile>();
@@ -70,6 +76,52 @@ export class MemoryStore implements Store {
     return user;
   }
   async findUserByEmail(email: string) { return this.users.get(email.toLowerCase()) ?? null; }
+  async getUser(id: string) { return [...this.users.values()].find((u) => u.id === id) ?? null; }
+  async updatePassword(userId: string, passwordHash: string) {
+    const user = await this.getUser(userId);
+    if (user) user.passwordHash = passwordHash;
+  }
+  async createAuthToken(token: NewAuthToken) { this.authTokens.set(token.tokenHash, { ...token, usedAt: null }); }
+  async consumeAuthToken(tokenHash: string, kind: AuthTokenKind, now: string) {
+    const token = this.authTokens.get(tokenHash);
+    if (!token || token.kind !== kind || token.usedAt || Date.parse(token.expiresAt) <= Date.parse(now)) return null;
+    token.usedAt = now;
+    return token.userId;
+  }
+  async deleteAuthTokens(userId: string, kind: AuthTokenKind) {
+    for (const [hash, token] of this.authTokens) if (token.userId === userId && token.kind === kind) this.authTokens.delete(hash);
+  }
+  async saveMetaConnection(input: NewMetaConnection) {
+    const existing = [...this.metaConnections.values()].find((c) => c.userId === input.userId && c.pageId === input.pageId);
+    const saved: StoredMetaConnection = existing
+      ? { ...existing, ...input, businessId: existing.businessId }
+      : { ...input, id: randomUUID(), businessId: null, createdAt: new Date().toISOString() };
+    this.metaConnections.set(saved.id, saved);
+    return { ...saved };
+  }
+  async listMetaConnections(userId: string) {
+    return [...this.metaConnections.values()].filter((c) => c.userId === userId).map((c) => ({ ...c }));
+  }
+  async getMetaConnection(id: string) { const c = this.metaConnections.get(id); return c ? { ...c } : null; }
+  async attachMetaConnection(id: string, businessId: string | null) { const c = this.metaConnections.get(id); if (c) c.businessId = businessId; }
+  async deleteMetaConnection(id: string) { this.metaConnections.delete(id); }
+  async findBusinessConnection(businessId: string, channel: "facebook" | "instagram") {
+    const hit = [...this.metaConnections.values()].find((c) => c.businessId === businessId && (channel === "facebook" || c.igUserId !== null));
+    return hit ? { ...hit } : null;
+  }
+  async hitRateLimit(key: string, windowMs: number, now: string) {
+    const at = Date.parse(now);
+    const current = this.rateLimits.get(key);
+    if (!current || Date.parse(current.resetAt) <= at) {
+      const fresh = { count: 1, resetAt: new Date(at + windowMs).toISOString() };
+      this.rateLimits.set(key, fresh);
+      return { ...fresh };
+    }
+    current.count += 1;
+    return { ...current };
+  }
+  async markEmailVerified(userId: string, at: string) { this.emailVerified.set(userId, at); }
+  async getEmailVerifiedAt(userId: string) { return this.emailVerified.get(userId) ?? null; }
   async createBusiness(ownerId: string, input: BusinessInput) {
     const b: Business = { ...input, id: randomUUID(), ownerId, createdAt: new Date().toISOString() };
     this.businesses.push(b);
@@ -128,6 +180,30 @@ export class MemoryStore implements Store {
     const p = this.posts.find((x) => x.id === id);
     if (p) Object.assign(p, structuredClone(patch));
   }
+  async claimDuePosts(claim: PublishClaim) {
+    const { claimId, now, limit = 20, maxAttempts = 3, claimTtlMs = 5 * 60_000 } = claim;
+    const at = Date.parse(now);
+    const free = (id: string) => {
+      const held = this.publishClaims.get(id);
+      return !held || Date.parse(held.at) <= at - claimTtlMs;
+    };
+    const due = this.posts
+      .filter((p) => p.status === "approved" && p.publishAt !== null && Date.parse(p.publishAt) <= at
+        && (this.publishAttempts.get(p.id) ?? 0) < maxAttempts && free(p.id))
+      .sort((a, b) => Date.parse(a.publishAt!) - Date.parse(b.publishAt!))
+      .slice(0, limit);
+    for (const post of due) this.publishClaims.set(post.id, { claimId, at: now });
+    return due.map((p) => structuredClone(p));
+  }
+  async releasePostClaim(id: string, claimId: string) {
+    if (this.publishClaims.get(id)?.claimId === claimId) this.publishClaims.delete(id);
+  }
+  async bumpPublishAttempts(id: string) {
+    const next = (this.publishAttempts.get(id) ?? 0) + 1;
+    this.publishAttempts.set(id, next);
+    this.publishClaims.delete(id);
+    return next;
+  }
   async createImage(postId: string, prompt: string, mime: string, data: Buffer) {
     const image: PostImage = { id: randomUUID(), postId, prompt, mime, status: "draft" };
     this.images.set(image.id, { image, data });
@@ -138,7 +214,12 @@ export class MemoryStore implements Store {
   async listImages(postId: string) { return [...this.images.values()].filter((x) => x.image.postId === postId).map((x) => ({ ...x.image })); }
   async setImageStatus(id: string, status: PostImage["status"]) { const x = this.images.get(id); if (x) x.image.status = status; }
   async logUsage(u: UsageRecord) { this.usage.unshift(u); }
-  async listUsage(limit = 1000) { return this.usage.slice(0, limit); }
+  async listUsage(ownerId: string, options: { businessId?: string; limit?: number } = {}) {
+    const mine = new Set(this.businesses.filter((b) => b.ownerId === ownerId).map((b) => b.id));
+    return this.usage
+      .filter((row) => row.businessId && mine.has(row.businessId) && (!options.businessId || row.businessId === options.businessId))
+      .slice(0, options.limit ?? 1000);
+  }
   private embeddings: { id: string; businessId: string; kind: string; refId: string; vector: number[] }[] = [];
   private metrics = new Map<string, PostMetrics>();
   async saveMetrics(postId: string, businessId: string, m: PostMetricsInput) {

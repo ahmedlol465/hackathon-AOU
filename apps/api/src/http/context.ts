@@ -3,6 +3,8 @@ import type { ImageProvider } from "../providers/images.js";
 import type { LLMProvider } from "../providers/llm.js";
 import type { ImageBlobs } from "../providers/blobs.js";
 import type { Publisher } from "../providers/publishers.js";
+import type { Mailer } from "../lib/mailer.js";
+import type { MetaClient } from "../providers/meta-graph.js";
 import type { PostQueue } from "../jobs/post-queue.js";
 import type { Store } from "../storage/index.js";
 
@@ -15,4 +17,7 @@ export interface AppContext {
   images: ImageProvider;
   blobs: ImageBlobs;
   publishers: Map<string, Publisher>;
+  mailer: Mailer;
+  /** Facebook OAuth client, or null when the app has no Meta credentials. */
+  meta: MetaClient | null;
 }

@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen, act } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Business } from "@aou/shared";
+import { currentLanguage, detectLanguage, setLanguage, t } from "../src/shared/i18n";
+import { Settings } from "../src/features/settings/Settings";
+import { business } from "./support/fixtures";
+
+vi.mock("../src/features/settings/settings.api", () => ({
+  settingsApi: { integrations: vi.fn().mockResolvedValue({ instagram: null }), pages: vi.fn().mockResolvedValue([]) },
+}));
+
+const biz = { ...business, id: "biz-1", name: "Cafe Luna" } as Business;
+
+beforeEach(() => { localStorage.clear(); setLanguage("en"); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); setLanguage("en"); });
+
+describe("Arabic UI", () => {
+  it("shows English until the language is switched", () => {
+    expect(t("Sign out")).toBe("Sign out");
+    expect(currentLanguage()).toBe("en");
+  });
+
+  it("translates known text and leaves unknown text readable", () => {
+    setLanguage("ar");
+    expect(t("Sign out")).toBe("تسجيل الخروج");
+    expect(t("A sentence nobody translated yet")).toBe("A sentence nobody translated yet");
+  });
+
+  it("marks the document as Arabic and right to left, and remembers the choice", () => {
+    setLanguage("ar");
+    expect(document.documentElement.lang).toBe("ar");
+    expect(document.documentElement.dir).toBe("rtl");
+    expect(localStorage.getItem("aou_lang")).toBe("ar");
+    setLanguage("en");
+    expect(document.documentElement.dir).toBe("ltr");
+  });
+
+  it("starts in the language the person chose before, then the browser's", () => {
+    localStorage.setItem("aou_lang", "ar");
+    expect(detectLanguage()).toBe("ar");
+    localStorage.clear();
+    const spy = vi.spyOn(navigator, "language", "get").mockReturnValue("ar-EG");
+    expect(detectLanguage()).toBe("ar");
+    spy.mockReturnValue("en-US");
+    expect(detectLanguage()).toBe("en");
+  });
+
+  it("redraws the settings screen in Arabic and back without a reload", async () => {
+    render(<Settings business={biz} onRedo={vi.fn()} onSignOut={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+
+    await act(async () => { setLanguage("ar"); });
+    expect(screen.getByRole("button", { name: "تسجيل الخروج" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /اللغة/ })).toBeInTheDocument();
+    expect(document.documentElement.dir).toBe("rtl");
+
+    await act(async () => { screen.getByRole("button", { name: "English" }).click(); });
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+});

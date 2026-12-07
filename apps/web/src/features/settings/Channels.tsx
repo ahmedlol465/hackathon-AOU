@@ -4,6 +4,7 @@ import { errorMessage } from "../../shared/api/http";
 import { useAction } from "../../shared/hooks/useAction";
 import { Icon } from "../../shared/ui";
 import { settingsApi } from "./settings.api";
+import { t } from "../../shared/i18n";
 
 const NOTICES: Record<string, string> = {
   connected: "Facebook approved. Pick the page this business posts to.",
@@ -54,31 +55,31 @@ export function Channels({ businessId }: { businessId: string }) {
   const page = integrations?.facebook;
   return (
     <div className="card">
-      <div className="card-head"><h3><Icon name="link" /> Channels</h3></div>
+      <div className="card-head"><h3><Icon name="link" /> {t("Channels")}</h3></div>
       <dl className="facts">
-        <div className="fact"><dt>Facebook Page</dt><dd>{page ? page.pageName : "Not connected"}</dd></div>
-        <div className="fact"><dt>Instagram</dt><dd>{integrations?.instagram ? `@${integrations.instagram.igUsername}` : "Not connected"}</dd></div>
+        <div className="fact"><dt>{t("Facebook Page")}</dt><dd>{page ? page.pageName : t("Not connected")}</dd></div>
+        <div className="fact"><dt>{t("Instagram")}</dt><dd>{integrations?.instagram ? `@${integrations.instagram.igUsername}` : t("Not connected")}</dd></div>
       </dl>
       <p className="muted note">
-        {page
+        {t(page
           ? "Approved posts publish to this page, and to its Instagram account when one is linked."
-          : "Connect your Facebook page once. Approved posts then publish to it, and to its Instagram account if you have one."}
+          : "Connect your Facebook page once. Approved posts then publish to it, and to its Instagram account if you have one.")}
       </p>
-      {notice && <p role="status" className="muted">{notice}</p>}
+      {notice && <p role="status" className="muted">{t(notice)}</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {pages.length > 0 && (
         <ul className="facts">
           {pages.map((candidate) => (
             <li key={candidate.connectionId}>
               <span>{candidate.pageName}{candidate.igUsername ? ` · @${candidate.igUsername}` : ""}</span>
-              <button disabled={busy} onClick={() => use(candidate.connectionId)}>Use this page</button>
+              <button disabled={busy} onClick={() => use(candidate.connectionId)}>{t("Use this page")}</button>
             </li>
           ))}
         </ul>
       )}
       <div className="actions">
-        <button disabled={busy} onClick={connect}>{busy ? "Opening Facebook..." : page ? "Reconnect Facebook" : "Connect Facebook"}</button>
-        {page && <button className="secondary" disabled={busy} onClick={disconnect}>Disconnect</button>}
+        <button disabled={busy} onClick={connect}>{t(busy ? "Opening Facebook..." : page ? "Reconnect Facebook" : "Connect Facebook")}</button>
+        {page && <button className="secondary" disabled={busy} onClick={disconnect}>{t("Disconnect")}</button>}
       </div>
     </div>
   );

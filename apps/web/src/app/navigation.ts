@@ -1,5 +1,6 @@
 import type { Page } from "../shared/model/workspace";
 
+/** `label` is the English source text; screens translate it with t(label). */
 export const NAV: { key: Page; label: string; icon: string }[] = [
   { key: "dashboard", label: "Dashboard", icon: "grid" },
   { key: "business", label: "My Business", icon: "store" },

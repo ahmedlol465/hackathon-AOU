@@ -1,7 +1,7 @@
 import { useI18n } from "../../shared/i18n";
 import { businessApi } from "./business.api";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Business, BrandProfile, ChatTurn } from "@aou/shared";
+import { brandProfile, type Business, type BrandProfile, type ChatTurn } from "@aou/shared";
 
 import { useAction } from "../../shared/hooks/useAction";
 import { Icon } from "../../shared/ui";
@@ -11,12 +11,56 @@ import { AiText } from "../../shared/ui/AiText";
 const FINISH_MS = 1600;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function ProfileView({ p }: { p: BrandProfile }) {
+const asList = (items: string[]) => items.join(", ");
+const parseList = (value: string, max = 20) => value.split(/[,،\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, max);
+
+/** The profile the owner can correct before the strategy is built from it. */
+function ProfileEditor({ p, businessId, onSaved, onCancel }: { p: BrandProfile; businessId: string; onSaved: () => Promise<unknown>; onCancel: () => void }) {
   const { tx } = useI18n();
+  const [draft, setDraft] = useState(p);
+  const [validation, setValidation] = useState("");
+  const { busy, error, run } = useAction();
+  const field = <K extends keyof BrandProfile>(key: K, value: BrandProfile[K]) => setDraft((current) => ({ ...current, [key]: value }));
+
+  const save = async () => {
+    const parsed = brandProfile.safeParse(draft);
+    if (!parsed.success) { setValidation(tx("A summary, an audience, a tone, a value proposition and a goal are needed before saving.")); return; }
+    setValidation("");
+    if (await run(() => businessApi.updateProfile(businessId, parsed.data))) { await onSaved(); onCancel(); }
+  };
+
+  return (
+    <div className="card" data-testid="profile-editor">
+      <div className="card-head"><h3><Icon name="pen" />{tx("Edit your brand profile")}</h3></div>
+      <p className="muted">{tx("Change anything the interview got wrong. The strategy and the calendar are built from this.")}</p>
+      <label>{tx("Summary")}<textarea rows={3} maxLength={1200} value={draft.summary} onChange={(e) => field("summary", e.target.value)} /></label>
+      <label>{tx("Audience")}<input value={draft.audience} maxLength={500} onChange={(e) => field("audience", e.target.value)} /></label>
+      <label>{tx("Tone (separate with commas)")}<input value={asList(draft.tone)} onChange={(e) => field("tone", parseList(e.target.value, 10))} /></label>
+      <label>{tx("Value propositions (separate with commas)")}<input value={asList(draft.valueProps)} onChange={(e) => field("valueProps", parseList(e.target.value))} /></label>
+      <label>{tx("Competitors (separate with commas)")}<input value={asList(draft.competitors)} onChange={(e) => field("competitors", parseList(e.target.value))} /></label>
+      <label>{tx("Goals (separate with commas)")}<input value={asList(draft.goals)} onChange={(e) => field("goals", parseList(e.target.value))} /></label>
+      <label>{tx("Colours (separate with commas)")}<input dir="ltr" value={asList(draft.colors)} onChange={(e) => field("colors", parseList(e.target.value, 10))} /></label>
+      {validation && <p role="alert" className="error">{validation}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="actions">
+        <button onClick={save} disabled={busy}>{tx(busy ? "Saving..." : "Save profile")}</button>
+        <button className="secondary" onClick={onCancel} disabled={busy}>{tx("Cancel")}</button>
+      </div>
+    </div>
+  );
+}
+
+export function ProfileView({ p, businessId, onSaved }: { p: BrandProfile; businessId?: string; onSaved?: () => Promise<unknown> }) {
+  const { tx } = useI18n();
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
   const list = (items: string[]) => (items.length ? items.join(", ") : "-");
+  const canEdit = !!businessId && !!onSaved;
+  if (editing && businessId && onSaved) return <ProfileEditor p={p} businessId={businessId} onSaved={async () => { setSaved(true); await onSaved(); }} onCancel={() => setEditing(false)} />;
   return (
     <div className="card" data-testid="profile">
-      <div className="card-head"><h3><Icon name="user" />{tx("Brand profile")}</h3><span className="badge ok">{tx("Complete")}</span></div>
+      <div className="card-head"><h3><Icon name="user" />{tx("Brand profile")}</h3><span className="badge ok">{tx("Complete")}</span>{canEdit && <button className="link" onClick={() => setEditing(true)}>{tx("Edit")}</button>}</div>
+      {saved && <p className="inline-notice" role="status">{tx("Saved. Your strategy and calendar will use the corrected profile.")}</p>}
       <AiText text={p.summary} className="lead" />
       <dl className="facts">
         <div className="fact"><dt>{tx("Audience")}</dt><dd>{p.audience}</dd></div>
@@ -98,7 +142,7 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
       <>
         {toast && <div className="toast" role="status" aria-live="polite"><Icon name="check" size={14} /><span>{toast}</span><button className="link" onClick={() => setToast(null)} aria-label={tx("Dismiss")}>{tx("Dismiss")}</button></div>}
         {source === "scripted" && <p className="inline-notice" role="status">{tx("The AI service was unavailable, so the guided questions ran instead. Your profile was built from your answers; edit anything that is off.")}</p>}
-        <ProfileView p={profile} />
+        <ProfileView p={profile} businessId={business.id} onSaved={async () => { await businessApi.profile(business.id).then(setProfile, () => undefined); }} />
         <div className="actions"><button onClick={onContinue}>{tx("Create my experience")}</button><button className="secondary" onClick={start} disabled={busy}>{tx("Redo interview")}</button></div>
         {error && <p role="alert" className="error">{error}</p>}
       </>

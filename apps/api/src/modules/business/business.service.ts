@@ -1,4 +1,4 @@
-import type { BusinessRegistrationInput } from "@aou/shared";
+import type { BrandProfile, BusinessRegistrationInput } from "@aou/shared";
 import { isUuid, ownedBusiness } from "../../core/access.js";
 import { aiOperation, AppError } from "../../core/errors.js";
 import { withBusiness } from "../../lib/usage-context.js";
@@ -68,6 +68,14 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
       await ownedBusiness(repository, ownerId, businessId);
       const profile = await repository.getProfile(businessId);
       if (!profile) throw new AppError(404, "no_profile");
+      return profile;
+    },
+    /** The owner correcting what the interview produced, before the strategy is built from it. */
+    async updateProfile(ownerId: string, businessId: string, profile: BrandProfile) {
+      const business = await ownedBusiness(repository, ownerId, businessId);
+      if ((await repository.getStrategy(businessId))?.status === "approved") throw new AppError(409, "strategy_approved");
+      await repository.saveProfile(businessId, profile);
+      await repository.saveGraph(businessId, buildGraph(business, profile));
       return profile;
     },
     async graph(ownerId: string, businessId: string) {

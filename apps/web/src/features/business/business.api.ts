@@ -9,4 +9,5 @@ export const businessApi = {
   answer: (sid: string, answer: string) =>
     json<InterviewQuestion | InterviewResult>("POST", `/interviews/${sid}/answer`, { answer }),
   profile: (bid: string) => json<BrandProfile>("GET", `/businesses/${bid}/profile`),
+  updateProfile: (bid: string, profile: BrandProfile) => json<BrandProfile>("PUT", `/businesses/${bid}/profile`, profile),
 };

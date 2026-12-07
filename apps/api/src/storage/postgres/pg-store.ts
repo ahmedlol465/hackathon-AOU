@@ -30,6 +30,7 @@ const toSession = (r: typeof interviewSessions.$inferSelect): InterviewSession =
 const toEntry = (r: typeof calendarEntries.$inferSelect): CalendarEntry => ({
   id: r.id, businessId: r.businessId, date: r.date, channel: r.channel, pillar: r.pillar, topic: r.topic,
   status: r.status === "approved" ? "approved" : "draft",
+  usedByPostId: r.usedByPostId ?? null,
 });
 
 const toPost = (r: typeof posts.$inferSelect): Post => ({
@@ -279,6 +280,10 @@ export class PgStore implements Store {
   async createEntry(businessId: string, entry: NewCalendarEntry, status: ApprovalStatus = "draft") {
     const [r] = await this.db.insert(calendarEntries).values({ ...entry, id: randomUUID(), businessId, status }).returning();
     return toEntry(r!);
+  }
+  async markEntryUsed(id: string, postId: string) {
+    const [r] = await this.db.update(calendarEntries).set({ usedByPostId: postId }).where(eq(calendarEntries.id, id)).returning();
+    return r ? toEntry(r) : null;
   }
   async deleteEntry(id: string) {
     const rows = await this.db.delete(calendarEntries).where(eq(calendarEntries.id, id)).returning();

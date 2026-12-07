@@ -18,6 +18,11 @@ const page = (over = {}) => {
 };
 
 describe("plan page", () => {
+  it("marks a planned idea that already became a post", () => {
+    page({ calendar: [entry({ usedByPostId: "post-1" })] });
+    expect(screen.getByTitle(/used in a post/)).toBeInTheDocument();
+  });
+
   it("is locked until the brand interview is done", async () => {
     const { go } = page({ profile: null, strategy: null, calendar: [] });
     expect(screen.getByText("Your plan is locked")).toBeInTheDocument();

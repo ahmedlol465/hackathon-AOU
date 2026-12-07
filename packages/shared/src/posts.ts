@@ -40,6 +40,8 @@ export const postRequest = z.object({
   evidence: z.array(audienceEvidence).max(20).default([]).refine((items) => new Set(items.map((x) => x.id)).size === items.length, "Duplicate evidence id"),
   request: z.string().trim().min(3).max(1000),
   channel: z.string().min(1).optional(),
+  /** The calendar entry this brief came from, when the owner started from a planned idea. */
+  entryId: z.string().uuid().optional(),
   /** ISO datetime to publish later; omitted means post now. */
   publishAt: z.string().datetime({ offset: true }).refine((v) => Date.parse(v) > Date.now(), "Choose a future date and time").optional(),
 });

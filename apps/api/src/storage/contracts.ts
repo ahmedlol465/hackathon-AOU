@@ -55,6 +55,8 @@ interface StorageMethods {
   /** Adds one entry the owner wrote by hand; `status` decides whether it joins an approved calendar. */
   createEntry(businessId: string, entry: NewCalendarEntry, status: ApprovalStatus): Promise<CalendarEntry>;
   deleteEntry(id: string): Promise<boolean>;
+  /** Records the post an entry became, so a used idea is not offered again. */
+  markEntryUsed(id: string, postId: string): Promise<CalendarEntry | null>;
   approveCalendar(businessId: string): Promise<number>;
   createPost(businessId: string, request: string, channel: string | null, publishAt?: string | null): Promise<Post>;
   getPost(id: string): Promise<Post | null>;
@@ -114,7 +116,7 @@ export interface StoredEmbedding { id: string; businessId: string; kind: string;
 export type IdentityStore = Pick<StorageMethods, "createUser" | "findUserByEmail">;
 export type AccountStore = Pick<StorageMethods, "findUserByEmail" | "getUser" | "updatePassword" | "createAuthToken" | "consumeAuthToken" | "deleteAuthTokens" | "markEmailVerified" | "getEmailVerifiedAt">;
 export type BusinessStore = Pick<StorageMethods, "createBusiness" | "listBusinesses" | "getBusiness" | "createSession" | "getSession" | "saveSession" | "saveGraph" | "getGraph" | "saveProfile" | "getProfile" | "getStrategy">;
-export type PlanningStore = Pick<StorageMethods, "saveStrategy" | "getStrategy" | "replaceCalendar" | "listCalendar" | "getEntry" | "updateEntry" | "createEntry" | "deleteEntry" | "approveCalendar">;
+export type PlanningStore = Pick<StorageMethods, "saveStrategy" | "getStrategy" | "replaceCalendar" | "listCalendar" | "getEntry" | "updateEntry" | "createEntry" | "deleteEntry" | "markEntryUsed" | "approveCalendar">;
 export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPosts" | "updatePost">;
 /** What scheduled publishing needs: the due queue and the failure counter. */
 export type PublishStore = Pick<StorageMethods, "claimDuePosts" | "releasePostClaim" | "bumpPublishAttempts" | "updatePost">;

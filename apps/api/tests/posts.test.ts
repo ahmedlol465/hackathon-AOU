@@ -34,6 +34,18 @@ async function setup(llmFn = good, approved = true, collector?: EvidenceCollecto
 }
 
 describe("post generation", () => {
+  it("marks the calendar idea a post came from, and refuses an idea from nowhere", async () => {
+    const s = await setup();
+    const made = await request(s.app).post(`/businesses/${s.biz.id}/calendar/entries`).set(s.a).send({ date: "2027-01-04", channel: "instagram", pillar: "Tips", topic: "Meet the roaster" });
+    expect(made.status).toBe(201);
+    const created = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "Meet the roaster", entryId: made.body.id });
+    expect(created.status).toBe(202);
+    const calendar = await request(s.app).get(`/businesses/${s.biz.id}/calendar`).set(s.a);
+    expect(calendar.body.find((e: { id: string }) => e.id === made.body.id).usedByPostId).toBe(created.body.id);
+    const stranger = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "Meet the roaster", entryId: "7f1f0d9c-0000-4000-8000-000000000000" });
+    expect(stranger.body.error).toBe("invalid_input");
+  });
+
   it("keeps 30 minutes between scheduled posts and refuses a time too close to now", async () => {
     const s = await setup();
     const create = (publishAt: string) => request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "New coffee menu", publishAt });

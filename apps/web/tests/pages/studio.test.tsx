@@ -25,6 +25,18 @@ describe("content studio page", () => {
     expect(go).not.toHaveBeenCalled();
   });
 
+  it("starts a post from a planned idea and tells the API which idea it was", async () => {
+    const request = vi.spyOn(postsApi, "requestPost").mockResolvedValue(post());
+    studio({ calendar: [entry()], posts: [] });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Draft post: Meet the roaster" }));
+    expect(request).toHaveBeenCalledWith("biz-1", "Meet the roaster (Beans)", { channel: "instagram", entryId: "e1" });
+  });
+
+  it("stops offering an idea once it became a post", () => {
+    studio({ calendar: [entry({ usedByPostId: "post-1" })], posts: [] });
+    expect(screen.queryByRole("button", { name: "Draft post: Meet the roaster" })).not.toBeInTheDocument();
+  });
+
   it("explains the empty studio", () => {
     studio({ posts: [], calendar: [] });
     expect(screen.getByText("No content to show")).toBeInTheDocument();

@@ -22,6 +22,7 @@ function EntryEditor({ entry, strategy, onSaved }: { entry: CalendarEntry; strat
     <article className="day-entry">
       <div className="day-entry-head">
         <span className={entry.status === "approved" ? "badge ok" : "badge warn"}>{t(entry.status === "approved" ? "Approved" : "Draft")}</span>
+        {entry.usedByPostId && <span className="badge">{t("used in a post")}</span>}
         <button className="link" onClick={remove} disabled={busy}>{t("Delete")}</button>
       </div>
       <label>{t("Topic")}<input value={draft.topic} maxLength={300} onChange={(e) => setDraft((current) => ({ ...current, topic: e.target.value }))} /></label>

@@ -36,6 +36,8 @@ export interface CalendarEntry {
   pillar: string;
   topic: string;
   status: ApprovalStatus;
+  /** The post this planned idea became, once the owner used it; used ideas are not offered again. */
+  usedByPostId?: string | null;
 }
 export type NewCalendarEntry = Omit<CalendarEntry, "id" | "businessId" | "status">;
 

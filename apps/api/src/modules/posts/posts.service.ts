@@ -13,7 +13,7 @@ export function createPostsService(repository: PostsRepository, queue: PostQueue
     void queue.enqueue(id).catch((e) => console.error("generation dispatch delayed; recovery will retry", (e as Error).message));
   };
   return {
-    async request(ownerId: string, businessId: string, data: { request: string; channel?: string; publishAt?: string; evidence: AudienceEvidence[] }) {
+    async request(ownerId: string, businessId: string, data: { request: string; channel?: string; publishAt?: string; entryId?: string; evidence: AudienceEvidence[] }) {
       const business = await ownedBusiness(repository, ownerId, businessId);
       const strategy = await repository.getStrategy(business.id);
       if (strategy?.status !== "approved" || !await repository.getProfile(business.id)) throw new AppError(409, "strategy_not_approved");
@@ -30,7 +30,10 @@ export function createPostsService(repository: PostsRepository, queue: PostQueue
           .map((p) => Date.parse(p.publishAt!));
         if (scheduled.some((other) => Math.abs(other - at) < PUBLISH_GAP_MS)) throw new AppError(400, "publish_gap_too_small");
       }
+      const entry = data.entryId ? await repository.getEntry(data.entryId) : null;
+      if (data.entryId && (!entry || entry.businessId !== business.id)) throw new AppError(400, "invalid_input");
       const post = await repository.createPostGeneration({ businessId, request: data.request, channel: channel ?? null, publishAt: data.publishAt ?? null, evidence: data.evidence });
+      if (entry) await repository.markEntryUsed(entry.id, post.id);
       dispatch(post.id);
       return post;
     },

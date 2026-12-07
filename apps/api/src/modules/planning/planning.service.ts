@@ -1,4 +1,4 @@
-import type { EntryPatch } from "@aou/shared";
+import type { EntryPatch, Strategy } from "@aou/shared";
 import { isUuid, ownedBusiness } from "../../core/access.js";
 import { aiOperation, AppError } from "../../core/errors.js";
 import { withBusiness } from "../../lib/usage-context.js";
@@ -26,6 +26,15 @@ export function createPlanningService(repository: PlanningRepository, llm: LLMPr
       const strategy = await repository.getStrategy(businessId);
       if (!strategy) throw new AppError(404, "no_strategy");
       return strategy;
+    },
+    /** The owner rewriting the strategy the AI proposed, before the calendar is planned from it. */
+    async updateStrategy(ownerId: string, businessId: string, strategy: Strategy) {
+      await ownedBusiness(repository, ownerId, businessId);
+      const current = await repository.getStrategy(businessId);
+      if (!current) throw new AppError(404, "no_strategy");
+      if (current.status === "approved") throw new AppError(409, "strategy_approved");
+      await repository.saveStrategy(businessId, strategy, "draft");
+      return { strategy, status: "draft" as const };
     },
     async approveStrategy(ownerId: string, businessId: string) {
       await ownedBusiness(repository, ownerId, businessId);

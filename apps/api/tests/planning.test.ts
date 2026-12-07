@@ -62,6 +62,19 @@ describe("strategy + calendar", () => {
     expect((await request(app).post(`/businesses/${biz.id}/calendar/approve`).set(a)).status).toBe(409);
   });
 
+  it("lets the owner rewrite the strategy until it is approved", async () => {
+    const { app, a, biz } = await setup();
+    const path = `/businesses/${biz.id}/strategy`;
+    expect((await request(app).put(path).set(a).send(strat)).status).toBe(404);
+    await request(app).post(path).set(a);
+    const edited = await request(app).put(path).set(a).send({ ...strat, positioning: "The warmest corner in town" });
+    expect(edited.status).toBe(200);
+    expect((await request(app).get(path).set(a)).body.strategy.positioning).toBe("The warmest corner in town");
+    expect((await request(app).put(path).set(a).send({ positioning: "" })).status).toBe(400);
+    await request(app).post(path + "/approve").set(a);
+    expect((await request(app).put(path).set(a).send(strat)).status).toBe(409);
+  });
+
   it("lets the owner correct the profile until the strategy is approved", async () => {
     const { app, a, biz } = await setup();
     const put = (body: object) => request(app).put(`/businesses/${biz.id}/profile`).set(a).send(body);

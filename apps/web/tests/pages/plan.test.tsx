@@ -55,6 +55,24 @@ describe("plan page", () => {
     expect(within(card).getByText("2")).toBeInTheDocument();
   });
 
+  it("edits the strategy overview before the calendar is created", async () => {
+    const update = vi.spyOn(planningApi, "updateStrategy").mockResolvedValue(draftStrategy);
+    const { refresh } = page({ strategy: draftStrategy, calendar: [] });
+    const u = userEvent.setup();
+    await u.click(within(screen.getByTestId("strategy")).getByRole("button", { name: "Edit" }));
+    const positioning = screen.getByLabelText("Positioning");
+    await u.clear(positioning);
+    await u.type(positioning, "The warmest corner in town");
+    await u.click(screen.getByRole("button", { name: "Save strategy" }));
+    expect(update).toHaveBeenCalledWith("biz-1", expect.objectContaining({ positioning: "The warmest corner in town" }));
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("stops offering strategy edits once it is approved", () => {
+    page();
+    expect(within(screen.getByTestId("strategy")).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  });
+
   it("offers a manual calendar setup when an approved strategy has no calendar yet", async () => {
     const plan = vi.spyOn(planningApi, "makeCalendar").mockResolvedValue([entry()]);
     page({ calendar: [] });

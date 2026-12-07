@@ -1,4 +1,4 @@
-import type { EntryPatch, Strategy } from "@aou/shared";
+import type { ApprovalStatus, EntryPatch, NewEntryInput, Strategy } from "@aou/shared";
 import { isUuid, ownedBusiness } from "../../core/access.js";
 import { aiOperation, AppError } from "../../core/errors.js";
 import { withBusiness } from "../../lib/usage-context.js";
@@ -59,12 +59,31 @@ export function createPlanningService(repository: PlanningRepository, llm: LLMPr
       const entry = isUuid(entryId) ? await repository.getEntry(entryId) : null;
       if (!entry) throw new AppError(404, "not_found");
       await ownedBusiness(repository, ownerId, entry.businessId);
-      if (entry.status === "approved") throw new AppError(409, "entry_approved");
       const strategy = await repository.getStrategy(entry.businessId);
       if (patch.date) validateDate(patch.date);
       if (patch.channel && !strategy?.strategy.channels.includes(patch.channel)) throw new AppError(400, "unknown_channel");
       if (patch.pillar && !strategy?.strategy.pillars.some((p) => p.name === patch.pillar)) throw new AppError(400, "unknown_pillar");
       return repository.updateEntry(entryId, patch);
+    },
+    /** One entry the owner adds by hand, usually from a day in the calendar. */
+    async addEntry(ownerId: string, businessId: string, input: NewEntryInput) {
+      await ownedBusiness(repository, ownerId, businessId);
+      const strategy = await repository.getStrategy(businessId);
+      if (!strategy) throw new AppError(409, "strategy_required");
+      validateDate(input.date);
+      if (!strategy.strategy.channels.includes(input.channel)) throw new AppError(400, "unknown_channel");
+      if (!strategy.strategy.pillars.some((p) => p.name === input.pillar)) throw new AppError(400, "unknown_pillar");
+      const existing = await repository.listCalendar(businessId);
+      // An entry added to an approved calendar is approved with it, so the calendar keeps one state.
+      const status: ApprovalStatus = existing.length > 0 && existing.every((e) => e.status === "approved") ? "approved" : "draft";
+      return repository.createEntry(businessId, input, status);
+    },
+    async deleteEntry(ownerId: string, entryId: string) {
+      const entry = isUuid(entryId) ? await repository.getEntry(entryId) : null;
+      if (!entry) throw new AppError(404, "not_found");
+      await ownedBusiness(repository, ownerId, entry.businessId);
+      await repository.deleteEntry(entryId);
+      return { deleted: true };
     },
     async approveCalendar(ownerId: string, businessId: string) {
       await ownedBusiness(repository, ownerId, businessId);

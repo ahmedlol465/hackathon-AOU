@@ -17,7 +17,7 @@ interface Month { y: number; m: number }
 const parseMonth = (iso: string): Month => ({ y: Number(iso.slice(0, 4)), m: Number(iso.slice(5, 7)) - 1 });
 const shift = (v: Month, by: number): Month => { const t = v.m + by; return { y: v.y + Math.floor(t / 12), m: ((t % 12) + 12) % 12 }; };
 
-function MonthGrid({ entries, view }: { entries: CalendarEntry[]; view: Month }) {
+function MonthGrid({ entries, view, onSelectDay }: { entries: CalendarEntry[]; view: Month; onSelectDay?: (date: string) => void }) {
   const daysInMonth = new Date(Date.UTC(view.y, view.m + 1, 0)).getUTCDate();
   const offset = new Date(Date.UTC(view.y, view.m, 1)).getUTCDay();
   const prevDays = new Date(Date.UTC(view.y, view.m, 0)).getUTCDate();
@@ -38,7 +38,15 @@ function MonthGrid({ entries, view }: { entries: CalendarEntry[]; view: Month })
           else cell = { date: iso(view.y, view.m, day), num: day, out: false };
           const items = byDate.get(cell.date) ?? [];
           return (
-            <div key={i} className={`day${cell.out ? " out" : ""}`}>
+            <div
+              key={i}
+              className={`day${cell.out ? " out" : ""}${onSelectDay && !cell.out ? " selectable" : ""}`}
+              role={onSelectDay && !cell.out ? "button" : undefined}
+              tabIndex={onSelectDay && !cell.out ? 0 : undefined}
+              aria-label={onSelectDay && !cell.out ? `${cell.date}, ${items.length} planned` : undefined}
+              onClick={onSelectDay && !cell.out ? () => onSelectDay(cell.date) : undefined}
+              onKeyDown={onSelectDay && !cell.out ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectDay(cell.date); } } : undefined}
+            >
               <span className="day-num">{cell.num}</span>
               {items.map((e) => (
                 <span key={e.id} className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}`} title={`${e.topic} (${e.channel})`}>
@@ -67,7 +75,7 @@ const WEEK_LABEL = (start: string) => {
 };
 const DAY_NAME = (iso: string) => toDate(iso).toLocaleString(locale(), { weekday: "short", timeZone: "UTC" });
 
-function WeekGrid({ entries, week }: { entries: CalendarEntry[]; week: string }) {
+function WeekGrid({ entries, week, onSelectDay }: { entries: CalendarEntry[]; week: string; onSelectDay?: (date: string) => void }) {
   const byDate = new Map<string, CalendarEntry[]>();
   for (const e of entries) byDate.set(e.date, [...(byDate.get(e.date) ?? []), e]);
   return (
@@ -77,7 +85,15 @@ function WeekGrid({ entries, week }: { entries: CalendarEntry[]; week: string })
           const date = toIso(new Date(toDate(week).getTime() + i * DAY_MS));
           const items = byDate.get(date) ?? [];
           return (
-            <div key={date} className="day week-day">
+            <div
+              key={date}
+              className={`day week-day${onSelectDay ? " selectable" : ""}`}
+              role={onSelectDay ? "button" : undefined}
+              tabIndex={onSelectDay ? 0 : undefined}
+              aria-label={onSelectDay ? `${date}, ${items.length} planned` : undefined}
+              onClick={onSelectDay ? () => onSelectDay(date) : undefined}
+              onKeyDown={onSelectDay ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectDay(date); } } : undefined}
+            >
               <span className="day-num">{DAY_NAME(date)} {Number(date.slice(8, 10))}</span>
               {items.map((e) => (
                 <span key={e.id} className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}`} title={`${e.topic} (${e.channel}, ${e.pillar})`}>
@@ -109,7 +125,7 @@ function ListView({ entries }: { entries: CalendarEntry[] }) {
 }
 
 /** Content calendar with month, week and list views. */
-export function CalendarCard({ entries, actions }: { entries: CalendarEntry[]; actions?: ReactNode }) {
+export function CalendarCard({ entries, actions, onSelectDay }: { entries: CalendarEntry[]; actions?: ReactNode; onSelectDay?: (date: string) => void }) {
   const [tab, setTab] = useState<"month" | "week" | "list">("month");
   const [view, setView] = useState<Month>(() => parseMonth(entries[0]!.date));
   const [week, setWeek] = useState<string>(() => startOfWeek(entries[0]!.date));
@@ -132,8 +148,8 @@ export function CalendarCard({ entries, actions }: { entries: CalendarEntry[]; a
           ))}
         </div>
       </div>
-      {tab === "month" && <MonthGrid entries={entries} view={view} />}
-      {tab === "week" && <WeekGrid entries={entries} week={week} />}
+      {tab === "month" && <MonthGrid entries={entries} view={view} onSelectDay={onSelectDay} />}
+      {tab === "week" && <WeekGrid entries={entries} week={week} onSelectDay={onSelectDay} />}
       {tab === "list" && <ListView entries={entries} />}
     </div>
   );

@@ -276,6 +276,14 @@ export class PgStore implements Store {
     if (Object.keys(set).length) await this.db.update(calendarEntries).set(set).where(eq(calendarEntries.id, id));
     return this.getEntry(id);
   }
+  async createEntry(businessId: string, entry: NewCalendarEntry, status: ApprovalStatus = "draft") {
+    const [r] = await this.db.insert(calendarEntries).values({ ...entry, id: randomUUID(), businessId, status }).returning();
+    return toEntry(r!);
+  }
+  async deleteEntry(id: string) {
+    const rows = await this.db.delete(calendarEntries).where(eq(calendarEntries.id, id)).returning();
+    return rows.length > 0;
+  }
   async approveCalendar(businessId: string) {
     const rows = await this.db.update(calendarEntries).set({ status: "approved" })
       .where(and(eq(calendarEntries.businessId, businessId), eq(calendarEntries.status, "draft"))).returning();

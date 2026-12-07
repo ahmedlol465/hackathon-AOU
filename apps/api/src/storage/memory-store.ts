@@ -166,6 +166,16 @@ export class MemoryStore implements Store {
     Object.assign(e, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
     return { ...e };
   }
+  async createEntry(businessId: string, entry: NewCalendarEntry, status: ApprovalStatus = "draft") {
+    const made: CalendarEntry = { ...entry, id: randomUUID(), businessId, status };
+    this.entries.push(made);
+    return { ...made };
+  }
+  async deleteEntry(id: string) {
+    const before = this.entries.length;
+    this.entries = this.entries.filter((e) => e.id !== id);
+    return this.entries.length < before;
+  }
   async approveCalendar(businessId: string) {
     const mine = this.entries.filter((e) => e.businessId === businessId && e.status === "draft");
     mine.forEach((e) => { e.status = "approved"; });

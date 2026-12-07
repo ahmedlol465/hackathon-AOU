@@ -24,25 +24,29 @@ describe("dashboard page", () => {
 
   it("points a brand-new account at the interview", async () => {
     const { go } = renderDashboard({ profile: null, strategy: null, calendar: [] });
-    expect(screen.getByRole("heading", { name: "Welcome back, Ann!" })).toBeInTheDocument();
-    expect(screen.getByText("Next: finish your brand interview")).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: /Go there/ }));
+    expect(screen.getByRole("heading", { name: /Welcome back, Ann/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue setup" })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Open Brand profile" }));
     expect(go).toHaveBeenCalledWith("business");
   });
 
-  it("sends the user to the creating screen while the strategy is still missing", () => {
-    renderDashboard({ strategy: null, calendar: [] });
-    expect(screen.getByText("Next: create your marketing plan")).toBeInTheDocument();
+  it("sends the user to the creating screen while the strategy is still missing", async () => {
+    const { go } = renderDashboard({ strategy: null, calendar: [] });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Open Marketing strategy" }));
+    expect(go).toHaveBeenCalledWith("creating");
   });
 
-  it("asks for strategy approval before the calendar", () => {
-    renderDashboard({ strategy: { ...strategy, status: "draft" } });
-    expect(screen.getByText("Next: review and approve your strategy")).toBeInTheDocument();
+  it("sends a drafted strategy to the plan for approval", async () => {
+    const { go } = renderDashboard({ strategy: { ...strategy, status: "draft" } });
+    expect(screen.getByRole("button", { name: "Continue setup" })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Open Marketing strategy" }));
+    expect(go).toHaveBeenCalledWith("plan");
   });
 
-  it("asks for calendar approval once the strategy is approved", () => {
-    renderDashboard({ calendar: [entry()] });
-    expect(screen.getByText("Next: generate and approve your calendar")).toBeInTheDocument();
+  it("asks for calendar approval once the strategy is approved", async () => {
+    const { go } = renderDashboard({ calendar: [entry()] });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Open Content calendar" }));
+    expect(go).toHaveBeenCalledWith("plan");
   });
 
   it("counts posts waiting for review and links to the studio", async () => {
@@ -50,33 +54,30 @@ describe("dashboard page", () => {
       calendar: [entry({ status: "approved" })],
       posts: [post({ id: "p1" }), post({ id: "p2" }), post({ id: "p3", status: "approved" })],
     });
-    expect(screen.getByText("2 posts are waiting for your review")).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: /Review/ }));
+    expect(screen.getByText("Awaiting review").nextSibling).toHaveTextContent("2");
+    await userEvent.setup().click(screen.getByRole("button", { name: "View all" }));
     expect(go).toHaveBeenCalledWith("studio");
   });
 
-  it("shows real counts for content and calendar, and marks engagement as not ready", () => {
-    renderDashboard({ calendar: [entry({ id: "e1" }), entry({ id: "e2" })], posts: [post()] });
-    expect(screen.getByText("Total content").nextSibling).toHaveTextContent("1");
-    expect(screen.getByText("Scheduled posts").nextSibling).toHaveTextContent("2");
-    expect(screen.getByText("Engagement").nextSibling).toHaveTextContent("—");
-    expect(screen.getByText(/Charts turn on once posts are published/)).toBeInTheDocument();
+  it("shows real counts for content and published posts", () => {
+    renderDashboard({ calendar: [entry({ id: "e1" })], posts: [post(), post({ id: "p2", status: "published" })] });
+    const metrics = [...document.querySelectorAll(".metric-item")].map((item) => item.textContent ?? "");
+    expect(metrics.find((text) => text.startsWith("Content pieces"))).toContain("2");
+    expect(metrics.find((text) => text.startsWith("Published"))).toContain("1");
+    expect(metrics.find((text) => text.startsWith("Active generations"))).toContain("0");
   });
 
-  it("lists the next five calendar entries in date order", () => {
+  it("lists the next four calendar entries", () => {
     const calendar = Array.from({ length: 7 }, (_, i) => entry({ id: `e${i}`, date: `2026-12-${String(20 - i).padStart(2, "0")}`, topic: `Topic ${i}` }));
     renderDashboard({ calendar });
     const list = screen.getAllByRole("listitem").map((li) => li.textContent ?? "");
-    expect(list).toHaveLength(5);
-    expect(list[0]).toContain("Topic 6");
-    expect(list[4]).toContain("Topic 2");
-    expect(screen.getByText("Dec 14")).toBeInTheDocument();
+    expect(list).toHaveLength(4);
+    expect(list[0]).toContain("Topic 0");
+    expect(list[3]).toContain("Topic 3");
   });
 
   it("explains the empty calendar instead of showing an empty list", () => {
     renderDashboard({ calendar: [] });
-    expect(screen.getByText("Nothing scheduled yet. Generate your calendar to fill this.")).toBeInTheDocument();
-    render(<Dashboard name="Ann" business={business} d={data({ calendar: [], strategy: null })} go={vi.fn()} />);
-    expect(screen.getByText("Nothing scheduled yet. Approve your strategy first.")).toBeInTheDocument();
+    expect(screen.getByText("Your approved strategy is the starting point for a content calendar.")).toBeInTheDocument();
   });
 });

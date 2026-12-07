@@ -9,7 +9,7 @@ const EMPTY: BizData = { loaded: false, profile: null, strategy: null, calendar:
 
 /** Loads everything the screens need for one business, and keeps posts fresh while the agents work. */
 export function useBusinessData(business: Business | null) {
-  const [d, setD] = useState<BizData>(EMPTY);
+  const [snapshot, setSnapshot] = useState<{ id: string | undefined; data: BizData }>({ id: business?.id, data: EMPTY });
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const id = business?.id;
   const currentId = useRef(id);
@@ -27,13 +27,14 @@ export function useBusinessData(business: Business | null) {
       const [profile, strategy, calendar, posts] = await Promise.all([
         optional(() => businessApi.profile(id), "no_profile"), optional(() => planningApi.strategy(id), "no_strategy"), planningApi.calendar(id), postsApi.posts(id),
       ]);
-      if (currentId.current === id && sequence.current === request) setD({ loaded: true, profile, strategy, calendar, posts });
+      if (currentId.current === id && sequence.current === request) setSnapshot({ id, data: { loaded: true, profile, strategy, calendar, posts } });
     } catch (e) {
-      if (currentId.current === id && sequence.current === request) setD((old) => ({ ...old, error: errorMessage(e) }));
+      if (currentId.current === id && sequence.current === request) setSnapshot(old => ({ id, data: { ...(old.id === id ? old.data : EMPTY), error: errorMessage(e) } }));
     }
   }, [id]);
 
-  useEffect(() => { setD(EMPTY); void refresh(); }, [refresh]);
+  const d = snapshot.id === id ? snapshot.data : EMPTY;
+  useEffect(() => { setSnapshot({ id, data: EMPTY }); void refresh(); return () => { sequence.current++; }; }, [refresh, id]);
   useEffect(() => {
     clearTimeout(timer.current);
     if (d.posts.some((p) => WORKING.has(p.status))) timer.current = setTimeout(() => void refresh(), 2000);

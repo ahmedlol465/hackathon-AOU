@@ -1,9 +1,13 @@
 name: check
 
 on:
-  pull_request:
   push:
-    branches: [main]
+  pull_request:
+
+# A newer push to the same branch cancels the run that is already going.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:

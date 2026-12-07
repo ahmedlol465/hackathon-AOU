@@ -2,6 +2,8 @@ import jwt from "jsonwebtoken";
 import type { RequestHandler } from "express";
 import type { AppContext } from "../../http/context.js";
 import type { AuthedRequest } from "../../http/route.js";
+import { DEFAULT_RATE_LIMITS } from "../../lib/config.js";
+import { createRateLimiter, rateLimit } from "../../http/rate-limit.js";
 import { createAuthRepository } from "./auth.repository.js";
 import { createAuthRouter } from "./auth.router.js";
 import { createAuthService } from "./auth.service.js";
@@ -18,5 +20,11 @@ export function createAuthModule({ store, config }: Pick<AppContext, "store" | "
       next();
     } catch { res.status(401).json({ error: "unauthorized" }); }
   };
-  return { router: createAuthRouter(createAuthService(createAuthRepository(store), sign)), authenticate };
+  const loginRule = config.rateLimits?.login ?? DEFAULT_RATE_LIMITS.login;
+  const registerRule = config.rateLimits?.register ?? DEFAULT_RATE_LIMITS.register;
+  const router = createAuthRouter(createAuthService(createAuthRepository(store), sign), {
+    login: rateLimit(createRateLimiter(loginRule)),
+    register: rateLimit(createRateLimiter(registerRule)),
+  });
+  return { router, authenticate };
 }

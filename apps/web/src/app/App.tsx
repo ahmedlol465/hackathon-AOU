@@ -1,11 +1,19 @@
-import { Auth } from "../features/auth";
+import { Auth, TokenPage } from "../features/auth";
 import { BusinessList } from "../features/business";
 import { AppShell } from "./AppShell";
 import { WorkspaceRouter } from "./WorkspaceRouter";
 import { useWorkspace } from "./model/use-workspace";
 
+/** The two links the API mails: they carry their token in the query string. */
+function mailedLink(): "reset" | "verify" | null {
+  const path = window.location.pathname.replace(/\/+$/, "");
+  return path === "/reset-password" ? "reset" : path === "/verify-email" ? "verify" : null;
+}
+
 export function App() {
   const workspace = useWorkspace();
+  const link = mailedLink();
+  if (link) return <TokenPage kind={link} />;
   if (!workspace.authed) return <Auth onDone={workspace.signIn} />;
   const { businesses, businessError, current, page, user, d, refresh, go, signOut } = workspace;
   return <AppShell businesses={businesses} current={current} page={page} user={user}

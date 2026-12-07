@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { AudienceEvidence, GenerationRun } from "@aou/shared";
 import { newGeneration, type PostPatch } from "../../modules/posts/ai/generation/repository.js";
 import { generationRuns } from "./schema.js";
-import { and, asc, desc, eq, isNotNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PersonaNote, PostContent, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
-import type { Store, User } from "../index.js";
+import type { AuthTokenKind, NewAuthToken, Store, User } from "../index.js";
 import { cosineSimilarity } from "../../providers/embeddings.js";
 import type { StoredEmbedding } from "../index.js";
-import { brandProfiles, businesses, graphEdges, graphNodes, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
+import { authTokens, brandProfiles, businesses, graphEdges, graphNodes, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
 import type { UsageRecord } from "../../providers/llm.js";
 
 type DB = PgDatabase<PgQueryResultHKT>;
@@ -122,6 +122,34 @@ export class PgStore implements Store {
   async findUserByEmail(email: string) {
     const r = (await this.db.select().from(users).where(eq(users.email, email.toLowerCase())))[0];
     return r ? { id: r.id, email: r.email, name: r.name, passwordHash: r.passwordHash } : null;
+  }
+  async getUser(id: string) {
+    const r = (await this.db.select().from(users).where(eq(users.id, id)))[0];
+    return r ? { id: r.id, email: r.email, name: r.name, passwordHash: r.passwordHash } : null;
+  }
+  async updatePassword(userId: string, passwordHash: string) {
+    await this.db.update(users).set({ passwordHash }).where(eq(users.id, userId));
+  }
+  async createAuthToken(token: NewAuthToken) {
+    await this.db.insert(authTokens).values({ id: token.id, userId: token.userId, kind: token.kind, tokenHash: token.tokenHash, expiresAt: new Date(token.expiresAt) });
+  }
+  async consumeAuthToken(tokenHash: string, kind: AuthTokenKind, now: string) {
+    // One statement: the row is only taken when it is unused and still valid, so two
+    // concurrent redemptions of the same link cannot both succeed.
+    const [row] = await this.db.update(authTokens).set({ usedAt: new Date(now) })
+      .where(and(eq(authTokens.tokenHash, tokenHash), eq(authTokens.kind, kind), isNull(authTokens.usedAt), gt(authTokens.expiresAt, new Date(now))))
+      .returning({ userId: authTokens.userId });
+    return row?.userId ?? null;
+  }
+  async deleteAuthTokens(userId: string, kind: AuthTokenKind) {
+    await this.db.delete(authTokens).where(and(eq(authTokens.userId, userId), eq(authTokens.kind, kind)));
+  }
+  async markEmailVerified(userId: string, at: string) {
+    await this.db.update(users).set({ emailVerifiedAt: new Date(at) }).where(eq(users.id, userId));
+  }
+  async getEmailVerifiedAt(userId: string) {
+    const r = (await this.db.select({ at: users.emailVerifiedAt }).from(users).where(eq(users.id, userId)))[0];
+    return r?.at ? r.at.toISOString() : null;
   }
   async createBusiness(ownerId: string, input: BusinessInput) {
     const [r] = await this.db.insert(businesses).values({

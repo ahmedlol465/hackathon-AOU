@@ -3,7 +3,7 @@ import type { AudienceEvidence, GenerationRun, ApprovalStatus, BusinessGraph, Bu
 import { LEASE_MS, newGeneration, type PostPatch } from "../modules/posts/ai/generation/repository.js";
 import { cosineSimilarity } from "../providers/embeddings.js";
 import type { UsageRecord } from "../providers/llm.js";
-import type { Store, User } from "./contracts.js";
+import type { AuthTokenKind, NewAuthToken, Store, User } from "./contracts.js";
 
 export class MemoryStore implements Store {
   private generations: { run: GenerationRun; owner: string | null; until: number }[] = [];
@@ -55,6 +55,8 @@ export class MemoryStore implements Store {
     return true;
   }
   private users = new Map<string, User>();
+  private authTokens = new Map<string, NewAuthToken & { usedAt: string | null }>();
+  private emailVerified = new Map<string, string>();
   private businesses: Business[] = [];
   private sessions = new Map<string, InterviewSession>();
   private profiles = new Map<string, BrandProfile>();
@@ -71,6 +73,23 @@ export class MemoryStore implements Store {
     return user;
   }
   async findUserByEmail(email: string) { return this.users.get(email.toLowerCase()) ?? null; }
+  async getUser(id: string) { return [...this.users.values()].find((u) => u.id === id) ?? null; }
+  async updatePassword(userId: string, passwordHash: string) {
+    const user = await this.getUser(userId);
+    if (user) user.passwordHash = passwordHash;
+  }
+  async createAuthToken(token: NewAuthToken) { this.authTokens.set(token.tokenHash, { ...token, usedAt: null }); }
+  async consumeAuthToken(tokenHash: string, kind: AuthTokenKind, now: string) {
+    const token = this.authTokens.get(tokenHash);
+    if (!token || token.kind !== kind || token.usedAt || Date.parse(token.expiresAt) <= Date.parse(now)) return null;
+    token.usedAt = now;
+    return token.userId;
+  }
+  async deleteAuthTokens(userId: string, kind: AuthTokenKind) {
+    for (const [hash, token] of this.authTokens) if (token.userId === userId && token.kind === kind) this.authTokens.delete(hash);
+  }
+  async markEmailVerified(userId: string, at: string) { this.emailVerified.set(userId, at); }
+  async getEmailVerifiedAt(userId: string) { return this.emailVerified.get(userId) ?? null; }
   async createBusiness(ownerId: string, input: BusinessInput) {
     const b: Business = { ...input, id: randomUUID(), ownerId, createdAt: new Date().toISOString() };
     this.businesses.push(b);

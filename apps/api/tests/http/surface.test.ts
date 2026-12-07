@@ -19,6 +19,11 @@ const SURFACE = [
   "GET /health",
   "POST /auth/register",
   "POST /auth/login",
+  "POST /auth/forgot-password",
+  "POST /auth/reset-password",
+  "POST /auth/verify-email",
+  "GET /auth/me",
+  "POST /auth/verify-email/resend",
   "POST /businesses",
   "GET /businesses",
   "POST /businesses/:id/interview",
@@ -56,7 +61,11 @@ const SURFACE = [
 ];
 
 /** Public by design: health, the two ways to get a token, and signed image links for platforms. */
-const PUBLIC = new Set(["GET /health", "POST /auth/register", "POST /auth/login", "GET /public/images/:iid"]);
+const PUBLIC = new Set([
+  "GET /health", "POST /auth/register", "POST /auth/login",
+  "POST /auth/forgot-password", "POST /auth/reset-password", "POST /auth/verify-email",
+  "GET /public/images/:iid",
+]);
 
 type Layer = { route?: { path: string; methods: Record<string, boolean> }; handle?: { stack?: Layer[] } };
 

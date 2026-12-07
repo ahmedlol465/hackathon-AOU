@@ -14,5 +14,6 @@ export function registerModules(app: Express, context: AppContext) {
   app.use(auth.router);
   app.use(createPublicMediaModule(context)); // signed public image links, before the auth gate
   app.use(auth.authenticate);
+  app.use(auth.authedRouter);
   for (const module of [createBusinessModule, createPlanningModule, createPostsModule, createMediaModule, createPublishingModule, createLearningModule, createUsageModule]) app.use(module(context));
 }

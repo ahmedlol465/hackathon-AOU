@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { CalendarEntry } from "@aou/shared";
 import { Icon } from "../../shared/ui";
 import { locale, t } from "../../shared/i18n";
@@ -109,7 +109,7 @@ function ListView({ entries }: { entries: CalendarEntry[] }) {
 }
 
 /** Content calendar with month, week and list views. */
-export function CalendarCard({ entries }: { entries: CalendarEntry[] }) {
+export function CalendarCard({ entries, actions }: { entries: CalendarEntry[]; actions?: ReactNode }) {
   const [tab, setTab] = useState<"month" | "week" | "list">("month");
   const [view, setView] = useState<Month>(() => parseMonth(entries[0]!.date));
   const [week, setWeek] = useState<string>(() => startOfWeek(entries[0]!.date));
@@ -125,6 +125,7 @@ export function CalendarCard({ entries }: { entries: CalendarEntry[] }) {
           <strong>{label}</strong>
           {tab !== "list" && <button className="icon-btn flip" onClick={next} aria-label={t(tab === "week" ? "Next week" : "Next month")}><Icon name="arrow" size={15} /></button>}
         </div>
+        {actions && <div className="cal-actions">{actions}</div>}
         <div className="seg" role="tablist" aria-label={t("Calendar view")}>
           {TABS.map(([key, name]) => (
             <button key={key} className={`seg-item${tab === key ? " active" : ""}`} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{t(name)}</button>

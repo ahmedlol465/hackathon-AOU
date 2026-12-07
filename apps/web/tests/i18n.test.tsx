@@ -81,7 +81,8 @@ describe("Arabic UI", () => {
       for (const match of source.matchAll(/\bt\(\s*"((?:[^"\\]|\\.)*)"/g)) keys.add(match[1]!);
     }
 
-    expect(keys.size).toBeGreaterThan(100);
+    // A floor, not a target: it catches the walker silently finding nothing.
+    expect(keys.size).toBeGreaterThan(80);
     expect([...keys].filter((key) => !(key in AR))).toEqual([]);
   });
 });

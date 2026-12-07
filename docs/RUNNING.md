@@ -31,6 +31,17 @@ Screens: sign-in/register (dark hero + form), dashboard (real counts, upcoming c
 ### Design system (phase 6f: mockup redesign)
 Indigo accent (#5b4bff), dark navy sidebar with icon+label nav (Dashboard, My Business, Strategy, Content Studio, Calendar, Media, Analytics, Settings), lavender page background, white rounded cards, Inter (self-hosted via @fontsource). Tokens are CSS variables at the top of `apps/web/src/shared/styles/index.css`. Shared pieces are in `apps/web/src/shared/ui/index.tsx` (Icon, Loading skeleton, Empty state, PageTitle, Soon pill). `apps/web/src/app/model/use-business-data.ts` loads all data for the selected business and polls while post agents work. Top bar: search (placeholder), business switcher, notifications (placeholder), account. Below 900px the sidebar becomes a left slide-out drawer (hamburger bar shows brand + current business; the drawer also holds the business switcher and account). Below 640px the calendar table becomes stacked cards. Motion: page fade, drawer slide, hover/press and progress transitions, all CSS and disabled under prefers-reduced-motion.
 
+## Addresses
+
+Every screen has its own path, so a refresh stays where you are and a link opens the thing it names:
+
+- `/` dashboard, `/plan`, `/studio`, `/media`, `/analytics`, `/settings`, `/business` (no business in the address yet)
+- `/b/<businessId>/<page>` the same screens inside one business
+- `/b/<businessId>/posts/<postId>` opens that post's review straight from a link
+- `/reset-password?token=...` and `/verify-email?token=...` are the pages the emails point at
+
+The router is `apps/web/src/app/router.ts` (no routing library: seven screens, no nested layouts). Because the paths are real paths, a static host must serve `index.html` for unknown paths (SPA fallback); Vite's dev server already does. Back and forward work, and an unknown path falls back to the dashboard.
+
 ## API
 - `POST /auth/register`, `POST /auth/login` -> `{ token }`. Both are rate limited per client IP: 10 login attempts per 15 minutes and 20 registrations per hour by default (`LOGIN_RATE_LIMIT`, `LOGIN_RATE_WINDOW_MINUTES`, `REGISTER_RATE_LIMIT`, `REGISTER_RATE_WINDOW_MINUTES`); over the limit returns 429 `too_many_attempts` with a `retry-after` header. The counters live in the `rate_limit_counters` table (migration `0018_rate_limits.sql`), so a restart or a second API instance keeps counting the same client. Each limiter has its own key (`login:`, `register:`, `sensitive:`), so one route cannot use up another's budget. If the counter table cannot be reached the request is allowed and the failure is logged, rather than locking everyone out.
 - `POST /auth/forgot-password` `{ email }` -> `202 { requested: true }`, always the same answer, so it never reveals whether an address has an account. `POST /auth/reset-password` `{ token, password }` sets a new password and burns the link; `POST /auth/verify-email` `{ token }` confirms the address. `GET /auth/me` -> `{ id, name, email, emailVerifiedAt }`, and `POST /auth/verify-email/resend` (signed in) sends a fresh confirmation link.

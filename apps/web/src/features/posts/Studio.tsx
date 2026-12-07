@@ -1,5 +1,5 @@
 import { postsApi } from "./posts.api";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Business, CalendarEntry } from "@aou/shared";
 
 import { WORKING, type BizData, type Page } from "../../shared/model/workspace";
@@ -14,9 +14,16 @@ const STEPS = ["Request", "Market", "Culture", "Create", "Personas"];
 const PROGRESS_LINES = ["Understanding your request", "Analyzing sources and market", "Checking local culture", "Writing and combining", "Reviewing audience feedback and cultural fit"];
 const STAGE: Record<string, number> = { queued: 1, researching: 2, writing: 3, reviewing: 4, draft_ready: 5, approved: 5, published: 5, rejected: 5, failed: 1 };
 
-export function Studio({ business, d, refresh, go }: { business: Business; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
-  const [reviewId, setReviewId] = useState<string | null>(null);
+export function Studio({ business, d, refresh, go, openPostId, onOpenPost }: {
+  business: Business; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void;
+  /** The post named in the address, so a shared link opens straight into it. */
+  openPostId?: string | null; onOpenPost?: (postId: string | null) => void;
+}) {
+  const [reviewId, setReviewId] = useState<string | null>(openPostId ?? null);
   const { busy, error, run } = useAction();
+
+  useEffect(() => { setReviewId(openPostId ?? null); }, [openPostId]);
+  const open = (postId: string | null) => { setReviewId(postId); onOpenPost?.(postId); };
 
   if (!d.loaded) return <Loading />;
   if (d.strategy?.status !== "approved") return <Locked d={d} need="strategy" title="Content Studio" go={go} />;
@@ -28,7 +35,7 @@ export function Studio({ business, d, refresh, go }: { business: Business; d: Bi
   const stage = latest ? STAGE[latest.status] ?? 0 : 0;
   const working = !latest || WORKING.has(latest.status) || latest.status === "failed";
   const reviewPost = posts.find((p) => p.id === reviewId) ?? null;
-  if (reviewPost) return <Review post={reviewPost} onBack={() => setReviewId(null)} onChange={refresh} />;
+  if (reviewPost) return <Review post={reviewPost} onBack={() => open(null)} onChange={refresh} />;
 
   const fromIdea = async (e: CalendarEntry) => {
     if (await run(() => postsApi.requestPost(business.id, `${e.topic} (${e.pillar})`, { channel: e.channel }))) await refresh();
@@ -70,7 +77,7 @@ export function Studio({ business, d, refresh, go }: { business: Business; d: Bi
           )}
           <PostChat business={business} channels={channels} onCreated={refresh} />
           {error && <p role="alert" className="error">{error}</p>}
-          {posts.length === 0 ? <Empty icon="pen" title="No posts yet">Describe what you want above and the AI will research and write a draft.</Empty> : [...posts].reverse().map((p) => <PostCard key={p.id} post={p} onChange={() => void refresh()} onReview={() => setReviewId(p.id)} />)}
+          {posts.length === 0 ? <Empty icon="pen" title="No posts yet">Describe what you want above and the AI will research and write a draft.</Empty> : [...posts].reverse().map((p) => <PostCard key={p.id} post={p} onChange={() => void refresh()} onReview={() => open(p.id)} />)}
         </div>
         <aside className="card live">
           <div className="card-head"><h3><Icon name="bot" /> Live progress</h3></div>

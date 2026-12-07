@@ -33,6 +33,7 @@ const SURFACE = [
   "GET /businesses/:id/graph",
   "POST /businesses/:id/strategy",
   "GET /businesses/:id/strategy",
+  "PUT /businesses/:id/strategy",
   "POST /businesses/:id/strategy/approve",
   "POST /businesses/:id/calendar",
   "GET /businesses/:id/calendar",

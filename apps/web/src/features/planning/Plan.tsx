@@ -8,6 +8,7 @@ import { Icon, Loading } from "../../shared/ui";
 import { Locked } from "../../shared/ui/Locked";
 import { t } from "../../shared/i18n";
 import { CalendarCard, nextMonday } from "./CalendarGrid";
+import { StrategyEditor } from "./StrategyEditor";
 
 /** Shown when the strategy is approved but no calendar exists yet (or auto-planning failed). */
 function CalendarSetup({ planning, error, onPlan }: { planning: boolean; error: string | null; onPlan: (start: string, weeks: number) => Promise<void> }) {
@@ -39,6 +40,7 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
   const [calError, setCalError] = useState<string | null>(null);
   const [start, setStart] = useState(nextMonday());
   const [weeks, setWeeks] = useState(4);
+  const [editingStrategy, setEditingStrategy] = useState(false);
 
   if (!d.loaded) return <Loading />;
   if (!d.profile) return <Locked d={d} need="profile" title="Your plan" go={go} />;
@@ -137,10 +139,14 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
             </div>
           )}
         </div>
+        {editingStrategy && s.status === "draft" ? (
+          <StrategyEditor businessId={business.id} value={st} onSaved={async () => { setEditingStrategy(false); await refresh(); }} onCancel={() => setEditingStrategy(false)} />
+        ) : (
         <div className="card" data-testid="strategy">
           <div className="card-head">
             <h3><Icon name="target" /> {t("Strategy overview")}</h3>
             <span className={s.status === "approved" ? "badge ok" : "badge warn"}>{t(s.status)}</span>
+            {s.status === "draft" && <button className="link" onClick={() => setEditingStrategy(true)}>{t("Edit")}</button>}
           </div>
           <p className="lead">{st.positioning}</p>
           <ul className="check-list">
@@ -159,6 +165,7 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
             <div className="fact"><dt>{t("Posts per week")}</dt><dd>{st.postsPerWeek}</dd></div>
           </dl>
         </div>
+        )}
       </div>
     </>
   );

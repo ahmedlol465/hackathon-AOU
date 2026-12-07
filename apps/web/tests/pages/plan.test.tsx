@@ -145,6 +145,30 @@ describe("calendar actions", () => {
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
   });
 
+  it("opens a day and edits, adds and deletes entries from it", async () => {
+    const edit = vi.spyOn(planningApi, "editEntry").mockResolvedValue(entry({ topic: "Meet our head roaster" }));
+    const add = vi.spyOn(planningApi, "addEntry").mockResolvedValue(entry({ id: "e9", topic: "Added by hand" }));
+    const remove = vi.spyOn(planningApi, "deleteEntry").mockResolvedValue({ deleted: true });
+    calendar();
+    const u = userEvent.setup();
+
+    await u.click(screen.getByRole("button", { name: /2026-12-07/ }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    const topic = screen.getByLabelText("Topic");
+    await u.clear(topic);
+    await u.type(topic, "Meet our head roaster");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    expect(edit).toHaveBeenCalledWith("e1", expect.objectContaining({ topic: "Meet our head roaster" }));
+
+    await u.click(screen.getByRole("button", { name: "Add an entry to this day" }));
+    await u.type(screen.getByLabelText("New topic"), "Added by hand");
+    await u.click(screen.getByRole("button", { name: "Add entry" }));
+    expect(add).toHaveBeenCalledWith("biz-1", expect.objectContaining({ date: "2026-12-07", topic: "Added by hand" }));
+
+    await u.click(screen.getByRole("button", { name: "Delete" }));
+    expect(remove).toHaveBeenCalledWith("e1");
+  });
+
   it("approves the whole calendar from the calendar and hands off to the studio", async () => {
     const approve = vi.spyOn(planningApi, "approveCalendar").mockResolvedValue({ approved: 2 });
     const { go, refresh } = calendar([entry({ id: "e1" }), entry({ id: "e2" })]);

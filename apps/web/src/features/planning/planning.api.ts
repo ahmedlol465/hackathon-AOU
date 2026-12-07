@@ -1,4 +1,4 @@
-import type { CalendarEntry, StoredStrategy, Strategy } from "@aou/shared";
+import type { CalendarEntry, NewEntryInput, StoredStrategy, Strategy } from "@aou/shared";
 import { json } from "../../shared/api/http";
 
 export const planningApi = {
@@ -9,5 +9,7 @@ export const planningApi = {
   calendar: (bid: string) => json<CalendarEntry[]>("GET", `/businesses/${bid}/calendar`),
   makeCalendar: (bid: string, startDate: string, weeks: number) => json<CalendarEntry[]>("POST", `/businesses/${bid}/calendar`, { startDate, weeks }),
   editEntry: (id: string, patch: { topic?: string; date?: string; channel?: string; pillar?: string }) => json<CalendarEntry>("PATCH", `/calendar/${id}`, patch),
+  addEntry: (bid: string, entry: NewEntryInput) => json<CalendarEntry>("POST", `/businesses/${bid}/calendar/entries`, entry),
+  deleteEntry: (id: string) => json<{ deleted: boolean }>("DELETE", `/calendar/${id}`),
   approveCalendar: (bid: string) => json<{ approved: number }>("POST", `/businesses/${bid}/calendar/approve`),
 };

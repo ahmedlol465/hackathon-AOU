@@ -41,6 +41,14 @@ export type NewCalendarEntry = Omit<CalendarEntry, "id" | "businessId" | "status
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const calendarRequest = z.object({ startDate: isoDate, weeks: z.number().int().min(1).max(4).default(4) });
+/** One entry the owner adds to a day by hand. */
+export const newEntryInput = z.object({
+  date: isoDate,
+  channel: z.string().min(1),
+  pillar: z.string().min(1),
+  topic: z.string().trim().min(1).max(300),
+});
+export type NewEntryInput = z.infer<typeof newEntryInput>;
 export const entryPatch = z.object({
   date: isoDate.optional(),
   channel: z.string().min(1).optional(),

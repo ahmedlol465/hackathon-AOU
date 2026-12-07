@@ -57,7 +57,13 @@ describe("strategy + calendar", () => {
     expect((await request(app).patch(`/calendar/${id}`).set(a).send({ date: "2026-02-31" })).status).toBe(400);
 
     expect((await request(app).post(`/businesses/${biz.id}/calendar/approve`).set(a)).body).toEqual({ approved: 2 });
-    expect((await request(app).patch(`/calendar/${id}`).set(a).send({ topic: "late" })).status).toBe(409);
+    // The owner can still change a day after approving it.
+    expect((await request(app).patch(`/calendar/${id}`).set(a).send({ topic: "late" })).body.topic).toBe("late");
+    const added = await request(app).post(`/businesses/${biz.id}/calendar/entries`).set(a).send({ date: "2026-12-11", channel: "facebook", pillar: "Promo", topic: "Added by hand" });
+    expect(added.status).toBe(201);
+    expect(added.body.status).toBe("approved");
+    expect((await request(app).delete(`/calendar/${added.body.id}`).set(a)).body).toEqual({ deleted: true });
+    expect((await request(app).post(`/businesses/${biz.id}/calendar/entries`).set(a).send({ date: "2026-12-11", channel: "tiktok", pillar: "Promo", topic: "x" })).status).toBe(400);
     expect((await request(app).post(`/businesses/${biz.id}/calendar`).set(a).send({ startDate: "2026-12-07" })).status).toBe(409);
     expect((await request(app).post(`/businesses/${biz.id}/calendar/approve`).set(a)).status).toBe(409);
   });

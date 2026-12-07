@@ -9,6 +9,7 @@ import { Locked } from "../../shared/ui/Locked";
 import { t } from "../../shared/i18n";
 import { CalendarCard, nextMonday } from "./CalendarGrid";
 import { StrategyEditor } from "./StrategyEditor";
+import { DayDrawer } from "./DayDrawer";
 
 /** Shown when the strategy is approved but no calendar exists yet (or auto-planning failed). */
 function CalendarSetup({ planning, error, onPlan }: { planning: boolean; error: string | null; onPlan: (start: string, weeks: number) => Promise<void> }) {
@@ -41,6 +42,7 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
   const [start, setStart] = useState(nextMonday());
   const [weeks, setWeeks] = useState(4);
   const [editingStrategy, setEditingStrategy] = useState(false);
+  const [day, setDay] = useState<string | null>(null);
 
   if (!d.loaded) return <Loading />;
   if (!d.profile) return <Locked d={d} need="profile" title="Your plan" go={go} />;
@@ -112,6 +114,7 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
           {entries.length > 0 ? (
             <CalendarCard
               entries={entries}
+              onSelectDay={setDay}
               actions={approved ? <span className="badge ok">{t("approved")}</span> : (
                 <>
                   <button onClick={approveCalendar} disabled={busy || planning}>{t("Approve calendar")}</button>
@@ -167,6 +170,7 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
         </div>
         )}
       </div>
+      {day && <DayDrawer businessId={business.id} date={day} entries={entries.filter((entry) => entry.date === day)} strategy={st} onClose={() => setDay(null)} onChanged={refresh} />}
     </>
   );
 }

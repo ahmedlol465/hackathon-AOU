@@ -70,3 +70,4 @@ label{display:block;font-size:12px;font-weight:600;margin-block:12px 5px}input,t
 .day-entry-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .day-entry .actions{margin-top:10px}
 @keyframes drawer-in{from{transform:translateX(18px);opacity:.4}to{transform:none;opacity:1}}
+.publish-when{display:flex;gap:8px}.publish-when input{flex:1;min-width:0}.publish-when select{width:110px;flex:none}

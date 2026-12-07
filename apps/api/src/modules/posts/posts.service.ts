@@ -4,6 +4,10 @@ import { AppError } from "../../core/errors.js";
 import type { PostQueue } from "../../jobs/post-queue.js";
 import type { PostsRepository } from "./posts.repository.js";
 
+/** A scheduled post needs this much notice, and this much room from the post before or after it. */
+export const PUBLISH_LEAD_MS = 30 * 60_000;
+export const PUBLISH_GAP_MS = 30 * 60_000;
+
 export function createPostsService(repository: PostsRepository, queue: PostQueue) {
   const dispatch = (id: string) => {
     void queue.enqueue(id).catch((e) => console.error("generation dispatch delayed; recovery will retry", (e as Error).message));
@@ -16,6 +20,16 @@ export function createPostsService(repository: PostsRepository, queue: PostQueue
       const wanted = data.channel?.toLowerCase();
       const channel = wanted ? strategy.strategy.channels.find((c) => c.toLowerCase() === wanted) : null;
       if (wanted && !channel) throw new AppError(400, "unknown_channel");
+      if (data.publishAt) {
+        const at = Date.parse(data.publishAt);
+        if (!Number.isFinite(at)) throw new AppError(400, "invalid_input");
+        if (at - Date.now() < PUBLISH_LEAD_MS) throw new AppError(400, "publish_too_soon");
+        // Two posts half an hour apart compete with each other; keep a real gap between them.
+        const scheduled = (await repository.listPosts(business.id))
+          .filter((p) => p.publishAt && p.status !== "published" && p.status !== "rejected")
+          .map((p) => Date.parse(p.publishAt!));
+        if (scheduled.some((other) => Math.abs(other - at) < PUBLISH_GAP_MS)) throw new AppError(400, "publish_gap_too_small");
+      }
       const post = await repository.createPostGeneration({ businessId, request: data.request, channel: channel ?? null, publishAt: data.publishAt ?? null, evidence: data.evidence });
       dispatch(post.id);
       return post;

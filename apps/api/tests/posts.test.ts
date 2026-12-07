@@ -34,6 +34,16 @@ async function setup(llmFn = good, approved = true, collector?: EvidenceCollecto
 }
 
 describe("post generation", () => {
+  it("keeps 30 minutes between scheduled posts and refuses a time too close to now", async () => {
+    const s = await setup();
+    const create = (publishAt: string) => request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "New coffee menu", publishAt });
+    expect((await create(new Date(Date.now() + 10 * 60000).toISOString())).body.error).toBe("publish_too_soon");
+    const first = new Date(Date.now() + 2 * 3600_000).toISOString();
+    expect((await create(first)).status).toBe(202);
+    expect((await create(new Date(Date.parse(first) + 20 * 60000).toISOString())).body.error).toBe("publish_gap_too_small");
+    expect((await create(new Date(Date.parse(first) + 45 * 60000).toISOString())).status).toBe(202);
+  });
+
   it("rejects blank briefs and past or timezone-less schedules before creating work", async () => {
     const s = await setup();
     const create = (data: Record<string, unknown>) => request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send(data);

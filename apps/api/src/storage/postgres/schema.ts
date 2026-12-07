@@ -98,6 +98,7 @@ export const posts = pgTable("posts", {
   error: text("error"),
   publishedAt: timestamp("published_at", { withTimezone: true }),
   publishAt: timestamp("publish_at", { withTimezone: true }),
+  missedAt: timestamp("missed_at", { withTimezone: true }),
   publishAttempts: integer("publish_attempts").notNull().default(0),
   publishClaimedAt: timestamp("publish_claimed_at", { withTimezone: true }),
   publishClaimedBy: text("publish_claimed_by"),

@@ -7,6 +7,8 @@ import type { PostsRepository } from "./posts.repository.js";
 /** A scheduled post needs this much notice, and this much room from the post before or after it. */
 export const PUBLISH_LEAD_MS = 30 * 60_000;
 export const PUBLISH_GAP_MS = 30 * 60_000;
+/** A scheduled post this far past its time is not going out late; it goes back to drafts. */
+export const MISSED_GRACE_MS = 60 * 60_000;
 
 export function createPostsService(repository: PostsRepository, queue: PostQueue) {
   const dispatch = (id: string) => {
@@ -38,7 +40,8 @@ export function createPostsService(repository: PostsRepository, queue: PostQueue
       return post;
     },
     async list(ownerId: string, businessId: string) {
-      await ownedBusiness(repository, ownerId, businessId);
+      const business = await ownedBusiness(repository, ownerId, businessId);
+      await repository.closeMissedPosts(new Date(Date.now() - MISSED_GRACE_MS).toISOString(), business.id);
       return repository.listPosts(businessId);
     },
     get: (ownerId: string, postId: string) => ownedPost(repository, ownerId, postId),

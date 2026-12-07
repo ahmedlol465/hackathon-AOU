@@ -35,6 +35,8 @@ export interface Post {
   publishAt: string | null;
   /** Link to the post on the platform, when the publisher returns one. */
   externalUrl: string | null;
+  /** When a scheduled time passed long ago without the post going out; it goes back to drafts. */
+  missedAt: string | null;
 }
 export const postRequest = z.object({
   evidence: z.array(audienceEvidence).max(20).default([]).refine((items) => new Set(items.map((x) => x.id)).size === items.length, "Duplicate evidence id"),

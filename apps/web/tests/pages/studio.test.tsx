@@ -25,6 +25,11 @@ describe("content studio page", () => {
     expect(go).not.toHaveBeenCalled();
   });
 
+  it("says when a post missed its scheduled time", () => {
+    studio({ posts: [post({ missedAt: "2026-12-07T00:00:00.000Z" })] });
+    expect(screen.getByText("Missed its scheduled time")).toBeInTheDocument();
+  });
+
   it("starts a post from a planned idea and tells the API which idea it was", async () => {
     const request = vi.spyOn(postsApi, "requestPost").mockResolvedValue(post());
     studio({ calendar: [entry()], posts: [] });

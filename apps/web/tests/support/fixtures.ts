@@ -32,7 +32,7 @@ export const entry = (over: Partial<CalendarEntry> = {}): CalendarEntry => ({
 export const post = (over: Partial<Post> = {}): Post => ({
   id: "p1", businessId: business.id, request: "announce winter menu", channel: "instagram", status: "draft_ready",
   research: null, content: { headline: "Warm winter", body: "Come in from the cold.", hashtags: ["#cozy"], imagePrompt: "a latte" },
-  firstDraft: null, personaNotes: null, error: null, publishedAt: null, publishAt: null, externalUrl: null, ...over,
+  firstDraft: null, personaNotes: null, error: null, publishedAt: null, publishAt: null, externalUrl: null, missedAt: null, ...over,
 });
 
 export const image = (over: Partial<PostImage> = {}): PostImage => ({

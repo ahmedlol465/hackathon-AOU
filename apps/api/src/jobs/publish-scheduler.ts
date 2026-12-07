@@ -2,6 +2,7 @@ import type { PublishStore } from "../storage/contracts.js";
 import type { PublishingService } from "../modules/publishing/publishing.service.js";
 import { randomUUID } from "node:crypto";
 import { AppError } from "../core/errors.js";
+import { MISSED_GRACE_MS } from "../modules/posts/posts.service.js";
 
 /** How often the API looks for posts whose scheduled time has arrived. */
 export const PUBLISH_SWEEP_MS = 30_000;
@@ -31,6 +32,8 @@ export interface PublishSweepResult {
  */
 export async function publishDuePosts(deps: PublishSweepDeps, now: Date = new Date(), options: { limit?: number; maxAttempts?: number } = {}): Promise<PublishSweepResult> {
   const maxAttempts = options.maxAttempts ?? MAX_PUBLISH_ATTEMPTS;
+  // A time this far gone is a missed post, not a late one: it belongs back in drafts.
+  await deps.store.closeMissedPosts(new Date(now.getTime() - MISSED_GRACE_MS).toISOString(), null);
   const claimId = (deps.newClaimId ?? randomUUID)();
   const due = await deps.store.claimDuePosts({
     claimId, now: now.toISOString(), limit: options.limit ?? 20, maxAttempts, claimTtlMs: PUBLISH_CLAIM_TTL_MS,

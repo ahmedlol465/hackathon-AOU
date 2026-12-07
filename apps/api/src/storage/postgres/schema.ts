@@ -71,6 +71,7 @@ export const posts = pgTable("posts", {
   error: text("error"),
   publishedAt: timestamp("published_at", { withTimezone: true }),
   publishAt: timestamp("publish_at", { withTimezone: true }),
+  publishAttempts: integer("publish_attempts").notNull().default(0),
   externalUrl: text("external_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

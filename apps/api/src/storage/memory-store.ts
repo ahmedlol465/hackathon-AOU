@@ -7,6 +7,7 @@ import type { Store, User } from "./contracts.js";
 
 export class MemoryStore implements Store {
   private generations: { run: GenerationRun; owner: string | null; until: number }[] = [];
+  private publishAttempts = new Map<string, number>();
   async createPostGeneration(input: { businessId: string; request: string; channel: string | null; publishAt: string | null; evidence: AudienceEvidence[] }) {
     const post = await this.createPost(input.businessId, input.request, input.channel, input.publishAt);
     await this.createGeneration(post.id, "", input.evidence);
@@ -127,6 +128,20 @@ export class MemoryStore implements Store {
   async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "externalUrl">>) {
     const p = this.posts.find((x) => x.id === id);
     if (p) Object.assign(p, structuredClone(patch));
+  }
+  async listDuePosts(now: string, options: { limit?: number; maxAttempts?: number } = {}) {
+    const { limit = 20, maxAttempts = 3 } = options;
+    const at = Date.parse(now);
+    return this.posts
+      .filter((p) => p.status === "approved" && p.publishAt !== null && Date.parse(p.publishAt) <= at && (this.publishAttempts.get(p.id) ?? 0) < maxAttempts)
+      .sort((a, b) => Date.parse(a.publishAt!) - Date.parse(b.publishAt!))
+      .slice(0, limit)
+      .map((p) => structuredClone(p));
+  }
+  async bumpPublishAttempts(id: string) {
+    const next = (this.publishAttempts.get(id) ?? 0) + 1;
+    this.publishAttempts.set(id, next);
+    return next;
   }
   async createImage(postId: string, prompt: string, mime: string, data: Buffer) {
     const image: PostImage = { id: randomUUID(), postId, prompt, mime, status: "draft" };

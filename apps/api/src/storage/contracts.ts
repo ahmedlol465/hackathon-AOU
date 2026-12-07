@@ -30,6 +30,10 @@ interface StorageMethods {
   getPost(id: string): Promise<Post | null>;
   listPosts(businessId: string): Promise<Post[]>;
   updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "externalUrl">>): Promise<void>;
+  /** Approved posts whose scheduled time has arrived, oldest first, with attempts left. */
+  listDuePosts(now: string, options?: { limit?: number; maxAttempts?: number }): Promise<Post[]>;
+  /** Counts one failed scheduled publish and returns the new attempt count. */
+  bumpPublishAttempts(id: string): Promise<number>;
   createImage(postId: string, prompt: string, mime: string, data: Buffer): Promise<PostImage>;
   /** Replaces the stored bytes of an image (used when the primary blob backend fails). */
   updateImageData(id: string, data: Buffer): Promise<void>;
@@ -57,8 +61,10 @@ export type IdentityStore = Pick<StorageMethods, "createUser" | "findUserByEmail
 export type BusinessStore = Pick<StorageMethods, "createBusiness" | "listBusinesses" | "getBusiness" | "createSession" | "getSession" | "saveSession" | "saveGraph" | "getGraph" | "saveProfile" | "getProfile">;
 export type PlanningStore = Pick<StorageMethods, "saveStrategy" | "getStrategy" | "replaceCalendar" | "listCalendar" | "getEntry" | "updateEntry" | "approveCalendar">;
 export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPosts" | "updatePost">;
+/** What scheduled publishing needs: the due queue and the failure counter. */
+export type PublishStore = Pick<StorageMethods, "listDuePosts" | "bumpPublishAttempts" | "updatePost">;
 export type MediaStore = Pick<StorageMethods, "createImage" | "updateImageData" | "getImage" | "listImages" | "setImageStatus">;
 export type UsageStore = Pick<StorageMethods, "logUsage" | "listUsage">;
 export type LearningStore = Pick<StorageMethods, "saveEmbedding" | "similarEmbeddings" | "saveMetrics" | "getMetrics" | "topPosts">;
 /** Composite only at the application boundary; features can depend on narrow contracts. */
-export interface Store extends IdentityStore, BusinessStore, PlanningStore, PostStore, MediaStore, UsageStore, LearningStore, GenerationRepository {}
+export interface Store extends IdentityStore, BusinessStore, PlanningStore, PostStore, PublishStore, MediaStore, UsageStore, LearningStore, GenerationRepository {}

@@ -14,6 +14,9 @@ import { BullPostQueue, type PostQueue } from "../jobs/post-queue.js";
 import { makePostHandler } from "../modules/posts/ai/handler.js";
 import { evidenceCollectorFromEnv } from "../modules/posts/ai/generation/evidence.js";
 import { recoverGenerations } from "../modules/posts/ai/generation/recovery.js";
+import { createPublishingService } from "../modules/publishing/publishing.service.js";
+import { createPublishingRepository } from "../modules/publishing/publishing.repository.js";
+import { MAX_PUBLISH_ATTEMPTS, PUBLISH_SWEEP_MS, publishDuePosts } from "../jobs/publish-scheduler.js";
 
 export type RuntimeRole = "embedded" | "api" | "worker";
 export function validateRuntimeRole(role: RuntimeRole, env: NodeJS.ProcessEnv = process.env) {
@@ -79,7 +82,29 @@ export async function createRuntime(role: RuntimeRole = "embedded") {
     const imageConfig = cloudflareConfigFromEnv();
     const images = imageConfig ? new CloudflareImageProvider(imageConfig) : { generate: async () => { throw new Error("Image provider not configured"); } };
     const blobs = config.imageStorageDir ? await FsBlobs.open(config.imageStorageDir) : new DbBlobs();
-    const context: AppContext = { store, config, llm, queue, images, blobs, publishers: publishersFromEnv() };
+    const publishers = publishersFromEnv();
+    const publishing = createPublishingService(createPublishingRepository(store), blobs, publishers);
+
+    // Scheduled publishing belongs to the HTTP role: the worker stays focused on generation.
+    if (role !== "worker") {
+      let sweeping = false;
+      const sweep = async () => {
+        if (stopped || sweeping) return;
+        sweeping = true;
+        try {
+          const result = await publishDuePosts({ store, publishing });
+          if (result.published.length) console.log(`Scheduled publishing: ${result.published.length} post(s) published`);
+          for (const failure of result.failed) console.warn(`Scheduled publishing failed for ${failure.postId} (attempt ${failure.attempts}/${MAX_PUBLISH_ATTEMPTS})${failure.gaveUp ? ", giving up" : ""}: ${failure.error}`);
+        } catch (e) { if (!stopped) console.error("Scheduled publishing sweep failed", (e as Error).message); }
+        finally { sweeping = false; }
+      };
+      const publishTimer = setInterval(() => void sweep(), PUBLISH_SWEEP_MS);
+      publishTimer.unref();
+      cleanup.push(async () => clearInterval(publishTimer));
+      void sweep();
+    }
+
+    const context: AppContext = { store, config, llm, queue, images, blobs, publishers };
     return { context, close };
   } catch (e) { await close(); throw e; }
 }

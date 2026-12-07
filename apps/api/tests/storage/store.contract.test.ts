@@ -141,6 +141,28 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     await s.updateImageData("00000000-0000-0000-0000-000000000000", Buffer.from([1])); // no-op, no throw
   });
 
+  it("scheduled publishing queue: only due approved posts, attempts counted", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const b = await s.createBusiness(u.id, { name: "Scheduler", industry: "food" });
+    const due = await s.createPost(b.id, "due", "instagram", "2026-12-07T09:00:00.000Z");
+    const future = await s.createPost(b.id, "future", "instagram", "2027-01-01T00:00:00.000Z");
+    const draft = await s.createPost(b.id, "draft", "instagram", "2026-12-07T09:00:00.000Z");
+    const unscheduled = await s.createPost(b.id, "unscheduled", "instagram", null);
+    await s.updatePost(due.id, { status: "approved" });
+    await s.updatePost(future.id, { status: "approved" });
+    await s.updatePost(draft.id, { status: "draft_ready" });
+    await s.updatePost(unscheduled.id, { status: "approved" });
+
+    const now = "2026-12-08T00:00:00.000Z";
+    expect((await s.listDuePosts(now)).map((p) => p.id)).toEqual([due.id]);
+    expect(await s.bumpPublishAttempts(due.id)).toBe(1);
+    expect(await s.bumpPublishAttempts(due.id)).toBe(2);
+    expect(await s.listDuePosts(now, { maxAttempts: 2 })).toEqual([]);
+    expect((await s.listDuePosts(now, { maxAttempts: 3 })).map((p) => p.id)).toEqual([due.id]);
+    expect(await s.bumpPublishAttempts(due.id)).toBe(3);
+    expect(await s.listDuePosts(now)).toEqual([]);
+  });
+
   it("llm usage: log and list newest first", async () => {
     const u = (n: number, ok = true) => ({
       at: new Date(2026, 0, n).toISOString(), model: "m", promptTokens: n, completionTokens: null, latencyMs: n, ok, error: ok ? null : "boom",

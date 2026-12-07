@@ -214,7 +214,12 @@ export class MemoryStore implements Store {
   async listImages(postId: string) { return [...this.images.values()].filter((x) => x.image.postId === postId).map((x) => ({ ...x.image })); }
   async setImageStatus(id: string, status: PostImage["status"]) { const x = this.images.get(id); if (x) x.image.status = status; }
   async logUsage(u: UsageRecord) { this.usage.unshift(u); }
-  async listUsage(limit = 1000) { return this.usage.slice(0, limit); }
+  async listUsage(ownerId: string, options: { businessId?: string; limit?: number } = {}) {
+    const mine = new Set(this.businesses.filter((b) => b.ownerId === ownerId).map((b) => b.id));
+    return this.usage
+      .filter((row) => row.businessId && mine.has(row.businessId) && (!options.businessId || row.businessId === options.businessId))
+      .slice(0, options.limit ?? 1000);
+  }
   private embeddings: { id: string; businessId: string; kind: string; refId: string; vector: number[] }[] = [];
   private metrics = new Map<string, PostMetrics>();
   async saveMetrics(postId: string, businessId: string, m: PostMetricsInput) {

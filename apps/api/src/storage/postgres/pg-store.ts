@@ -348,7 +348,20 @@ export class PgStore implements Store {
       id: randomUUID(), at: new Date(u.at), model: u.model,
       promptTokens: u.promptTokens, completionTokens: u.completionTokens,
       latencyMs: u.latencyMs, ok: u.ok, error: u.error,
+      businessId: u.businessId ?? null,
     });
+  }
+  async listUsage(ownerId: string, options: { businessId?: string; limit?: number } = {}) {
+    // Joined through the owner's businesses: a signed-in user sees their own usage, not the
+    // whole database's, which is what the single-tenant shortcut used to do.
+    const rows = await this.db.select({ row: llmUsage }).from(llmUsage)
+      .innerJoin(businesses, eq(businesses.id, llmUsage.businessId))
+      .where(and(eq(businesses.ownerId, ownerId), options.businessId ? eq(llmUsage.businessId, options.businessId) : sql`true`))
+      .orderBy(desc(llmUsage.at)).limit(options.limit ?? 1000);
+    return rows.map(({ row }) => ({
+      at: row.at.toISOString(), model: row.model, promptTokens: row.promptTokens, completionTokens: row.completionTokens,
+      latencyMs: row.latencyMs, ok: row.ok, error: row.error, businessId: row.businessId,
+    }));
   }
   async saveEmbedding(businessId: string, kind: string, refId: string, vector: number[]) {
     await this.db.insert(contentEmbeddings).values({ id: randomUUID(), businessId, kind, refId, vector });
@@ -383,12 +396,5 @@ export class PgStore implements Store {
       if (p?.status === "published") out.push({ post: p, metrics: this.toMetrics(r) });
     }
     return out.sort((a, b2) => score(b2.metrics) - score(a.metrics)).slice(0, limit);
-  }
-  async listUsage(limit = 1000): Promise<UsageRecord[]> {
-    const rows = await this.db.select().from(llmUsage).orderBy(desc(llmUsage.at)).limit(limit);
-    return rows.map((r) => ({
-      at: r.at.toISOString(), model: r.model, promptTokens: r.promptTokens,
-      completionTokens: r.completionTokens, latencyMs: r.latencyMs, ok: r.ok, error: r.error,
-    }));
   }
 }

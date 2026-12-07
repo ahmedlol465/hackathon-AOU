@@ -182,16 +182,25 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     expect(await s.hitRateLimit("login:1.2.3.4", 60_000, "2026-12-07T09:01:00.000Z")).toEqual({ count: 1, resetAt: "2026-12-07T09:02:00.000Z" });
   });
 
-  it("llm usage: log and list newest first", async () => {
-    const u = (n: number, ok = true) => ({
-      at: new Date(2026, 0, n).toISOString(), model: "m", promptTokens: n, completionTokens: null, latencyMs: n, ok, error: ok ? null : "boom",
+  it("llm usage: logged per business and only visible to its owner", async () => {
+    const u = (await s.findUserByEmail("a@x.com"))!;
+    const other = (await s.createUser({ email: "usage@x.com", name: "U", passwordHash: "h" }))!;
+    const mine = await s.createBusiness(u.id, { name: "Mine", industry: "food" });
+    const theirs = await s.createBusiness(other.id, { name: "Theirs", industry: "food" });
+    const record = (n: number, businessId: string, ok = true) => ({
+      at: new Date(2026, 0, n).toISOString(), model: "m", promptTokens: n, completionTokens: null, latencyMs: n, ok, error: ok ? null : "boom", businessId,
     });
-    await s.logUsage(u(1));
-    await s.logUsage(u(2, false));
-    const rows = await s.listUsage();
-    expect(rows.map((r) => r.latencyMs)).toEqual([2, 1]);
-    expect(rows[0]).toMatchObject({ model: "m", promptTokens: 2, completionTokens: null, ok: false, error: "boom" });
-    expect((await s.listUsage(1)).map((r) => r.latencyMs)).toEqual([2]);
+    await s.logUsage(record(1, mine.id));
+    await s.logUsage(record(2, mine.id, false));
+    await s.logUsage(record(3, theirs.id));
+
+    const mineRows = await s.listUsage(u.id);
+    expect(mineRows.map((r) => r.businessId)).toEqual([mine.id, mine.id]);
+    expect(mineRows[0]!.at).toBe(new Date(2026, 0, 2).toISOString()); // newest first
+    expect((await s.listUsage(u.id, { businessId: mine.id })).length).toBe(2);
+    // Another owner's usage is not in the answer, and an unattributed call belongs to nobody.
+    expect((await s.listUsage(other.id)).map((r) => r.businessId)).toEqual([theirs.id]);
+    expect(await s.listUsage(u.id, { businessId: theirs.id })).toEqual([]);
   });
 
   it("post publishing fields: publishedAt + externalUrl roundtrip", async () => {

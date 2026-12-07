@@ -123,6 +123,7 @@ export const llmUsage = pgTable("llm_usage", {
   latencyMs: integer("latency_ms").notNull(),
   ok: boolean("ok").notNull(),
   error: text("error"),
+  businessId: uuid("business_id"),
 });
 
 export const contentEmbeddings = pgTable("content_embeddings", {

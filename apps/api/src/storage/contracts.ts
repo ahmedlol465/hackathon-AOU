@@ -73,10 +73,10 @@ interface StorageMethods {
   getImage(id: string): Promise<{ image: PostImage; data: Buffer } | null>;
   listImages(postId: string): Promise<PostImage[]>;
   setImageStatus(id: string, status: PostImage["status"]): Promise<void>;
-  /** Records one LLM call's usage (cost tracking). */
+  /** Records one LLM call's usage (cost tracking), attributed to its business when known. */
   logUsage(u: UsageRecord): Promise<void>;
-  /** Newest first. */
-  listUsage(limit?: number): Promise<UsageRecord[]>;
+  /** Newest first, limited to businesses this owner has: usage is never another tenant's numbers. */
+  listUsage(ownerId: string, options?: { businessId?: string; limit?: number }): Promise<UsageRecord[]>;
   /** Stores an embedding for a piece of content (post, calendar entry...). */
   saveEmbedding(businessId: string, kind: string, refId: string, vector: number[]): Promise<void>;
   /** The business's embeddings most similar to `vector`, best first, with a cosine similarity score. */

@@ -15,7 +15,7 @@ export function Analytics({ business }: { business: Business | null }) {
   useEffect(() => {
     if (!business) return;
     setInsights(null);
-    void Promise.all([analyticsApi.insights(business.id), analyticsApi.usage()])
+    void Promise.all([analyticsApi.insights(business.id), analyticsApi.usage(business.id)])
       .then(([i, u]) => { setInsights(i); setUsage(u); })
       .catch((e) => setError(errorMessage(e)));
   }, [business]);

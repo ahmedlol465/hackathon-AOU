@@ -41,16 +41,28 @@ describe("api", () => {
 });
 
 describe("GET /usage", () => {
-  it("aggregates logged LLM usage per model; requires auth", async () => {
+  it("counts only the caller's own businesses, and can be asked per business", async () => {
     const store = new MemoryStore();
     const app2 = createApp({ store, config: cfg, llm: new MockProvider(["unused"]), queue: new InlineQueue(), images: new MockImageProvider() });
     expect((await request(app2).get("/usage")).status).toBe(401);
-    const a = { authorization: `Bearer ${(await request(app2).post("/auth/register").send({ email: "u@x.com", password: "password123", name: "U" })).body.token}` };
-    await store.logUsage({ at: new Date().toISOString(), model: "m1", promptTokens: 10, completionTokens: 5, latencyMs: 100, ok: true, error: null });
-    await store.logUsage({ at: new Date().toISOString(), model: "m1", promptTokens: null, completionTokens: null, latencyMs: 0, ok: false, error: "LLM request failed: 503" });
+    const registered = await request(app2).post("/auth/register").send({ email: "u@x.com", password: "password123", name: "U" });
+    const a = { authorization: `Bearer ${registered.body.token}` };
+    const biz = (await request(app2).post("/businesses").set(a).send({ name: "Cafe", industry: "food" })).body;
+    const otherUser = (await store.createUser({ email: "v@x.com", name: "V", passwordHash: "h" }))!;
+    const otherBiz = await store.createBusiness(otherUser.id, { name: "Elsewhere", industry: "food" });
+
+    await store.logUsage({ at: new Date().toISOString(), model: "m1", promptTokens: 10, completionTokens: 5, latencyMs: 100, ok: true, error: null, businessId: biz.id });
+    await store.logUsage({ at: new Date().toISOString(), model: "m1", promptTokens: null, completionTokens: null, latencyMs: 0, ok: false, error: "LLM request failed: 503", businessId: biz.id });
+    await store.logUsage({ at: new Date().toISOString(), model: "m2", promptTokens: 99, completionTokens: 99, latencyMs: 1, ok: true, error: null, businessId: otherBiz.id });
+
     const r = await request(app2).get("/usage").set(a);
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ calls: 2, errors: 1, byModel: { m1: { calls: 2, promptTokens: 10, completionTokens: 5, errors: 1 } } });
+    expect(r.body.byModel.m2).toBeUndefined(); // somebody else's business is not in the numbers
     expect(r.body.recent).toHaveLength(2);
+
+    const perBusiness = await request(app2).get(`/businesses/${biz.id}/usage`).set(a);
+    expect(perBusiness.body.calls).toBe(2);
+    expect((await request(app2).get(`/businesses/${otherBiz.id}/usage`).set(a)).status).toBe(404);
   });
 });

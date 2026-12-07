@@ -142,7 +142,7 @@ Edit source `.ts`/`.tsx`; `.js`, `.d.ts` and `.js.map` in `dist` are generated. 
 - The app does not train/load model weights, automatically calibrate personas or collect human surveys. See the [pilot](evaluation/HUMAN-PILOT.md).
 
 - The publish sweep claims each post in the statement that selects it (`publish_claimed_at`, five-minute expiry), so several API processes can run it without double-publishing; a claim from a dead process is picked up after it expires.
-- Auth rate limits are in-process counters (per instance, reset on restart), not a shared store.
+- Auth rate limits are fixed-window counters in the `rate_limit_counters` table, incremented in one upsert, so restarts and extra API instances keep the same count. A failed counter read fails open (logged), never closed.
 - Accounts carry an optional `users.email_verified_at`. One-time links live in `auth_tokens` (kind `reset` or `verify`, only a SHA-256 hash of the token, an expiry and a `used_at`); redeeming one is a single conditional UPDATE, so the same link cannot be used twice concurrently. Mail goes through `lib/mailer.ts`: SMTP when configured, the log otherwise.
 - Public image links are bearer URLs: anyone holding one can fetch that approved image until the post changes. They are signed per image and only cover approved images.
 - Automated coverage uses scripted models, fake provider responses and PGlite. Live provider quality, Redis lifecycle, advisory-lock behavior under real concurrent connections and pgvector require deployment verification.

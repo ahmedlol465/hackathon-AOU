@@ -24,10 +24,10 @@ export function createAuthModule({ store, config, mailer }: Pick<AppContext, "st
   const registerRule = config.rateLimits?.register ?? DEFAULT_RATE_LIMITS.register;
   const service = createAuthService(createAuthRepository(store), sign, { mailer, webBaseUrl: config.webBaseUrl });
   const router = createAuthRouter(service, {
-    login: rateLimit(createRateLimiter(loginRule)),
-    register: rateLimit(createRateLimiter(registerRule)),
+    login: rateLimit(createRateLimiter(loginRule, store, { name: "login" })),
+    register: rateLimit(createRateLimiter(registerRule, store, { name: "register" })),
     // Its own counter: hammering "forgot password" must not lock anyone out of signing in.
-    sensitive: rateLimit(createRateLimiter(loginRule)),
+    sensitive: rateLimit(createRateLimiter(loginRule, store, { name: "sensitive" })),
   });
   return { router, authedRouter: createAccountRouter(service), authenticate };
 }

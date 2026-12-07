@@ -8,8 +8,10 @@ import { MemoryStore } from "../../src/storage/index.js";
 import { MockProvider } from "../../src/providers/llm.js";
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
-const appWith = (rateLimits?: { login?: { limit: number; windowMs: number }; register?: { limit: number; windowMs: number } }) =>
-  createApp({ store: new MemoryStore(), config: { ...cfg, ...(rateLimits ? { rateLimits } : {}) }, llm: new MockProvider(["x"]), queue: new InlineQueue(), images: new MockImageProvider() });
+const appWith = (
+  rateLimits?: { login?: { limit: number; windowMs: number }; register?: { limit: number; windowMs: number } },
+  store: MemoryStore = new MemoryStore(),
+) => createApp({ store, config: { ...cfg, ...(rateLimits ? { rateLimits } : {}) }, llm: new MockProvider(["x"]), queue: new InlineQueue(), images: new MockImageProvider() });
 
 const register = (app: ReturnType<typeof createApp>, email: string) =>
   request(app).post("/auth/register").send({ email, password: "password123", name: "Ann" });
@@ -39,6 +41,19 @@ describe("auth rate limits", () => {
     expect(blocked.body).toMatchObject({ error: "too_many_attempts" });
   });
 
+  it("keeps the count across an API restart, because it lives in storage", async () => {
+    const store = new MemoryStore();
+    const rule = { login: { limit: 1, windowMs: 60_000 } };
+    const first = appWith(rule, store);
+    await register(first, "a@b.com");
+    expect((await login(first)).status).toBe(401);
+    expect((await login(first)).status).toBe(429);
+
+    // A brand-new app object on the same storage: a restarted (or second) API process.
+    const second = appWith(rule, store);
+    expect((await login(second)).status).toBe(429);
+  });
+
   it("leaves normal use alone with the defaults", async () => {
     const app = appWith();
     await register(app, "a@b.com");
@@ -48,29 +63,37 @@ describe("auth rate limits", () => {
 });
 
 describe("rate limiter", () => {
-  it("counts per key and reopens after the window", () => {
+  it("counts per key in shared storage and reopens after the window", async () => {
     let clock = 1_000;
-    const limiter = createRateLimiter({ limit: 2, windowMs: 60_000 }, () => clock);
-    expect(limiter.check("ip-a")).toEqual({ allowed: true, retryAfterMs: 0 });
-    expect(limiter.check("ip-a").allowed).toBe(true);
-    const blocked = limiter.check("ip-a");
+    const limiter = createRateLimiter({ limit: 2, windowMs: 60_000 }, new MemoryStore(), { name: "login", now: () => clock });
+    expect(await limiter.check("ip-a")).toEqual({ allowed: true, retryAfterMs: 0 });
+    expect((await limiter.check("ip-a")).allowed).toBe(true);
+    const blocked = await limiter.check("ip-a");
     expect(blocked.allowed).toBe(false);
     expect(blocked.retryAfterMs).toBe(60_000);
-    expect(limiter.check("ip-b").allowed).toBe(true);       // a different client is unaffected
+    expect((await limiter.check("ip-b")).allowed).toBe(true); // a different client is unaffected
 
     clock += 59_999;
-    expect(limiter.check("ip-a").allowed).toBe(false);
+    expect((await limiter.check("ip-a")).allowed).toBe(false);
     clock += 1;
-    expect(limiter.check("ip-a")).toEqual({ allowed: true, retryAfterMs: 0 });
+    expect(await limiter.check("ip-a")).toEqual({ allowed: true, retryAfterMs: 0 });
   });
 
-  it("starts a fresh window from the first request after expiry", () => {
-    let clock = 0;
-    const limiter = createRateLimiter({ limit: 1, windowMs: 1_000 }, () => clock);
-    expect(limiter.check("k").allowed).toBe(true);
-    clock = 1_000;
-    expect(limiter.check("k").allowed).toBe(true);
-    expect(limiter.check("k").allowed).toBe(false);
-    expect(limiter.check("k").retryAfterMs).toBe(1_000);
+  it("lets a request through when the counter store itself fails", async () => {
+    const broken = { async hitRateLimit() { throw new Error("database is down"); } };
+    const limiter = createRateLimiter({ limit: 1, windowMs: 1_000 }, broken, { name: "login" });
+    expect((await limiter.check("ip-a")).allowed).toBe(true);
+    expect((await limiter.check("ip-a")).allowed).toBe(true);
+  });
+
+  it("survives a restart and a second instance because the count is not in the process", async () => {
+    const store = new MemoryStore();
+    const rule = { limit: 2, windowMs: 60_000 };
+    // Same storage, three separate limiter objects: a restart, then a second API process.
+    const first = createRateLimiter(rule, store, { name: "login" });
+    expect((await first.check("1.2.3.4")).allowed).toBe(true);
+    expect((await first.check("1.2.3.4")).allowed).toBe(true);
+    expect((await createRateLimiter(rule, store, { name: "login" }).check("1.2.3.4")).allowed).toBe(false);
+    expect((await createRateLimiter(rule, store, { name: "login" }).check("1.2.3.4")).allowed).toBe(false);
   });
 });

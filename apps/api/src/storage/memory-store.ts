@@ -58,6 +58,7 @@ export class MemoryStore implements Store {
   private users = new Map<string, User>();
   private authTokens = new Map<string, NewAuthToken & { usedAt: string | null }>();
   private emailVerified = new Map<string, string>();
+  private rateLimits = new Map<string, { count: number; resetAt: string }>();
   private businesses: Business[] = [];
   private sessions = new Map<string, InterviewSession>();
   private profiles = new Map<string, BrandProfile>();
@@ -88,6 +89,17 @@ export class MemoryStore implements Store {
   }
   async deleteAuthTokens(userId: string, kind: AuthTokenKind) {
     for (const [hash, token] of this.authTokens) if (token.userId === userId && token.kind === kind) this.authTokens.delete(hash);
+  }
+  async hitRateLimit(key: string, windowMs: number, now: string) {
+    const at = Date.parse(now);
+    const current = this.rateLimits.get(key);
+    if (!current || Date.parse(current.resetAt) <= at) {
+      const fresh = { count: 1, resetAt: new Date(at + windowMs).toISOString() };
+      this.rateLimits.set(key, fresh);
+      return { ...fresh };
+    }
+    current.count += 1;
+    return { ...current };
   }
   async markEmailVerified(userId: string, at: string) { this.emailVerified.set(userId, at); }
   async getEmailVerifiedAt(userId: string) { return this.emailVerified.get(userId) ?? null; }

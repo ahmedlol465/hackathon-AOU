@@ -8,7 +8,7 @@ import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfi
 import type { AuthTokenKind, NewAuthToken, PublishClaim, Store, User } from "../index.js";
 import { cosineSimilarity } from "../../providers/embeddings.js";
 import type { StoredEmbedding } from "../index.js";
-import { authTokens, brandProfiles, businesses, graphEdges, graphNodes, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
+import { authTokens, rateLimitCounters, brandProfiles, businesses, graphEdges, graphNodes, calendarEntries, contentEmbeddings, interviewSessions, llmUsage, postImages, postMetrics, posts, strategies, users } from "./schema.js";
 import type { UsageRecord } from "../../providers/llm.js";
 
 type DB = PgDatabase<PgQueryResultHKT>;
@@ -143,6 +143,21 @@ export class PgStore implements Store {
   }
   async deleteAuthTokens(userId: string, kind: AuthTokenKind) {
     await this.db.delete(authTokens).where(and(eq(authTokens.userId, userId), eq(authTokens.kind, kind)));
+  }
+  async hitRateLimit(key: string, windowMs: number, now: string) {
+    const at = new Date(now);
+    const resetAt = new Date(at.getTime() + windowMs);
+    // One upsert: the increment happens inside the row lock, so parallel requests from the
+    // same client cannot both read the old count.
+    const [row] = await this.db.insert(rateLimitCounters).values({ key, count: 1, resetAt })
+      .onConflictDoUpdate({
+        target: rateLimitCounters.key,
+        set: {
+          count: sql`case when ${rateLimitCounters.resetAt} <= ${at} then 1 else ${rateLimitCounters.count} + 1 end`,
+          resetAt: sql`case when ${rateLimitCounters.resetAt} <= ${at} then ${resetAt} else ${rateLimitCounters.resetAt} end`,
+        },
+      }).returning({ count: rateLimitCounters.count, resetAt: rateLimitCounters.resetAt });
+    return { count: row!.count, resetAt: row!.resetAt.toISOString() };
   }
   async markEmailVerified(userId: string, at: string) {
     await this.db.update(users).set({ emailVerifiedAt: new Date(at) }).where(eq(users.id, userId));

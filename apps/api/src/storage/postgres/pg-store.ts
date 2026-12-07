@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AudienceEvidence, GenerationRun } from "@aou/shared";
 import { newGeneration, type PostPatch } from "../../modules/posts/ai/generation/repository.js";
 import { generationRuns } from "./schema.js";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, lt, lte, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PersonaNote, PostContent, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
 import type { Store, User } from "../index.js";
@@ -218,6 +218,18 @@ export class PgStore implements Store {
     const { publishedAt, ...rest } = patch;
     const set = { ...rest, ...(publishedAt !== undefined ? { publishedAt: publishedAt ? new Date(publishedAt) : null } : {}) };
     if (Object.keys(set).length) await this.db.update(posts).set(set).where(eq(posts.id, id));
+  }
+  async listDuePosts(now: string, options: { limit?: number; maxAttempts?: number } = {}) {
+    const { limit = 20, maxAttempts = 3 } = options;
+    const rows = await this.db.select().from(posts)
+      .where(and(eq(posts.status, "approved"), isNotNull(posts.publishAt), lte(posts.publishAt, new Date(now)), lt(posts.publishAttempts, maxAttempts)))
+      .orderBy(asc(posts.publishAt)).limit(limit);
+    return rows.map(toPost);
+  }
+  async bumpPublishAttempts(id: string) {
+    const [row] = await this.db.update(posts).set({ publishAttempts: sql`${posts.publishAttempts} + 1` })
+      .where(eq(posts.id, id)).returning({ attempts: posts.publishAttempts });
+    return row?.attempts ?? 0;
   }
   async createImage(postId: string, prompt: string, mime: string, data: Buffer) {
     const [r] = await this.db.insert(postImages).values({ id: randomUUID(), postId, prompt, mime, dataBase64: data.toString("base64") }).returning();

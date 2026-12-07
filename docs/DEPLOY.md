@@ -44,16 +44,15 @@ Everything else has working defaults. `DATABASE_URL` already matches the compose
 ## 3. Install and start the API
 
     npm install
-    set -a; . ./.env; set +a
     npm run dev:api
 
-On startup the API connects to Postgres and applies any migrations it has not run yet, once each, recorded in a `_migrations` table. There is nothing separate to run.
+The API script automatically loads the root `.env` when present. On startup it connects to Postgres and applies any migrations it has not run yet, once each, recorded in a `_migrations` table. There is nothing separate to run.
 
 Check migrations landed - in a second terminal:
 
     docker compose exec postgres psql -U aou -d aou -c "SELECT name FROM _migrations ORDER BY name;"
 
-You should see nine rows, `0001_core.sql` through `0009_post_metrics.sql`.
+You should see one row for each applied file in `apps/api/migrations`, including `0014_generation_runs.sql`. A deliberately skipped migration is not listed.
 
 Check pgvector is live (migration 0002 creates the extension):
 

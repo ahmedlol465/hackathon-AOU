@@ -7,14 +7,22 @@
     "apps/*"
   ],
   "scripts": {
-    "postinstall": "tsc -b",
-    "typecheck": "tsc -b",
+    "postinstall": "npm run build:server",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "build:server": "tsc -b",
+    "build": "npm run build:server && npm run build:web",
+    "clean": "node scripts/clean.mjs",
+    "check:structure": "node scripts/check-structure.mjs",
+    "check": "npm run check:structure && npm run typecheck && npm run lint && npm test",
     "lint": "eslint .",
     "test": "vitest run",
     "dev:api": "npm run dev -w @aou/api",
     "dev:web": "npm run dev -w @aou/web",
-    "build:web": "npm run build -w @aou/web",
-    "demo:api": "tsx apps/api/src/demo.ts"
+    "build:web": "npm run build -w @aou/shared && npm run build -w @aou/web",
+    "demo:api": "tsx apps/api/src/demo.ts",
+    "evaluate:audience": "tsx scripts/evaluate-audience.ts",
+    "dev:worker": "npm run dev:worker -w @aou/api",
+    "start:worker": "npm run start:worker -w @aou/api"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

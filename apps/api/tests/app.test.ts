@@ -1,0 +1,56 @@
+import request from "supertest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { MockImageProvider } from "../src/providers/images.js";
+import { InlineQueue } from "../src/jobs/post-queue.js";
+import { MemoryStore } from "../src/storage/index.js";
+import { MockProvider } from "../src/providers/llm.js";
+
+const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
+let app: ReturnType<typeof createApp>;
+beforeEach(() => { app = createApp({ store: new MemoryStore(), config: cfg, llm: new MockProvider(["unused"]), queue: new InlineQueue(), images: new MockImageProvider() }); });
+
+const reg = (email = "a@b.com") =>
+  request(app).post("/auth/register").send({ email, password: "password123", name: "Ann" });
+
+describe("api", () => {
+  it("health", async () => { expect((await request(app).get("/health")).body).toEqual({ status: "ok" }); });
+
+  it("registers, rejects duplicates, rejects bad input", async () => {
+    expect((await reg()).status).toBe(201);
+    expect((await reg("A@B.com")).status).toBe(409);
+    expect((await request(app).post("/auth/register").send({ email: "x", password: "1" })).status).toBe(400);
+  });
+
+  it("logs in with right password only", async () => {
+    await reg();
+    expect((await request(app).post("/auth/login").send({ email: "a@b.com", password: "password123" })).status).toBe(200);
+    expect((await request(app).post("/auth/login").send({ email: "a@b.com", password: "nope" })).status).toBe(401);
+  });
+
+  it("business registration needs auth and is per owner", async () => {
+    expect((await request(app).post("/businesses").send({})).status).toBe(401);
+    const t1 = (await reg("one@x.com")).body.token as string;
+    const t2 = (await reg("two@x.com")).body.token as string;
+    const created = await request(app).post("/businesses").set("authorization", `Bearer ${t1}`).send({ name: "Cafe", industry: "food" });
+    expect(created.status).toBe(201);
+    expect((await request(app).get("/businesses").set("authorization", `Bearer ${t1}`)).body).toHaveLength(1);
+    expect((await request(app).get("/businesses").set("authorization", `Bearer ${t2}`)).body).toHaveLength(0);
+    expect((await request(app).post("/businesses").set("authorization", `Bearer ${t1}`).send({ name: "" })).status).toBe(400);
+  });
+});
+
+describe("GET /usage", () => {
+  it("aggregates logged LLM usage per model; requires auth", async () => {
+    const store = new MemoryStore();
+    const app2 = createApp({ store, config: cfg, llm: new MockProvider(["unused"]), queue: new InlineQueue(), images: new MockImageProvider() });
+    expect((await request(app2).get("/usage")).status).toBe(401);
+    const a = { authorization: `Bearer ${(await request(app2).post("/auth/register").send({ email: "u@x.com", password: "password123", name: "U" })).body.token}` };
+    await store.logUsage({ at: new Date().toISOString(), model: "m1", promptTokens: 10, completionTokens: 5, latencyMs: 100, ok: true, error: null });
+    await store.logUsage({ at: new Date().toISOString(), model: "m1", promptTokens: null, completionTokens: null, latencyMs: 0, ok: false, error: "LLM request failed: 503" });
+    const r = await request(app2).get("/usage").set(a);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ calls: 2, errors: 1, byModel: { m1: { calls: 2, promptTokens: 10, completionTokens: 5, errors: 1 } } });
+    expect(r.body.recent).toHaveLength(2);
+  });
+});

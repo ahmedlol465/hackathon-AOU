@@ -1,0 +1,64 @@
+import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
+import type { UsageRecord } from "../providers/llm.js";
+import type { GenerationRepository } from "../modules/posts/ai/generation/repository.js";
+
+export interface User { id: string; email: string; name: string; passwordHash: string }
+
+interface StorageMethods {
+  createUser(u: Omit<User, "id">): Promise<User | null>;
+  findUserByEmail(email: string): Promise<User | null>;
+  createBusiness(ownerId: string, input: BusinessInput): Promise<Business>;
+  listBusinesses(ownerId: string): Promise<Business[]>;
+  getBusiness(id: string): Promise<Business | null>;
+  createSession(businessId: string, transcript: ChatTurn[]): Promise<InterviewSession>;
+  getSession(id: string): Promise<InterviewSession | null>;
+  saveSession(id: string, transcript: ChatTurn[], status: "active" | "done"): Promise<void>;
+  /** Replaces the business knowledge graph. */
+  saveGraph(businessId: string, graph: BusinessGraph): Promise<void>;
+  getGraph(businessId: string): Promise<BusinessGraph | null>;
+  saveProfile(businessId: string, profile: BrandProfile): Promise<void>;
+  getProfile(businessId: string): Promise<BrandProfile | null>;
+  saveStrategy(businessId: string, strategy: Strategy, status: ApprovalStatus): Promise<void>;
+  getStrategy(businessId: string): Promise<StoredStrategy | null>;
+  /** Replaces all calendar entries of the business. */
+  replaceCalendar(businessId: string, entries: NewCalendarEntry[]): Promise<CalendarEntry[]>;
+  listCalendar(businessId: string): Promise<CalendarEntry[]>;
+  getEntry(id: string): Promise<CalendarEntry | null>;
+  updateEntry(id: string, patch: EntryPatch): Promise<CalendarEntry | null>;
+  approveCalendar(businessId: string): Promise<number>;
+  createPost(businessId: string, request: string, channel: string | null, publishAt?: string | null): Promise<Post>;
+  getPost(id: string): Promise<Post | null>;
+  listPosts(businessId: string): Promise<Post[]>;
+  updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "externalUrl">>): Promise<void>;
+  createImage(postId: string, prompt: string, mime: string, data: Buffer): Promise<PostImage>;
+  /** Replaces the stored bytes of an image (used when the primary blob backend fails). */
+  updateImageData(id: string, data: Buffer): Promise<void>;
+  getImage(id: string): Promise<{ image: PostImage; data: Buffer } | null>;
+  listImages(postId: string): Promise<PostImage[]>;
+  setImageStatus(id: string, status: PostImage["status"]): Promise<void>;
+  /** Records one LLM call's usage (cost tracking). */
+  logUsage(u: UsageRecord): Promise<void>;
+  /** Newest first. */
+  listUsage(limit?: number): Promise<UsageRecord[]>;
+  /** Stores an embedding for a piece of content (post, calendar entry...). */
+  saveEmbedding(businessId: string, kind: string, refId: string, vector: number[]): Promise<void>;
+  /** The business's embeddings most similar to `vector`, best first, with a cosine similarity score. */
+  similarEmbeddings(businessId: string, vector: number[], limit?: number): Promise<StoredEmbedding[]>;
+  /** Upserts performance metrics for a post. */
+  saveMetrics(postId: string, businessId: string, m: PostMetricsInput): Promise<void>;
+  getMetrics(postId: string): Promise<PostMetrics | null>;
+  /** Published posts with metrics, best engagement first (likes + 2*comments + 3*shares + reach/100). */
+  topPosts(businessId: string, limit?: number): Promise<{ post: Post; metrics: PostMetrics }[]>;
+}
+
+export interface StoredEmbedding { id: string; businessId: string; kind: string; refId: string; vector: number[]; similarity: number }
+
+export type IdentityStore = Pick<StorageMethods, "createUser" | "findUserByEmail">;
+export type BusinessStore = Pick<StorageMethods, "createBusiness" | "listBusinesses" | "getBusiness" | "createSession" | "getSession" | "saveSession" | "saveGraph" | "getGraph" | "saveProfile" | "getProfile">;
+export type PlanningStore = Pick<StorageMethods, "saveStrategy" | "getStrategy" | "replaceCalendar" | "listCalendar" | "getEntry" | "updateEntry" | "approveCalendar">;
+export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPosts" | "updatePost">;
+export type MediaStore = Pick<StorageMethods, "createImage" | "updateImageData" | "getImage" | "listImages" | "setImageStatus">;
+export type UsageStore = Pick<StorageMethods, "logUsage" | "listUsage">;
+export type LearningStore = Pick<StorageMethods, "saveEmbedding" | "similarEmbeddings" | "saveMetrics" | "getMetrics" | "topPosts">;
+/** Composite only at the application boundary; features can depend on narrow contracts. */
+export interface Store extends IdentityStore, BusinessStore, PlanningStore, PostStore, MediaStore, UsageStore, LearningStore, GenerationRepository {}

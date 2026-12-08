@@ -48,6 +48,30 @@ describe("post generation", () => {
     expect(list.body.find((p: { id: string }) => p.id === soon.body.id).publishAt).toBeTruthy();
   });
 
+  it("observes the plan before writing and fills the next open day", async () => {
+    const s = await setup();
+    await request(s.app).post(`/businesses/${s.biz.id}/calendar/entries`).set(s.a).send({ date: "2027-01-04", channel: "instagram", pillar: "Tips", topic: "Meet the roaster" });
+    const seen = await request(s.app).get(`/businesses/${s.biz.id}/posts/observation`).set(s.a);
+    expect(seen.body.slot).toMatchObject({ date: "2027-01-04", topic: "Meet the roaster" });
+    expect(seen.body.summary).toContain("Next open day in your plan");
+    const made = await request(s.app).post(`/businesses/${s.biz.id}/posts/observed`).set(s.a);
+    expect(made.status).toBe(202);
+    await s.queue.drain();
+    expect((await s.store.getPost(made.body.post.id))!.status).toBe("draft_ready");
+    const calendar = await request(s.app).get(`/businesses/${s.biz.id}/calendar`).set(s.a);
+    expect(calendar.body.find((e: { topic: string }) => e.topic === "Meet the roaster").usedByPostId).toBe(made.body.post.id);
+  });
+
+  it("publishes the post it planned on its own only once the switch is on", async () => {
+    const s = await setup();
+    await s.store.setAutoPublish(s.biz.id, true);
+    const made = await request(s.app).post(`/businesses/${s.biz.id}/posts/observed`).set(s.a);
+    await s.queue.drain();
+    const post = (await s.store.getPost(made.body.post.id))!;
+    expect(post.status).toBe("approved");
+    expect(post.publishAt).toBeTruthy();
+  });
+
   it("marks the calendar idea a post came from, and refuses an idea from nowhere", async () => {
     const s = await setup();
     const made = await request(s.app).post(`/businesses/${s.biz.id}/calendar/entries`).set(s.a).send({ date: "2027-01-04", channel: "instagram", pillar: "Tips", topic: "Meet the roaster" });

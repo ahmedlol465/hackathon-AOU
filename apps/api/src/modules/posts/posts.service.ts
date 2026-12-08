@@ -3,6 +3,7 @@ import { ownedBusiness, ownedPost } from "../../core/access.js";
 import { AppError } from "../../core/errors.js";
 import type { PostQueue } from "../../jobs/post-queue.js";
 import type { PostsRepository } from "./posts.repository.js";
+import { observe } from "./observation/observe.js";
 
 /** A scheduled post needs this much notice, and this much room from the post before or after it. */
 export const PUBLISH_LEAD_MS = 30 * 60_000;
@@ -38,6 +39,34 @@ export function createPostsService(repository: PostsRepository, queue: PostQueue
       if (entry) await repository.markEntryUsed(entry.id, post.id);
       dispatch(post.id);
       return post;
+    },
+    /** What the AI would look at, and the day it would fill, without creating anything. */
+    async observation(ownerId: string, businessId: string) {
+      const business = await ownedBusiness(repository, ownerId, businessId);
+      const strategy = await repository.getStrategy(business.id);
+      if (strategy?.status !== "approved") throw new AppError(409, "strategy_not_approved");
+      const recorded = await repository.topPosts(business.id, 20);
+      const calendar = await repository.listCalendar(business.id);
+      return observe({ calendar, recorded, strategy: strategy.strategy, now: new Date() });
+    },
+    /** The observation loop: read what the app recorded, pick the day from it, then generate. */
+    async observed(ownerId: string, businessId: string) {
+      const business = await ownedBusiness(repository, ownerId, businessId);
+      const strategy = await repository.getStrategy(business.id);
+      if (strategy?.status !== "approved") throw new AppError(409, "strategy_not_approved");
+      const recorded = await repository.topPosts(business.id, 20);
+      const calendar = await repository.listCalendar(business.id);
+      const seen = observe({ calendar, recorded, strategy: strategy.strategy, now: new Date() });
+      const post = await repository.createPostGeneration({
+        businessId: business.id,
+        request: `${seen.slot.topic} (${seen.slot.pillar})`.slice(0, 1000),
+        channel: seen.slot.channel,
+        publishAt: `${seen.slot.date}T09:00:00.000Z`,
+        evidence: seen.evidence,
+      });
+      if (seen.slot.entryId) await repository.markEntryUsed(seen.slot.entryId, post.id);
+      dispatch(post.id);
+      return { post, observation: { summary: seen.summary, judged: seen.judged, pending: seen.pending } };
     },
     async list(ownerId: string, businessId: string) {
       const business = await ownedBusiness(repository, ownerId, businessId);

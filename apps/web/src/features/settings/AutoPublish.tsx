@@ -9,7 +9,7 @@ import { settingsApi } from "./settings.api";
 const deviceZone = (): string => {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
 };
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const shorten = (text: string, max = 44) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 /**
@@ -77,7 +77,7 @@ export function AutoPublish({ business, onSetCountry, onManageConnections }: { b
       {toast && (
         <div className="toast" role="status" aria-live="polite">
           <Icon name="check" size={14} />
-          <span>{t("Automatic publishing is on. Posts will go out without your review.")}</span>
+          <span>{t("Automatic publishing is on.")}</span>
           <button className="link" onClick={() => setToast(false)} aria-label={t("Dismiss")}>{t("Dismiss")}</button>
         </div>
       )}

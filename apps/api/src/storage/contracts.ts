@@ -37,6 +37,10 @@ interface StorageMethods {
   createBusiness(ownerId: string, input: BusinessInput): Promise<Business>;
   listBusinesses(ownerId: string): Promise<Business[]>;
   getBusiness(id: string): Promise<Business | null>;
+  /** Turns the workspace's automatic publishing on or off. */
+  setAutoPublish(id: string, enabled: boolean): Promise<Business | null>;
+  /** Sets the workspace's country, which the plan and its language follow. */
+  setCountry(id: string, country: string): Promise<Business | null>;
   createSession(businessId: string, transcript: ChatTurn[]): Promise<InterviewSession>;
   getSession(id: string): Promise<InterviewSession | null>;
   saveSession(id: string, transcript: ChatTurn[], status: "active" | "done"): Promise<void>;
@@ -52,6 +56,11 @@ interface StorageMethods {
   listCalendar(businessId: string): Promise<CalendarEntry[]>;
   getEntry(id: string): Promise<CalendarEntry | null>;
   updateEntry(id: string, patch: EntryPatch): Promise<CalendarEntry | null>;
+  /** Adds one entry the owner wrote by hand; `status` decides whether it joins an approved calendar. */
+  createEntry(businessId: string, entry: NewCalendarEntry, status: ApprovalStatus): Promise<CalendarEntry>;
+  deleteEntry(id: string): Promise<boolean>;
+  /** Records the post an entry became, so a used idea is not offered again. */
+  markEntryUsed(id: string, postId: string): Promise<CalendarEntry | null>;
   approveCalendar(businessId: string): Promise<number>;
   createPost(businessId: string, request: string, channel: string | null, publishAt?: string | null): Promise<Post>;
   getPost(id: string): Promise<Post | null>;
@@ -63,6 +72,8 @@ interface StorageMethods {
    * same post; a claim older than `claimTtlMs` is treated as abandoned and can be taken again.
    */
   claimDuePosts(claim: PublishClaim): Promise<Post[]>;
+  /** Returns posts whose scheduled time passed long ago to drafts, and says how many. */
+  closeMissedPosts(before: string, businessId: string | null): Promise<number>;
   /** Drops a claim this caller still holds, after the post was published. */
   releasePostClaim(id: string, claimId: string): Promise<void>;
   /** Counts one failed scheduled publish, drops the claim, and returns the new attempt count. */
@@ -110,11 +121,11 @@ export interface StoredEmbedding { id: string; businessId: string; kind: string;
 
 export type IdentityStore = Pick<StorageMethods, "createUser" | "findUserByEmail">;
 export type AccountStore = Pick<StorageMethods, "findUserByEmail" | "getUser" | "updatePassword" | "createAuthToken" | "consumeAuthToken" | "deleteAuthTokens" | "markEmailVerified" | "getEmailVerifiedAt">;
-export type BusinessStore = Pick<StorageMethods, "createBusiness" | "listBusinesses" | "getBusiness" | "createSession" | "getSession" | "saveSession" | "saveGraph" | "getGraph" | "saveProfile" | "getProfile">;
-export type PlanningStore = Pick<StorageMethods, "saveStrategy" | "getStrategy" | "replaceCalendar" | "listCalendar" | "getEntry" | "updateEntry" | "approveCalendar">;
-export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPosts" | "updatePost">;
+export type BusinessStore = Pick<StorageMethods, "createBusiness" | "listBusinesses" | "getBusiness" | "setAutoPublish" | "setCountry" | "createSession" | "getSession" | "saveSession" | "saveGraph" | "getGraph" | "saveProfile" | "getProfile" | "getStrategy">;
+export type PlanningStore = Pick<StorageMethods, "saveStrategy" | "getStrategy" | "replaceCalendar" | "listCalendar" | "getEntry" | "updateEntry" | "createEntry" | "deleteEntry" | "markEntryUsed" | "approveCalendar">;
+export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPosts" | "updatePost" | "closeMissedPosts">;
 /** What scheduled publishing needs: the due queue and the failure counter. */
-export type PublishStore = Pick<StorageMethods, "claimDuePosts" | "releasePostClaim" | "bumpPublishAttempts" | "updatePost">;
+export type PublishStore = Pick<StorageMethods, "claimDuePosts" | "releasePostClaim" | "bumpPublishAttempts" | "updatePost" | "closeMissedPosts">;
 export type MediaStore = Pick<StorageMethods, "createImage" | "updateImageData" | "getImage" | "listImages" | "setImageStatus">;
 export type RateLimitStore = Pick<StorageMethods, "hitRateLimit">;
 export type IntegrationsStore = Pick<StorageMethods,

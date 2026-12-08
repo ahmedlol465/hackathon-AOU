@@ -6,6 +6,8 @@ export function createPostsRouter(service: PostsService) {
   const router = Router();
   router.post("/businesses/:id/posts", route(async (req, res) => res.status(202).json(await service.request(owner(req), String(req.params.id), input(postRequest, req.body)))));
   router.get("/businesses/:id/posts", route(async (req, res) => res.json(await service.list(owner(req), String(req.params.id)))));
+  router.get("/businesses/:id/posts/observation", route(async (req, res) => res.json(await service.observation(owner(req), String(req.params.id)))));
+  router.post("/businesses/:id/posts/observed", route(async (req, res) => res.status(202).json(await service.observed(owner(req), String(req.params.id)))));
   router.get("/posts/:pid", route(async (req, res) => res.json(await service.get(owner(req), String(req.params.pid)))));
   router.get("/posts/:pid/generations", route(async (req, res) => res.json(await service.history(owner(req), String(req.params.pid)))));
   for (const [path, status] of [["approve", "approved"], ["reject", "rejected"]] as const) router.post(`/posts/:pid/${path}`, route(async (req, res) => res.json(await service.review(owner(req), String(req.params.pid), status))));

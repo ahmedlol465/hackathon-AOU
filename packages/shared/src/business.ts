@@ -33,7 +33,11 @@ export interface Business extends BusinessInput {
   id: string;
   ownerId: string;
   createdAt: string;
+  /** Off by default: the AI leaves every post in review. On: it publishes the posts it plans. */
+  autoPublish: boolean;
 }
+export const autoPublishInput = z.object({ enabled: z.boolean() });
+export const countryInput = z.object({ country: z.enum(COUNTRY_CODES) });
 
 export const brandProfile = z.object({
   summary: z.string(),
@@ -47,6 +51,10 @@ export const brandProfile = z.object({
 export type BrandProfile = z.infer<typeof brandProfile>;
 
 export interface ChatTurn { role: "assistant" | "user"; content: string }
+/** Who produced the question: the model, or the scripted interview that runs when it cannot. */
+export type InterviewSource = "model" | "scripted";
+export interface InterviewQuestion { done: false; question: string; source?: InterviewSource }
+export interface InterviewResult { done: true; profile: BrandProfile; source?: InterviewSource }
 export interface InterviewSession {
   id: string;
   businessId: string;

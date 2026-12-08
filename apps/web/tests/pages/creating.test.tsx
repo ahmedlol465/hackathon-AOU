@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const page = (over = {}) => {
   const refresh = vi.fn(async () => undefined);
   const go = vi.fn();
-  render(<Creating business={business} d={data(over)} refresh={refresh} go={go} />);
+  render(<Creating business={business} d={data(over)} refresh={refresh} go={go} showcaseMs={0} />);
   return { refresh, go };
 };
 
@@ -31,6 +31,18 @@ describe("creating your experience page", () => {
     await waitFor(() => expect(make).toHaveBeenCalledWith("biz-1"));
     expect(refresh).toHaveBeenCalled();
     await waitFor(() => expect(go).toHaveBeenCalledWith("plan"), { timeout: 4000 });
+  });
+
+  it("holds the creating screen for the showcase before moving on, and shows progress", async () => {
+    const make = vi.spyOn(planningApi, "makeStrategy").mockResolvedValue(strategy);
+    const refresh = vi.fn(async () => undefined);
+    const go = vi.fn();
+    render(<Creating business={business} d={data({ strategy: null, calendar: [] })} refresh={refresh} go={go} showcaseMs={600} />);
+
+    await waitFor(() => expect(make).toHaveBeenCalledWith("biz-1"));
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(go).not.toHaveBeenCalled();
+    await waitFor(() => expect(go).toHaveBeenCalledWith("plan"), { timeout: 3000 });
   });
 
   it("does not regenerate when a strategy already exists", async () => {

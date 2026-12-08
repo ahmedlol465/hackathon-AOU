@@ -4,7 +4,7 @@ import { buildInterviewGraph, MAX_QUESTIONS } from "../../src/modules/business/a
 import { generateCalendar, generateStrategy } from "../../src/modules/planning/ai/generate.js";
 import { MockProvider, type LLMProvider } from "../../src/providers/llm.js";
 
-const business: Business = { id: "business", ownerId: "owner", name: "Cafe", industry: "coffee", country: "EG", description: "Specialty coffee for students", createdAt: "2026-12-07T00:00:00.000Z" };
+const business: Business = { id: "business", ownerId: "owner", name: "Cafe", industry: "coffee", country: "EG", description: "Specialty coffee for students", createdAt: "2026-12-07T00:00:00.000Z", autoPublish: false };
 const profile: BrandProfile = { summary: "Cafe", audience: "Students", tone: ["warm"], valueProps: ["Quiet seating"], competitors: [], goals: ["More visits"], colors: [] };
 const strategy: Strategy = { positioning: "Quiet coffee spot", pillars: [{ name: "Coffee", description: "Behind the beans" }], channels: ["instagram"], postsPerWeek: 2, kpis: ["reach"] };
 const buildProfile = (llm: LLMProvider) => buildInterviewGraph(llm).invoke({

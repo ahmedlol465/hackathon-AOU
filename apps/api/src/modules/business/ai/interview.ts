@@ -5,6 +5,20 @@ import { completeJson } from "../../../providers/structured-output.js";
 
 export const MAX_QUESTIONS = 6;
 
+/**
+ * The interview that runs when the model cannot answer: an outage, an exhausted quota,
+ * or no key at all. It covers the same ground as the model, in the same order, so the
+ * owner always reaches a brand profile.
+ */
+export const SCRIPTED_QUESTIONS = [
+  "What exactly do you sell, and what makes it different from the closest alternative your customers have?",
+  "Who is your ideal customer, and what are they trying to get done when they buy from you?",
+  "How would you describe the voice your posts should have?",
+  "Who are your main competitors, and what do customers say they prefer about you?",
+  "What are your goals for the next three months: sales, followers, bookings, or something else?",
+  "Which colours and visual cues should always appear in your content?",
+] as const;
+
 const State = Annotation.Root({
   business: Annotation<Business>(),
   transcript: Annotation<ChatTurn[]>(),
@@ -22,12 +36,57 @@ export function knownFacts(b: Business): string {
   return rows.filter(([, v]) => v).map(([k, v]) => `- ${k}: ${v}`).join("\n");
 }
 
+/**
+ * The question order the interview follows, starting with the one that would be asked first.
+ *
+ * It is given to the model as well: the model then continues this plan instead of opening
+ * with a question the owner has already been asked, and the two paths cannot drift apart.
+ */
+export function plannedQuestions(): string {
+  return SCRIPTED_QUESTIONS.map((q, i) => `${i + 1}. ${q}`).join("\n");
+}
+
 const sys = (b: Business) => {
   const known = knownFacts(b);
   return `You interview the owner of "${b.name}" (${b.industry}) to build a brand profile. ` +
     `Ask ONE short question at a time. Cover: what they sell, audience, tone of voice, what makes them different, competitors, goals, colors.` +
-    (known ? `\nThe owner already filled in this form. Do NOT ask about anything it answers; ask for what is missing or for more depth:\n${known}` : "");
+    (known ? `\nThe owner already filled in this form. Do NOT ask about anything it answers; ask for what is missing or for more depth:\n${known}` : "") +
+    `\nThis is the planned question order. The first question is already decided, so continue from it: build on the answers you have, ` +
+    `and never ask again anything this plan or the transcript already covers.\n${plannedQuestions()}`;
 };
+
+/** The next scripted question, or null when the plan is finished. */
+export function nextScriptedQuestion(transcript: ChatTurn[]): string | null {
+  const asked = transcript.filter((t) => t.role === "assistant").length;
+  return SCRIPTED_QUESTIONS[asked] ?? null;
+}
+
+const words = (text: string) => text.split(/[,،;\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 10);
+
+/**
+ * A profile built from the answers alone, used when the model never answered.
+ *
+ * It repeats what the owner said and never invents a tone, a competitor or a colour:
+ * a field they did not cover says so, so the plan built on it can be corrected.
+ */
+export function profileFromAnswers(b: Business, transcript: ChatTurn[]): BrandProfile {
+  const answers = transcript.filter((t) => t.role === "user").map((t) => t.content.trim()).filter(Boolean);
+  const at = (index: number) => answers[index] ?? "";
+  const list = (index: number, fallback: string[]) => {
+    const items = words(at(index));
+    return items.length ? items : fallback;
+  };
+  const spoken = answers.join(" ").slice(0, 900);
+  return brandProfile.parse({
+    summary: `${b.name} (${b.industry}). Built from the onboarding interview without the model${spoken ? `: ${spoken}` : ""}`.slice(0, 1200),
+    audience: at(1) || b.intake?.audience || `${b.industry} customers, not described yet`,
+    tone: list(2, [b.intake?.tone ?? "not described yet"]),
+    valueProps: list(0, ["not described yet"]),
+    competitors: list(3, []),
+    goals: list(4, ["not described yet"]),
+    colors: words(at(5)).slice(0, 10),
+  });
+}
 
 export function buildInterviewGraph(llm: LLMProvider) {
   const userTurns = (t: ChatTurn[]) => t.filter((x) => x.role === "user").length;

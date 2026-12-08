@@ -6,7 +6,7 @@ import type { BizData } from "../../src/shared/model/workspace";
 /** Shared fixtures for the page tests. One place to change when a contract changes. */
 
 export const business: Business = {
-  id: "biz-1", ownerId: "user-1", createdAt: "2026-12-01T00:00:00.000Z", name: "Cafe Luna", industry: "coffee",
+  id: "biz-1", ownerId: "user-1", createdAt: "2026-12-01T00:00:00.000Z", name: "Cafe Luna", industry: "coffee", autoPublish: false,
 };
 
 export const profile: BrandProfile = {
@@ -32,7 +32,7 @@ export const entry = (over: Partial<CalendarEntry> = {}): CalendarEntry => ({
 export const post = (over: Partial<Post> = {}): Post => ({
   id: "p1", businessId: business.id, request: "announce winter menu", channel: "instagram", status: "draft_ready",
   research: null, content: { headline: "Warm winter", body: "Come in from the cold.", hashtags: ["#cozy"], imagePrompt: "a latte" },
-  firstDraft: null, personaNotes: null, error: null, publishedAt: null, publishAt: null, externalUrl: null, ...over,
+  firstDraft: null, personaNotes: null, error: null, publishedAt: null, publishAt: null, externalUrl: null, missedAt: null, ...over,
 });
 
 export const image = (over: Partial<PostImage> = {}): PostImage => ({

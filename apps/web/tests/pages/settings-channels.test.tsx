@@ -19,7 +19,7 @@ describe("channels card", () => {
     const u = userEvent.setup();
     render(<Channels businessId="biz-1" />);
 
-    expect(await screen.findAllByText("Not connected")).toHaveLength(2);
+    expect(await screen.findAllByText("Not connected")).toHaveLength(3);
     await u.click(screen.getByRole("button", { name: "Connect Facebook" }));
     expect(settingsApi.startMeta).toHaveBeenCalled();
   });
@@ -31,9 +31,11 @@ describe("channels card", () => {
     });
     render(<Channels businessId="biz-1" />);
 
-    expect(await screen.findByText("Cafe Luna")).toBeInTheDocument();
-    expect(screen.getByText("@cafeluna")).toBeInTheDocument();
+    expect(await screen.findByText("Facebook Page Cafe Luna")).toBeInTheDocument();
+    expect(screen.getByText("Instagram @cafeluna")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reconnect Facebook" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reconnect through Facebook" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Disconnect Facebook page" })).toBeInTheDocument();
   });
 
   it("offers the pages Facebook returned and links the chosen one", async () => {
@@ -58,5 +60,24 @@ describe("channels card", () => {
     window.history.replaceState({}, "", "/settings?meta=denied");
     render(<Channels businessId="biz-1" />);
     expect(await screen.findByText(/approval was cancelled/)).toBeInTheDocument();
+  });
+
+  it("sends Instagram through the same Facebook approval", async () => {
+    const start = vi.spyOn(settingsApi, "startMeta").mockResolvedValue({ url: "https://facebook.example.test/dialog" });
+    const u = userEvent.setup();
+    render(<Channels businessId="biz-1" />);
+    await screen.findByText("Instagram connects through your Facebook page.");
+    await u.click(screen.getByRole("button", { name: "Connect through Facebook" }));
+    expect(start).toHaveBeenCalled();
+  });
+
+  it("offers LinkedIn as a row that says plainly it is not available", async () => {
+    const start = vi.spyOn(settingsApi, "startMeta").mockResolvedValue({ url: "https://facebook.example.test/dialog" });
+    render(<Channels businessId="biz-1" />);
+    expect(await screen.findByText("LinkedIn")).toBeInTheDocument();
+    expect(screen.getByText("LinkedIn is not part of publishing yet. Nothing is sent to it.")).toBeInTheDocument();
+    const action = screen.getByRole("button", { name: "Not available yet" });
+    expect(action).toBeDisabled();
+    expect(start).not.toHaveBeenCalled();
   });
 });

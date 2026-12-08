@@ -60,8 +60,8 @@ describe("settings page", () => {
       instagram: { pageName: "Cafe Luna", igUsername: "cafeluna", connectedAt: "2026-12-01T00:00:00.000Z" },
     });
     render(<Settings business={business} refresh={vi.fn()} onRedo={vi.fn()} onSignOut={vi.fn()} />);
-    expect(await screen.findByText(/Facebook Page Cafe Luna/)).toBeInTheDocument();
-    expect(screen.getByText(/Instagram @cafeluna/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Facebook Page Cafe Luna/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Instagram @cafeluna/).length).toBeGreaterThan(0);
     expect(within(screen.getByRole("heading", { name: "Automatic publishing" }).closest("section")!).getAllByText("Connected")).toHaveLength(2);
     await userEvent.setup().click(screen.getByRole("button", { name: /Manage connections/ }));
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();

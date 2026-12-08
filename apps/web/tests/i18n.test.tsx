@@ -51,7 +51,7 @@ describe("Arabic UI", () => {
   });
 
   it("redraws the settings screen in Arabic and back without a reload", async () => {
-    render(<Settings business={biz} onRedo={vi.fn()} onSignOut={vi.fn()} />);
+    render(<Settings business={biz} refresh={vi.fn()} onRedo={vi.fn()} onSignOut={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
 
     await act(async () => { setLanguage("ar"); });

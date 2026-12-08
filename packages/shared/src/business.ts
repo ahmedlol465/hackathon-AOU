@@ -37,6 +37,7 @@ export interface Business extends BusinessInput {
   autoPublish: boolean;
 }
 export const autoPublishInput = z.object({ enabled: z.boolean() });
+export const countryInput = z.object({ country: z.enum(COUNTRY_CODES) });
 
 export const brandProfile = z.object({
   summary: z.string(),

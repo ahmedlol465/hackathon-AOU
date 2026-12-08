@@ -131,6 +131,12 @@ export class MemoryStore implements Store {
   }
   async listBusinesses(ownerId: string) { return this.businesses.filter((b) => b.ownerId === ownerId); }
   async getBusiness(id: string) { return this.businesses.find((b) => b.id === id) ?? null; }
+  async setCountry(id: string, country: string) {
+    const b = this.businesses.find((x) => x.id === id);
+    if (!b) return null;
+    b.country = country;
+    return { ...b };
+  }
   async setAutoPublish(id: string, enabled: boolean) {
     const b = this.businesses.find((x) => x.id === id);
     if (!b) return null;

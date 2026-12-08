@@ -3,7 +3,7 @@ import { postAllows, POST_STATUSES } from "@aou/shared";
 import type { AudienceEvidence, GenerationRun } from "@aou/shared";
 import { newGeneration, type PostPatch } from "../../modules/posts/ai/generation/repository.js";
 import { generationRuns } from "./schema.js";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PersonaNote, PostContent, PostImage, PostMetrics, PostMetricsInput, Strategy, StoredStrategy } from "@aou/shared";
 import type { AuthTokenKind, NewMetaConnection, NewAuthToken, PublishClaim, Store, StoredMetaConnection, User } from "../index.js";
@@ -20,6 +20,7 @@ const toBiz = (r: BizRow): Business => ({
   ...(r.country ? { country: r.country } : {}),
   ...(r.description ? { description: r.description } : {}),
   ...(r.intake ? { intake: r.intake as Business["intake"] } : {}),
+  autoPublish: r.autoPublish,
   createdAt: r.createdAt.toISOString(),
 });
 const toSession = (r: typeof interviewSessions.$inferSelect): InterviewSession => ({
@@ -27,9 +28,21 @@ const toSession = (r: typeof interviewSessions.$inferSelect): InterviewSession =
   transcript: r.transcript as ChatTurn[],
 });
 
+/** A post patch as a database update: the three date columns arrive as ISO strings. */
+const postSet = (patch: PostPatch) => {
+  const { publishedAt, publishAt, missedAt, ...rest } = patch;
+  return {
+    ...rest,
+    ...(publishedAt !== undefined ? { publishedAt: publishedAt ? new Date(publishedAt) : null } : {}),
+    ...(publishAt !== undefined ? { publishAt: publishAt ? new Date(publishAt) : null } : {}),
+    ...(missedAt !== undefined ? { missedAt: missedAt ? new Date(missedAt) : null } : {}),
+  };
+};
+
 const toEntry = (r: typeof calendarEntries.$inferSelect): CalendarEntry => ({
   id: r.id, businessId: r.businessId, date: r.date, channel: r.channel, pillar: r.pillar, topic: r.topic,
   status: r.status === "approved" ? "approved" : "draft",
+  usedByPostId: r.usedByPostId ?? null,
 });
 
 const toPost = (r: typeof posts.$inferSelect): Post => ({
@@ -40,6 +53,7 @@ const toPost = (r: typeof posts.$inferSelect): Post => ({
   personaNotes: (r.personaNotes as PersonaNote[] | null) ?? null, error: r.error,
   publishedAt: r.publishedAt ? r.publishedAt.toISOString() : null,
   publishAt: r.publishAt ? r.publishAt.toISOString() : null, externalUrl: r.externalUrl,
+  missedAt: r.missedAt ? r.missedAt.toISOString() : null,
 });
 
 export class PgStore implements Store {
@@ -105,10 +119,7 @@ export class PgStore implements Store {
         ...(run.status !== "running" ? { leaseOwner: null, leaseUntil: null } : {}) })
         .where(and(eq(generationRuns.id, run.id), eq(generationRuns.leaseOwner, owner), sql`${generationRuns.leaseUntil} > now()`)).returning({ id: generationRuns.id });
       if (!r) return false;
-      if (patch) {
-        const { publishedAt, ...rest } = patch;
-        await tx.update(posts).set({ ...rest, ...(publishedAt !== undefined ? { publishedAt: publishedAt ? new Date(publishedAt) : null } : {}) }).where(eq(posts.id, run.postId));
-      }
+      if (patch) await tx.update(posts).set(postSet(patch)).where(eq(posts.id, run.postId));
       return true;
     });
   }
@@ -211,6 +222,14 @@ export class PgStore implements Store {
   async listBusinesses(ownerId: string) {
     return (await this.db.select().from(businesses).where(eq(businesses.ownerId, ownerId))).map(toBiz);
   }
+  async setCountry(id: string, country: string) {
+    const [r] = await this.db.update(businesses).set({ country }).where(eq(businesses.id, id)).returning();
+    return r ? toBiz(r) : null;
+  }
+  async setAutoPublish(id: string, enabled: boolean) {
+    const [r] = await this.db.update(businesses).set({ autoPublish: enabled }).where(eq(businesses.id, id)).returning();
+    return r ? toBiz(r) : null;
+  }
   async getBusiness(id: string) {
     const r = (await this.db.select().from(businesses).where(eq(businesses.id, id)))[0];
     return r ? toBiz(r) : null;
@@ -276,6 +295,18 @@ export class PgStore implements Store {
     if (Object.keys(set).length) await this.db.update(calendarEntries).set(set).where(eq(calendarEntries.id, id));
     return this.getEntry(id);
   }
+  async createEntry(businessId: string, entry: NewCalendarEntry, status: ApprovalStatus = "draft") {
+    const [r] = await this.db.insert(calendarEntries).values({ ...entry, id: randomUUID(), businessId, status }).returning();
+    return toEntry(r!);
+  }
+  async markEntryUsed(id: string, postId: string) {
+    const [r] = await this.db.update(calendarEntries).set({ usedByPostId: postId }).where(eq(calendarEntries.id, id)).returning();
+    return r ? toEntry(r) : null;
+  }
+  async deleteEntry(id: string) {
+    const rows = await this.db.delete(calendarEntries).where(eq(calendarEntries.id, id)).returning();
+    return rows.length > 0;
+  }
   async approveCalendar(businessId: string) {
     const rows = await this.db.update(calendarEntries).set({ status: "approved" })
       .where(and(eq(calendarEntries.businessId, businessId), eq(calendarEntries.status, "draft"))).returning();
@@ -292,10 +323,18 @@ export class PgStore implements Store {
   async listPosts(businessId: string) {
     return (await this.db.select().from(posts).where(eq(posts.businessId, businessId)).orderBy(asc(posts.createdAt))).map(toPost);
   }
-  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "externalUrl">>) {
-    const { publishedAt, ...rest } = patch;
-    const set = { ...rest, ...(publishedAt !== undefined ? { publishedAt: publishedAt ? new Date(publishedAt) : null } : {}) };
+  async updatePost(id: string, patch: PostPatch) {
+    const set = postSet(patch);
     if (Object.keys(set).length) await this.db.update(posts).set(set).where(eq(posts.id, id));
+  }
+  async closeMissedPosts(before: string, businessId: string | null) {
+    const rows = await this.db.update(posts)
+      .set({ status: "draft_ready", publishAt: null, missedAt: new Date() })
+      .where(and(
+        isNotNull(posts.publishAt), lte(posts.publishAt, new Date(before)), ne(posts.status, "published"),
+        businessId ? eq(posts.businessId, businessId) : undefined,
+      )).returning({ id: posts.id });
+    return rows.length;
   }
   async claimDuePosts(claim: PublishClaim) {
     const { claimId, now, limit = 20, maxAttempts = 3, claimTtlMs = 5 * 60_000 } = claim;

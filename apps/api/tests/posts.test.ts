@@ -34,6 +34,66 @@ async function setup(llmFn = good, approved = true, collector?: EvidenceCollecto
 }
 
 describe("post generation", () => {
+  it("returns a post to drafts when its scheduled time passed long ago, and leaves a fresh one alone", async () => {
+    const s = await setup();
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const late = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "Winter menu", publishAt: at(86400000) });
+    const soon = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "Fresh pastry", publishAt: at(2 * 3600000) });
+    await s.store.updatePost(late.body.id, { status: "approved", publishAt: at(-2 * 3600000) });
+    await s.store.updatePost(soon.body.id, { status: "approved", publishAt: at(-5 * 60000) });
+    const list = await request(s.app).get(`/businesses/${s.biz.id}/posts`).set(s.a);
+    const missed = list.body.find((p: { id: string }) => p.id === late.body.id);
+    expect(missed).toMatchObject({ status: "draft_ready", publishAt: null });
+    expect(missed.missedAt).toBeTruthy();
+    expect(list.body.find((p: { id: string }) => p.id === soon.body.id).publishAt).toBeTruthy();
+  });
+
+  it("observes the plan before writing and fills the next open day", async () => {
+    const s = await setup();
+    await request(s.app).post(`/businesses/${s.biz.id}/calendar/entries`).set(s.a).send({ date: "2027-01-04", channel: "instagram", pillar: "Tips", topic: "Meet the roaster" });
+    const seen = await request(s.app).get(`/businesses/${s.biz.id}/posts/observation`).set(s.a);
+    expect(seen.body.slot).toMatchObject({ date: "2027-01-04", topic: "Meet the roaster" });
+    expect(seen.body.summary).toContain("Next open day in your plan");
+    const made = await request(s.app).post(`/businesses/${s.biz.id}/posts/observed`).set(s.a);
+    expect(made.status).toBe(202);
+    await s.queue.drain();
+    expect((await s.store.getPost(made.body.post.id))!.status).toBe("draft_ready");
+    const calendar = await request(s.app).get(`/businesses/${s.biz.id}/calendar`).set(s.a);
+    expect(calendar.body.find((e: { topic: string }) => e.topic === "Meet the roaster").usedByPostId).toBe(made.body.post.id);
+  });
+
+  it("publishes the post it planned on its own only once the switch is on", async () => {
+    const s = await setup();
+    await s.store.setAutoPublish(s.biz.id, true);
+    const made = await request(s.app).post(`/businesses/${s.biz.id}/posts/observed`).set(s.a);
+    await s.queue.drain();
+    const post = (await s.store.getPost(made.body.post.id))!;
+    expect(post.status).toBe("approved");
+    expect(post.publishAt).toBeTruthy();
+  });
+
+  it("marks the calendar idea a post came from, and refuses an idea from nowhere", async () => {
+    const s = await setup();
+    const made = await request(s.app).post(`/businesses/${s.biz.id}/calendar/entries`).set(s.a).send({ date: "2027-01-04", channel: "instagram", pillar: "Tips", topic: "Meet the roaster" });
+    expect(made.status).toBe(201);
+    const created = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "Meet the roaster", entryId: made.body.id });
+    expect(created.status).toBe(202);
+    const calendar = await request(s.app).get(`/businesses/${s.biz.id}/calendar`).set(s.a);
+    expect(calendar.body.find((e: { id: string }) => e.id === made.body.id).usedByPostId).toBe(created.body.id);
+    const stranger = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "Meet the roaster", entryId: "7f1f0d9c-0000-4000-8000-000000000000" });
+    expect(stranger.body.error).toBe("invalid_input");
+  });
+
+  it("keeps 30 minutes between scheduled posts and refuses a time too close to now", async () => {
+    const s = await setup();
+    const create = (publishAt: string) => request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "New coffee menu", publishAt });
+    expect((await create(new Date(Date.now() + 10 * 60000).toISOString())).body.error).toBe("publish_too_soon");
+    const first = new Date(Date.now() + 2 * 3600_000).toISOString();
+    expect((await create(first)).status).toBe(202);
+    expect((await create(new Date(Date.parse(first) + 20 * 60000).toISOString())).body.error).toBe("publish_gap_too_small");
+    expect((await create(new Date(Date.parse(first) + 45 * 60000).toISOString())).status).toBe(202);
+  });
+
   it("rejects blank briefs and past or timezone-less schedules before creating work", async () => {
     const s = await setup();
     const create = (data: Record<string, unknown>) => request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send(data);

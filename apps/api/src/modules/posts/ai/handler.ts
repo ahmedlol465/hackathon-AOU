@@ -60,8 +60,11 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
       const out = (await withBusiness(post.businessId, () => graph.invoke({ run: run! }, { recursionLimit: 40 }))).run!;
       const content = out.drafts.at(-1)!.content;
       const first = out.drafts[0]!.content;
+      // The owner's switch decides: leave the draft in review, or approve it so the publisher sends it.
+      const autoPublish = b.autoPublish;
+      const scheduled = post.publishAt ? {} : { publishAt: new Date().toISOString() };
       await save({ ...out, status: "completed", error: null }, {
-        status: "draft_ready", content, error: null,
+        status: autoPublish ? "approved" : "draft_ready", content, error: null, ...(autoPublish ? scheduled : {}),
         firstDraft: JSON.stringify(first) !== JSON.stringify(content) ? first : null,
         personaNotes: out.rounds.flatMap((round) => round.reviews.map((n) => ({ persona: `${n.persona} (round ${round.round})`, opinion: n.opinion }))),
       });

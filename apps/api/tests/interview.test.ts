@@ -2,7 +2,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { OpenAICompatibleProvider, MockProvider, type LlmMessage } from "../src/providers/llm.js";
-import { MAX_QUESTIONS } from "../src/modules/business/ai/interview.js";
+import { MAX_QUESTIONS, SCRIPTED_QUESTIONS } from "../src/modules/business/ai/interview.js";
 import { extractJson } from "../src/lib/parse-json.js";
 import { MockImageProvider } from "../src/providers/images.js";
 import { InlineQueue } from "../src/jobs/post-queue.js";
@@ -31,7 +31,7 @@ describe("interview", () => {
     expect(start.body.question).toBe("question 1");
     for (let i = 1; i < MAX_QUESTIONS; i++) {
       const r = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: `a${i}` });
-      expect(r.body).toEqual({ done: false, question: `question ${i + 1}` });
+      expect(r.body).toMatchObject({ done: false, question: `question ${i + 1}`, source: "model" });
     }
     const last = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "last" });
     expect(last.body.done).toBe(true);
@@ -67,7 +67,7 @@ describe("interview", () => {
     expect((await request(app).get(`/businesses/not-a-uuid/profile`).set(a2)).status).toBe(404);
   });
 
-  it("retries bad profile JSON once, then 502 without leaking details", async () => {
+  it("retries bad profile JSON once before giving up", async () => {
     let profileCalls = 0;
     const p = new MockProvider((m) => (isProfileCall(m) ? (profileCalls++ === 0 ? "not json" : profileJson) : "q"));
     const { app, t1, biz } = await setup(p);
@@ -76,22 +76,41 @@ describe("interview", () => {
     let r: request.Response = s;
     for (let i = 0; i < MAX_QUESTIONS; i++) r = await request(app).post(`/interviews/${s.body.sessionId}/answer`).set(auth).send({ answer: "a" });
     expect(r.body.done).toBe(true);
+    expect(r.body.source).toBe("model");
+  });
 
+  it("keeps the interview going on the scripted questions when the model fails", async () => {
     const bad = new MockProvider((m) => (isProfileCall(m) ? "nope" : "q"));
     const ctx = await setup(bad);
     const a = { authorization: `Bearer ${ctx.t1}` };
-    const s2 = await request(ctx.app).post(`/businesses/${ctx.biz.id}/interview`).set(a);
-    for (let i = 0; i < MAX_QUESTIONS; i++) r = await request(ctx.app).post(`/interviews/${s2.body.sessionId}/answer`).set(a).send({ answer: "a" });
-    expect(r.status).toBe(502);
-    expect(r.body).toEqual({ error: "llm_failed" });
+    const s = await request(ctx.app).post(`/businesses/${ctx.biz.id}/interview`).set(a);
+    let r: request.Response = await request(ctx.app).post(`/interviews/${s.body.sessionId}/answer`).set(a).send({ answer: "specialty coffee and pastry" });
+    for (let i = 1; i < MAX_QUESTIONS; i++) r = await request(ctx.app).post(`/interviews/${s.body.sessionId}/answer`).set(a).send({ answer: "a" });
+    expect(r.status).toBe(200);
+    expect(r.body.done).toBe(true);
+    expect(r.body.source).toBe("scripted");
+    expect(r.body.profile.valueProps.join(" ")).toContain("specialty coffee and pastry");
+    expect((await request(ctx.app).get(`/businesses/${ctx.biz.id}/profile`).set(a)).body.audience).toBeTruthy();
+    expect((await request(ctx.app).get(`/businesses/${ctx.biz.id}/graph`).set(a)).status).toBe(200);
   });
 
-  it("says so plainly when no LLM key is configured", async () => {
+  it("runs the scripted interview when no model is configured at all", async () => {
     const none = { complete: async () => { throw new Error("LLM_API_KEY not set"); } };
     const ctx = await setup(none as never);
     const r = await request(ctx.app).post(`/businesses/${ctx.biz.id}/interview`).set({ authorization: `Bearer ${ctx.t1}` });
-    expect(r.status).toBe(503);
-    expect(r.body).toEqual({ error: "llm_not_configured" });
+    expect(r.status).toBe(201);
+    expect(r.body.source).toBe("scripted");
+    expect(r.body.question).toBe(SCRIPTED_QUESTIONS[0]);
+  });
+
+  it("hands the model the planned questions so the first one is not asked twice", async () => {
+    const seen: string[] = [];
+    let n = 0;
+    const p = new MockProvider((m) => { seen.push(m[0]!.content); return isProfileCall(m) ? profileJson : `question ${++n}`; });
+    const { app, t1, biz } = await setup(p);
+    await request(app).post(`/businesses/${biz.id}/interview`).set({ authorization: `Bearer ${t1}` });
+    expect(seen[0]).toContain("planned question order");
+    expect(seen[0]).toContain(SCRIPTED_QUESTIONS[0]);
   });
 });
 

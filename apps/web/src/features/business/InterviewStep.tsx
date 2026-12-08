@@ -1,18 +1,66 @@
 import { useI18n } from "../../shared/i18n";
 import { businessApi } from "./business.api";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Business, BrandProfile, ChatTurn } from "@aou/shared";
+import { brandProfile, type Business, type BrandProfile, type ChatTurn } from "@aou/shared";
 
 import { useAction } from "../../shared/hooks/useAction";
 import { Icon } from "../../shared/ui";
 import { AiText } from "../../shared/ui/AiText";
 
-export function ProfileView({ p }: { p: BrandProfile }) {
+/** How long the "saving your answers" state stays up, so the finish is seen and not just a jump. */
+const FINISH_MS = 1600;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const asList = (items: string[]) => items.join(", ");
+const parseList = (value: string, max = 20) => value.split(/[,،\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, max);
+
+/** The profile the owner can correct before the strategy is built from it. */
+function ProfileEditor({ p, businessId, onSaved, onCancel }: { p: BrandProfile; businessId: string; onSaved: () => Promise<unknown>; onCancel: () => void }) {
   const { tx } = useI18n();
+  const [draft, setDraft] = useState(p);
+  const [validation, setValidation] = useState("");
+  const { busy, error, run } = useAction();
+  const field = <K extends keyof BrandProfile>(key: K, value: BrandProfile[K]) => setDraft((current) => ({ ...current, [key]: value }));
+
+  const save = async () => {
+    const parsed = brandProfile.safeParse(draft);
+    if (!parsed.success) { setValidation(tx("A summary, an audience, a tone, a value proposition and a goal are needed before saving.")); return; }
+    setValidation("");
+    if (await run(() => businessApi.updateProfile(businessId, parsed.data))) { await onSaved(); onCancel(); }
+  };
+
+  return (
+    <div className="card" data-testid="profile-editor">
+      <div className="card-head"><h3><Icon name="pen" />{tx("Edit your brand profile")}</h3></div>
+      <p className="muted">{tx("Change anything the interview got wrong. The strategy and the calendar are built from this.")}</p>
+      <label>{tx("Summary")}<textarea rows={3} maxLength={1200} value={draft.summary} onChange={(e) => field("summary", e.target.value)} /></label>
+      <label>{tx("Audience")}<input value={draft.audience} maxLength={500} onChange={(e) => field("audience", e.target.value)} /></label>
+      <label>{tx("Tone (separate with commas)")}<input value={asList(draft.tone)} onChange={(e) => field("tone", parseList(e.target.value, 10))} /></label>
+      <label>{tx("Value propositions (separate with commas)")}<input value={asList(draft.valueProps)} onChange={(e) => field("valueProps", parseList(e.target.value))} /></label>
+      <label>{tx("Competitors (separate with commas)")}<input value={asList(draft.competitors)} onChange={(e) => field("competitors", parseList(e.target.value))} /></label>
+      <label>{tx("Goals (separate with commas)")}<input value={asList(draft.goals)} onChange={(e) => field("goals", parseList(e.target.value))} /></label>
+      <label>{tx("Colours (separate with commas)")}<input dir="ltr" value={asList(draft.colors)} onChange={(e) => field("colors", parseList(e.target.value, 10))} /></label>
+      {validation && <p role="alert" className="error">{validation}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="actions">
+        <button onClick={save} disabled={busy}>{tx(busy ? "Saving..." : "Save profile")}</button>
+        <button className="secondary" onClick={onCancel} disabled={busy}>{tx("Cancel")}</button>
+      </div>
+    </div>
+  );
+}
+
+export function ProfileView({ p, businessId, onSaved }: { p: BrandProfile; businessId?: string; onSaved?: () => Promise<unknown> }) {
+  const { tx } = useI18n();
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
   const list = (items: string[]) => (items.length ? items.join(", ") : "-");
+  const canEdit = !!businessId && !!onSaved;
+  if (editing && businessId && onSaved) return <ProfileEditor p={p} businessId={businessId} onSaved={async () => { setSaved(true); await onSaved(); }} onCancel={() => setEditing(false)} />;
   return (
     <div className="card" data-testid="profile">
-      <div className="card-head"><h3><Icon name="user" />{tx("Brand profile")}</h3><span className="badge ok">{tx("Complete")}</span></div>
+      <div className="card-head"><h3><Icon name="user" />{tx("Brand profile")}</h3><span className="badge ok">{tx("Complete")}</span>{canEdit && <button className="link" onClick={() => setEditing(true)}>{tx("Edit")}</button>}</div>
+      {saved && <p className="inline-notice" role="status">{tx("Saved. Your strategy and calendar will use the corrected profile.")}</p>}
       <AiText text={p.summary} className="lead" />
       <dl className="facts">
         <div className="fact"><dt>{tx("Audience")}</dt><dd>{p.audience}</dd></div>
@@ -26,20 +74,42 @@ export function ProfileView({ p }: { p: BrandProfile }) {
   );
 }
 
+/** Shown between the last answer and the profile, so the owner sees the AI is taking it in. */
+function SavingAnswers() {
+  const { tx } = useI18n();
+  return (
+    <div className="card finishing-card" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      <div>
+        <h3>{tx("Saving what you told the AI")}</h3>
+        <p className="muted">{tx("The interview is finished. Your answers are becoming your brand profile, then your strategy.")}</p>
+      </div>
+    </div>
+  );
+}
+
 export function InterviewStep({ business, hasProfile, onChanged, onContinue, onProgress }: { business: Business; hasProfile: boolean; onChanged: () => Promise<unknown>; onContinue: () => void; onProgress?: (answered: number) => void }) {
   const { tx } = useI18n();
   const [profile, setProfile] = useState<BrandProfile | null>(null);
   const [session, setSession] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatTurn[]>([]);
   const [text, setText] = useState("");
+  const [finishing, setFinishing] = useState(false);
+  const [source, setSource] = useState<"model" | "scripted" | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const { busy, error, run } = useAction();
 
   useEffect(() => { if (hasProfile) void businessApi.profile(business.id).then(setProfile, () => undefined); }, [hasProfile, business.id]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 12000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const started = useRef(false);
   const start = async () => {
     const r = await run(() => businessApi.startInterview(business.id));
-    if (r) { setSession(r.sessionId); setChat([{ role: "assistant", content: r.question }]); setProfile(null); }
+    if (r) { setSession(r.sessionId); setChat([{ role: "assistant", content: r.question }]); setSource(r.source ?? "model"); setProfile(null); setToast(null); }
   };
   // No profile yet: begin the interview straight away instead of asking for a click.
   useEffect(() => {
@@ -52,15 +122,31 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
     setChat((c) => [...c, { role: "user", content: answer }]); setText("");
     const r = await run(() => businessApi.answer(session, answer));
     if (!r) { setChat((messages) => messages.slice(0, -1)); setText(answer); return; }
-    if (r.done) { setProfile(r.profile); setSession(null); await onChanged(); }
-    else setChat((c) => [...c, { role: "assistant", content: r.question }]);
+    if (r.done) {
+      // The interview is over: say so, hold the screen while the profile lands, then hand over.
+      setFinishing(true); setSource(r.source ?? "model"); setSession(null);
+      try { await Promise.all([onChanged(), wait(FINISH_MS)]); }
+      finally { setProfile(r.profile); setFinishing(false); setToast(tx("Interview complete. Your brand profile is ready - continue when you are ready.")); }
+      return;
+    }
+    setSource(r.source ?? "model");
+    setChat((c) => [...c, { role: "assistant", content: r.question }]);
   };
 
   const answered = chat.filter((c) => c.role === "user").length;
   useEffect(() => { onProgress?.(answered); }, [answered, onProgress]);
 
+  if (finishing) return <SavingAnswers />;
   if (profile && !session) {
-    return (<><ProfileView p={profile} /><div className="actions"><button onClick={onContinue}>{tx("Create my experience")}</button><button className="secondary" onClick={start} disabled={busy}>{tx("Redo interview")}</button></div>{error && <p role="alert" className="error">{error}</p>}</>);
+    return (
+      <>
+        {toast && <div className="toast" role="status" aria-live="polite"><Icon name="check" size={14} /><span>{toast}</span><button className="link" onClick={() => setToast(null)} aria-label={tx("Dismiss")}>{tx("Dismiss")}</button></div>}
+        {source === "scripted" && <p className="inline-notice" role="status">{tx("The AI service was unavailable, so the guided questions ran instead. Your profile was built from your answers; edit anything that is off.")}</p>}
+        <ProfileView p={profile} businessId={business.id} onSaved={async () => { await businessApi.profile(business.id).then(setProfile, () => undefined); }} />
+        <div className="actions"><button onClick={onContinue}>{tx("Create my experience")}</button><button className="secondary" onClick={start} disabled={busy}>{tx("Redo interview")}</button></div>
+        {error && <p role="alert" className="error">{error}</p>}
+      </>
+    );
   }
   if (!session) {
     return (<div className="card hero"><div className="card-head"><h3><Icon name="chat" />{tx("AI interview")}</h3></div><p className="lead">{tx("Answer a few short questions so the AI can learn your brand. It takes about 5 minutes.")}</p>{error && <p role="alert" className="error">{error}</p>}<button onClick={start} disabled={busy}>{busy ? tx("Starting...") : tx("Start interview")}</button></div>);
@@ -69,6 +155,7 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
     <div className="card">
       <div className="card-head"><h3><Icon name="chat" />{tx("AI interview")}</h3><span className="badge brand">{tx("{count} answered", { count: answered })}</span></div>
       <div className="progress" aria-hidden="true"><i style={{ width: `${Math.min(100, (answered / 6) * 100)}%` }} /></div>
+      {source === "scripted" && <p className="inline-notice">{tx("The AI service is unavailable, so the guided questions are running. Your answers are still saved.")}</p>}
       <div className="chat">{chat.map((c, i) => (<div key={i} className={c.role}><AiText text={c.content} /></div>))}{busy && <p className="assistant muted"><span className="typing" aria-label={tx("Thinking")}><i /><i /><i /></span></p>}</div>
       <form onSubmit={send} className="inline">
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={tx("Type your answer")} aria-label={tx("Your answer")} disabled={busy} />

@@ -3,7 +3,7 @@ import type { Business } from "@aou/shared";
 import { buildGraph } from "../../../src/modules/business/knowledge-graph.js";
 
 const profile = { summary: "s", audience: "students nearby", tone: ["warm"], valueProps: ["local roast"], competitors: ["Starbucks"], goals: ["more visits"], colors: [] };
-const biz: Business = { id: "b", ownerId: "o", name: "Cafe Luna", industry: "coffee shop", country: "EG", createdAt: "x", intake: { offerings: "latte, croissant", audience: "remote workers", tone: "warm, playful" } };
+const biz: Business = { id: "b", ownerId: "o", name: "Cafe Luna", industry: "coffee shop", country: "EG", createdAt: "x", autoPublish: false, intake: { offerings: "latte, croissant", audience: "remote workers", tone: "warm, playful" } };
 
 describe("buildGraph", () => {
   it("links the business to what it sells, targets, competes with and where it is", () => {

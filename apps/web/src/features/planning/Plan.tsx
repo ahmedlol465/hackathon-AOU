@@ -1,6 +1,6 @@
 import { planningApi } from "./planning.api";
 import { useState } from "react";
-import type { Business } from "@aou/shared";
+import type { Business, CalendarEntry, Post } from "@aou/shared";
 
 import type { BizData, Page } from "../../shared/model/workspace";
 import { useAction } from "../../shared/hooks/useAction";
@@ -8,7 +8,49 @@ import { Icon, Loading } from "../../shared/ui";
 import { Locked } from "../../shared/ui/Locked";
 import { t } from "../../shared/i18n";
 import { CalendarCard, nextMonday } from "./CalendarGrid";
-import { EntriesCard } from "./Entries";
+import { StrategyEditor } from "./StrategyEditor";
+import { DayDrawer } from "./DayDrawer";
+
+const mondayOf = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * How many posts each week of the plan holds. When the business has recorded results the
+ * pace came from them; without results it is the strategy's rate, and it says so instead of
+ * showing empty numbers.
+ */
+function PaceStrip({ entries, posts, base }: { entries: CalendarEntry[]; posts: Post[]; base: number }) {
+  const planned = new Map<string, number>();
+  for (const entry of entries) planned.set(mondayOf(entry.date), (planned.get(mondayOf(entry.date)) ?? 0) + 1);
+  const published = new Map<string, number>();
+  for (const post of posts) {
+    if (!post.publishedAt) continue;
+    const week = mondayOf(post.publishedAt.slice(0, 10));
+    published.set(week, (published.get(week) ?? 0) + 1);
+  }
+  const measured = posts.some((post) => post.status === "published");
+  return (
+    <section className="card pace-strip" aria-label={t("Weekly pace")}>
+      <div className="card-head">
+        <div><span className="eyebrow overline">{t("Weekly pace")}</span>
+          <p className="muted small">{measured ? t("Pace follows the results you recorded.") : t("Your strategy's plan of {n} a week, not measured results yet.", { n: base })}</p>
+        </div>
+      </div>
+      <ul>
+        {[...planned].sort(([a], [b]) => a.localeCompare(b)).map(([week, count]) => (
+          <li key={week}>
+            <span className="pace-week">{new Date(`${week}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" })}</span>
+            <strong>{t("{n} planned", { n: count })}</strong>
+            {published.get(week) ? <span className="muted small">{t("{n} published", { n: published.get(week)! })}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /** Shown when the strategy is approved but no calendar exists yet (or auto-planning failed). */
 function CalendarSetup({ planning, error, onPlan }: { planning: boolean; error: string | null; onPlan: (start: string, weeks: number) => Promise<void> }) {
@@ -38,6 +80,10 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
   const { busy, error, run } = useAction();
   const [planning, setPlanning] = useState(false);
   const [calError, setCalError] = useState<string | null>(null);
+  const [start, setStart] = useState(nextMonday());
+  const [weeks, setWeeks] = useState(4);
+  const [editingStrategy, setEditingStrategy] = useState(false);
+  const [day, setDay] = useState<string | null>(null);
 
   if (!d.loaded) return <Loading />;
   if (!d.profile) return <Locked d={d} need="profile" title="Your plan" go={go} />;
@@ -47,10 +93,10 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
 
   const generateStrategy = async () => { if (await run(() => planningApi.makeStrategy(business.id))) await refresh(); };
 
-  const planCalendar = async (start: string, weeks: number) => {
+  const planCalendar = async (startDate: string, length: number) => {
     setCalError(null);
     setPlanning(true);
-    try { await planningApi.makeCalendar(business.id, start, weeks); await refresh(); }
+    try { await planningApi.makeCalendar(business.id, startDate, length); await refresh(); }
     catch (e) { setCalError(e instanceof Error ? e.message : t("Could not plan the calendar")); }
     finally { setPlanning(false); }
   };
@@ -80,6 +126,8 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
     [t("Content pillars"), st.pillars.map((p) => p.name).join(", ")],
   ];
 
+  const approveCalendar = async () => { if (await run(() => planningApi.approveCalendar(business.id))) { await refresh(); go("studio"); } };
+
   return (
     <>
       <div className="page-title row">
@@ -104,8 +152,25 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
       {error && <p role="alert" className="error">{error}</p>}
       <div className="plan-grid">
         <div className="plan-cal">
+          {entries.length > 0 && <PaceStrip entries={entries} posts={d.posts} base={st.postsPerWeek} />}
           {entries.length > 0 ? (
-            <CalendarCard entries={entries} />
+            <CalendarCard
+              entries={entries}
+              onSelectDay={setDay}
+              actions={approved ? <span className="badge ok">{t("approved")}</span> : (
+                <>
+                  <button onClick={approveCalendar} disabled={busy || planning}>{t("Approve calendar")}</button>
+                  <details className="more cal-replan">
+                    <summary>{t("Regenerate")}</summary>
+                    <div className="inline">
+                      <label>{t("Start date")}<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+                      <label>{t("Weeks")}<select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select></label>
+                      <button className="secondary" onClick={() => void planCalendar(start, weeks)} disabled={busy || planning}>{t(planning ? "Planning..." : "Regenerate")}</button>
+                    </div>
+                  </details>
+                </>
+              )}
+            />
           ) : s.status === "approved" ? (
             <CalendarSetup planning={planning} error={calError} onPlan={planCalendar} />
           ) : (
@@ -119,10 +184,14 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
             </div>
           )}
         </div>
+        {editingStrategy && s.status === "draft" ? (
+          <StrategyEditor businessId={business.id} value={st} onSaved={async () => { setEditingStrategy(false); await refresh(); }} onCancel={() => setEditingStrategy(false)} />
+        ) : (
         <div className="card" data-testid="strategy">
           <div className="card-head">
             <h3><Icon name="target" /> {t("Strategy overview")}</h3>
             <span className={s.status === "approved" ? "badge ok" : "badge warn"}>{t(s.status)}</span>
+            {s.status === "draft" && <button className="link" onClick={() => setEditingStrategy(true)}>{t("Edit")}</button>}
           </div>
           <p className="lead">{st.positioning}</p>
           <ul className="check-list">
@@ -141,8 +210,9 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
             <div className="fact"><dt>{t("Posts per week")}</dt><dd>{st.postsPerWeek}</dd></div>
           </dl>
         </div>
+        )}
       </div>
-      {entries.length > 0 && <EntriesCard business={business} entries={entries} strategy={st} refresh={refresh} go={go} />}
+      {day && <DayDrawer businessId={business.id} date={day} entries={entries.filter((entry) => entry.date === day)} strategy={st} onClose={() => setDay(null)} onChanged={refresh} />}
     </>
   );
 }

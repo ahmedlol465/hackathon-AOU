@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AudienceEvidence, GenerationRun, Post } from "@aou/shared";
 
-export type PostPatch = Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "externalUrl">>;
+export type PostPatch = Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "publishAt" | "externalUrl" | "missedAt">>;
 export const LEASE_MS = 60_000;
 export interface GenerationRepository {
   createPostGeneration(input: { businessId: string; request: string; channel: string | null; publishAt: string | null; evidence: AudienceEvidence[] }): Promise<Post>;

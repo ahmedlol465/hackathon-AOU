@@ -25,6 +25,50 @@ describe("content studio page", () => {
     expect(go).not.toHaveBeenCalled();
   });
 
+  it("says when a post missed its scheduled time", () => {
+    studio({ posts: [post({ missedAt: "2026-12-07T00:00:00.000Z" })] });
+    expect(screen.getByText("Missed its scheduled time")).toBeInTheDocument();
+  });
+
+  it("starts a post from a planned idea and tells the API which idea it was", async () => {
+    const request = vi.spyOn(postsApi, "requestPost").mockResolvedValue(post());
+    studio({ calendar: [entry()], posts: [] });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Draft post: Meet the roaster" }));
+    expect(request).toHaveBeenCalledWith("biz-1", "Meet the roaster (Beans)", { channel: "instagram", entryId: "e1" });
+  });
+
+  it("stops offering an idea once it became a post", () => {
+    studio({ calendar: [entry({ usedByPostId: "post-1" })], posts: [] });
+    expect(screen.queryByRole("button", { name: "Draft post: Meet the roaster" })).not.toBeInTheDocument();
+  });
+
+  const seen = { slot: { date: "2026-12-09", channel: "instagram", pillar: "Beans", topic: "Quiet hours", entryId: "e1" }, judged: 2, pending: 1, summary: "Next open day in your plan: 2026-12-09 (Wednesday), instagram, \"Quiet hours\"." };
+
+  it("shows what the AI looked at, which day it would fill, and whether it waits", async () => {
+    vi.spyOn(postsApi, "observation").mockResolvedValue(seen);
+    studio({ calendar: [entry()], posts: [] });
+    expect(await screen.findByText(/Next open day in your plan/)).toBeInTheDocument();
+    expect(screen.getByText("2 posts judged after 24 hours")).toBeInTheDocument();
+    expect(screen.getByText("Waits for your approval")).toBeInTheDocument();
+  });
+
+  it("says it publishes on its own once the owner turned that on", async () => {
+    vi.spyOn(postsApi, "observation").mockResolvedValue(seen);
+    const refresh = vi.fn(async () => undefined);
+    const onOpenPost = vi.fn();
+    render(<Studio business={{ ...business, autoPublish: true }} d={data({ calendar: [entry()], posts: [] })} refresh={refresh} go={vi.fn()} selectedPostId={null} onOpenPost={onOpenPost} />);
+    expect(await screen.findByText("Publishes on its own")).toBeInTheDocument();
+  });
+
+  it("plans the next post from the observation and opens it", async () => {
+    vi.spyOn(postsApi, "observation").mockResolvedValue(seen);
+    const observed = vi.spyOn(postsApi, "observedPost").mockResolvedValue({ post: post({ id: "observed-1", status: "queued" }), observation: seen });
+    const { onOpenPost } = studio({ calendar: [entry()], posts: [] });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Plan the next post" }));
+    expect(observed).toHaveBeenCalledWith("biz-1");
+    expect(onOpenPost).toHaveBeenCalledWith("observed-1");
+  });
+
   it("explains the empty studio", () => {
     studio({ posts: [], calendar: [] });
     expect(screen.getByText("No content to show")).toBeInTheDocument();

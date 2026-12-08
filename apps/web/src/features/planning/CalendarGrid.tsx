@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { CalendarEntry } from "@aou/shared";
 import { Icon } from "../../shared/ui";
 import { locale, t } from "../../shared/i18n";
@@ -17,7 +17,10 @@ interface Month { y: number; m: number }
 const parseMonth = (iso: string): Month => ({ y: Number(iso.slice(0, 4)), m: Number(iso.slice(5, 7)) - 1 });
 const shift = (v: Month, by: number): Month => { const t = v.m + by; return { y: v.y + Math.floor(t / 12), m: ((t % 12) + 12) % 12 }; };
 
-function MonthGrid({ entries, view }: { entries: CalendarEntry[]; view: Month }) {
+/** The X on a planned idea that already became a post. */
+const UsedMark = () => <span className="cal-used" aria-hidden="true"><Icon name="close" size={10} /></span>;
+
+function MonthGrid({ entries, view, onSelectDay }: { entries: CalendarEntry[]; view: Month; onSelectDay?: (date: string) => void }) {
   const daysInMonth = new Date(Date.UTC(view.y, view.m + 1, 0)).getUTCDate();
   const offset = new Date(Date.UTC(view.y, view.m, 1)).getUTCDay();
   const prevDays = new Date(Date.UTC(view.y, view.m, 0)).getUTCDate();
@@ -38,11 +41,20 @@ function MonthGrid({ entries, view }: { entries: CalendarEntry[]; view: Month })
           else cell = { date: iso(view.y, view.m, day), num: day, out: false };
           const items = byDate.get(cell.date) ?? [];
           return (
-            <div key={i} className={`day${cell.out ? " out" : ""}`}>
+            <div
+              key={i}
+              className={`day${cell.out ? " out" : ""}${onSelectDay && !cell.out ? " selectable" : ""}`}
+              role={onSelectDay && !cell.out ? "button" : undefined}
+              tabIndex={onSelectDay && !cell.out ? 0 : undefined}
+              aria-label={onSelectDay && !cell.out ? `${cell.date}, ${items.length} planned` : undefined}
+              onClick={onSelectDay && !cell.out ? () => onSelectDay(cell.date) : undefined}
+              onKeyDown={onSelectDay && !cell.out ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectDay(cell.date); } } : undefined}
+            >
               <span className="day-num">{cell.num}</span>
               {items.map((e) => (
-                <span key={e.id} className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}`} title={`${e.topic} (${e.channel})`}>
+                <span key={e.id} className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}${e.usedByPostId ? " used" : ""}`} title={`${e.topic} (${e.channel})${e.usedByPostId ? ` - ${t("used in a post")}` : ""}`}>
                   {e.topic}
+                  {e.usedByPostId && <UsedMark />}
                 </span>
               ))}
             </div>
@@ -67,7 +79,7 @@ const WEEK_LABEL = (start: string) => {
 };
 const DAY_NAME = (iso: string) => toDate(iso).toLocaleString(locale(), { weekday: "short", timeZone: "UTC" });
 
-function WeekGrid({ entries, week }: { entries: CalendarEntry[]; week: string }) {
+function WeekGrid({ entries, week, onSelectDay }: { entries: CalendarEntry[]; week: string; onSelectDay?: (date: string) => void }) {
   const byDate = new Map<string, CalendarEntry[]>();
   for (const e of entries) byDate.set(e.date, [...(byDate.get(e.date) ?? []), e]);
   return (
@@ -77,11 +89,20 @@ function WeekGrid({ entries, week }: { entries: CalendarEntry[]; week: string })
           const date = toIso(new Date(toDate(week).getTime() + i * DAY_MS));
           const items = byDate.get(date) ?? [];
           return (
-            <div key={date} className="day week-day">
+            <div
+              key={date}
+              className={`day week-day${onSelectDay ? " selectable" : ""}`}
+              role={onSelectDay ? "button" : undefined}
+              tabIndex={onSelectDay ? 0 : undefined}
+              aria-label={onSelectDay ? `${date}, ${items.length} planned` : undefined}
+              onClick={onSelectDay ? () => onSelectDay(date) : undefined}
+              onKeyDown={onSelectDay ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectDay(date); } } : undefined}
+            >
               <span className="day-num">{DAY_NAME(date)} {Number(date.slice(8, 10))}</span>
               {items.map((e) => (
-                <span key={e.id} className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}`} title={`${e.topic} (${e.channel}, ${e.pillar})`}>
+                <span key={e.id} className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}${e.usedByPostId ? " used" : ""}`} title={`${e.topic} (${e.channel}, ${e.pillar})${e.usedByPostId ? ` - ${t("used in a post")}` : ""}`}>
                   {e.topic}
+                  {e.usedByPostId && <UsedMark />}
                 </span>
               ))}
             </div>
@@ -101,6 +122,7 @@ function ListView({ entries }: { entries: CalendarEntry[] }) {
           <span className="idea-date">{e.date}</span>
           <span className={`cal-pill ${chanClass(e.channel)}${e.status === "approved" ? "" : " draft"}`}>{e.channel}</span>
           <span className="plan-list-topic">{e.topic}<small className="muted"> {e.pillar}</small></span>
+          {e.usedByPostId && <span className="badge">{t("used in a post")}</span>}
           <span className={e.status === "approved" ? "badge ok" : "badge warn"}>{t(e.status === "approved" ? "Approved" : "Draft")}</span>
         </li>
       ))}
@@ -109,7 +131,7 @@ function ListView({ entries }: { entries: CalendarEntry[] }) {
 }
 
 /** Content calendar with month, week and list views. */
-export function CalendarCard({ entries }: { entries: CalendarEntry[] }) {
+export function CalendarCard({ entries, actions, onSelectDay }: { entries: CalendarEntry[]; actions?: ReactNode; onSelectDay?: (date: string) => void }) {
   const [tab, setTab] = useState<"month" | "week" | "list">("month");
   const [view, setView] = useState<Month>(() => parseMonth(entries[0]!.date));
   const [week, setWeek] = useState<string>(() => startOfWeek(entries[0]!.date));
@@ -125,14 +147,15 @@ export function CalendarCard({ entries }: { entries: CalendarEntry[] }) {
           <strong>{label}</strong>
           {tab !== "list" && <button className="icon-btn flip" onClick={next} aria-label={t(tab === "week" ? "Next week" : "Next month")}><Icon name="arrow" size={15} /></button>}
         </div>
+        {actions && <div className="cal-actions">{actions}</div>}
         <div className="seg" role="tablist" aria-label={t("Calendar view")}>
           {TABS.map(([key, name]) => (
             <button key={key} className={`seg-item${tab === key ? " active" : ""}`} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{t(name)}</button>
           ))}
         </div>
       </div>
-      {tab === "month" && <MonthGrid entries={entries} view={view} />}
-      {tab === "week" && <WeekGrid entries={entries} week={week} />}
+      {tab === "month" && <MonthGrid entries={entries} view={view} onSelectDay={onSelectDay} />}
+      {tab === "week" && <WeekGrid entries={entries} week={week} onSelectDay={onSelectDay} />}
       {tab === "list" && <ListView entries={entries} />}
     </div>
   );

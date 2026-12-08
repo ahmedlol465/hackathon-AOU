@@ -125,12 +125,24 @@ export class MemoryStore implements Store {
   async markEmailVerified(userId: string, at: string) { this.emailVerified.set(userId, at); }
   async getEmailVerifiedAt(userId: string) { return this.emailVerified.get(userId) ?? null; }
   async createBusiness(ownerId: string, input: BusinessInput) {
-    const b: Business = { ...input, id: randomUUID(), ownerId, createdAt: new Date().toISOString() };
+    const b: Business = { ...input, id: randomUUID(), ownerId, autoPublish: false, createdAt: new Date().toISOString() };
     this.businesses.push(b);
     return b;
   }
   async listBusinesses(ownerId: string) { return this.businesses.filter((b) => b.ownerId === ownerId); }
   async getBusiness(id: string) { return this.businesses.find((b) => b.id === id) ?? null; }
+  async setCountry(id: string, country: string) {
+    const b = this.businesses.find((x) => x.id === id);
+    if (!b) return null;
+    b.country = country;
+    return { ...b };
+  }
+  async setAutoPublish(id: string, enabled: boolean) {
+    const b = this.businesses.find((x) => x.id === id);
+    if (!b) return null;
+    b.autoPublish = enabled;
+    return { ...b };
+  }
   async createSession(businessId: string, transcript: ChatTurn[]) {
     const s: InterviewSession = { id: randomUUID(), businessId, status: "active", transcript };
     this.sessions.set(s.id, s);
@@ -166,21 +178,48 @@ export class MemoryStore implements Store {
     Object.assign(e, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
     return { ...e };
   }
+  async createEntry(businessId: string, entry: NewCalendarEntry, status: ApprovalStatus = "draft") {
+    const made: CalendarEntry = { ...entry, id: randomUUID(), businessId, status };
+    this.entries.push(made);
+    return { ...made };
+  }
+  async markEntryUsed(id: string, postId: string) {
+    const e = this.entries.find((x) => x.id === id);
+    if (!e) return null;
+    e.usedByPostId = postId;
+    return { ...e };
+  }
+  async deleteEntry(id: string) {
+    const before = this.entries.length;
+    this.entries = this.entries.filter((e) => e.id !== id);
+    return this.entries.length < before;
+  }
   async approveCalendar(businessId: string) {
     const mine = this.entries.filter((e) => e.businessId === businessId && e.status === "draft");
     mine.forEach((e) => { e.status = "approved"; });
     return mine.length;
   }
   async createPost(businessId: string, request: string, channel: string | null, publishAt: string | null = null) {
-    const p: Post = { id: randomUUID(), businessId, request, channel, status: "queued" as PostStatus, research: null, content: null, firstDraft: null, personaNotes: null, error: null, publishedAt: null, publishAt, externalUrl: null };
+    const p: Post = { id: randomUUID(), businessId, request, channel, status: "queued" as PostStatus, research: null, content: null, firstDraft: null, personaNotes: null, error: null, publishedAt: null, publishAt, externalUrl: null, missedAt: null };
     this.posts.push(p);
     return { ...p };
   }
   async getPost(id: string) { const p = this.posts.find((x) => x.id === id); return p ? structuredClone(p) : null; }
   async listPosts(businessId: string) { return this.posts.filter((p) => p.businessId === businessId).map((p) => structuredClone(p)); }
-  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "externalUrl">>) {
+  async updatePost(id: string, patch: Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "publishAt" | "externalUrl" | "missedAt">>) {
     const p = this.posts.find((x) => x.id === id);
     if (p) Object.assign(p, structuredClone(patch));
+  }
+  async closeMissedPosts(before: string, businessId: string | null) {
+    const limit = Date.parse(before);
+    let closed = 0;
+    for (const p of this.posts) {
+      if (businessId && p.businessId !== businessId) continue;
+      if (!p.publishAt || p.status === "published" || Date.parse(p.publishAt) > limit) continue;
+      Object.assign(p, { status: "draft_ready" as PostStatus, publishAt: null, missedAt: new Date().toISOString() });
+      closed += 1;
+    }
+    return closed;
   }
   async claimDuePosts(claim: PublishClaim) {
     const { claimId, now, limit = 20, maxAttempts = 3, claimTtlMs = 5 * 60_000 } = claim;

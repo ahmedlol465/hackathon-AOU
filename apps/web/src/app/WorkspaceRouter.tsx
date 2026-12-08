@@ -22,6 +22,6 @@ export function WorkspaceRouter({ page, business, d, refresh, go, name, signOut,
     case "studio": return <Studio business={business} d={d} refresh={refresh} go={go} selectedPostId={openPostId ?? null} onOpenPost={(id) => openPost?.(id)} />;
     case "media": return <Media d={d} refresh={refresh} go={go} />;
     case "analytics": return <Analytics business={business} />;
-    case "settings": return <Settings business={business} onRedo={() => go("business")} onSignOut={signOut} />;
+    case "settings": return <Settings business={business} refresh={refresh} onRedo={() => go("business")} onSignOut={signOut} />;
   }
 }

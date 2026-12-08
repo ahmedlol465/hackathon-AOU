@@ -53,6 +53,7 @@ export const businesses = pgTable("businesses", {
   country: text("country"),
   description: text("description"),
   intake: jsonb("intake"),
+  autoPublish: boolean("auto_publish").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 export const interviewSessions = pgTable("interview_sessions", {
@@ -82,6 +83,7 @@ export const calendarEntries = pgTable("calendar_entries", {
   pillar: text("pillar").notNull(),
   topic: text("topic").notNull(),
   status: text("status").notNull().default("draft"),
+  usedByPostId: uuid("used_by_post_id"),
 });
 
 export const posts = pgTable("posts", {
@@ -97,6 +99,7 @@ export const posts = pgTable("posts", {
   error: text("error"),
   publishedAt: timestamp("published_at", { withTimezone: true }),
   publishAt: timestamp("publish_at", { withTimezone: true }),
+  missedAt: timestamp("missed_at", { withTimezone: true }),
   publishAttempts: integer("publish_attempts").notNull().default(0),
   publishClaimedAt: timestamp("publish_claimed_at", { withTimezone: true }),
   publishClaimedBy: text("publish_claimed_by"),

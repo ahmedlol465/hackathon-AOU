@@ -5,6 +5,7 @@ const PATHS: Record<string, string> = {
   logo: "M4 19V5h4l4 8 4-8h4v14M4 5l8 14 8-14",
   grid: "M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z",
   plus: "M12 5v14M5 12h14",
+  close: "M6 6l12 12M18 6L6 18",
   check: "M5 12.5l4.5 4.5L19 7.5",
   out: "M15 4h4a1 1 0 011 1v14a1 1 0 01-1 1h-4M10 16l-4-4 4-4M6 12h10",
   arrow: "M5 12h14M13 6l6 6-6 6",

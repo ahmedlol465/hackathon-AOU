@@ -53,18 +53,46 @@ export function Channels({ businessId }: { businessId: string }) {
   });
 
   const page = integrations?.facebook;
+  const instagram = integrations?.instagram;
+  // One row per channel, in the same shape as the publishing card: mark, name, state, one action.
+  const rows = [
+    {
+      key: "facebook", initial: "F", connected: !!page, note: null,
+      name: page ? t("Facebook Page {name}", { name: page.pageName }) : t("Facebook Page"),
+      action: page ? t("Reconnect Facebook") : t("Connect Facebook"),
+    },
+    {
+      key: "instagram", initial: "I", connected: !!instagram,
+      note: t("Instagram connects through your Facebook page."),
+      name: instagram ? t("Instagram {handle}", { handle: `@${instagram.igUsername}` }) : t("Instagram"),
+      action: instagram ? t("Reconnect through Facebook") : t("Connect through Facebook"),
+    },
+    {
+      key: "linkedin", initial: "L", connected: false,
+      note: t("LinkedIn is not part of publishing yet. Nothing is sent to it."),
+      name: t("LinkedIn"), action: null,
+    },
+  ];
   return (
     <div className="card settings-wide" id="channels">
       <div className="card-head"><div><span className="eyebrow overline">04 / {t("Channels")}</span><h3><Icon name="link" /> {t("Channels")}</h3></div></div>
-      <dl className="facts">
-        <div className="fact"><dt>{t("Facebook Page")}</dt><dd>{page ? page.pageName : t("Not connected")}</dd></div>
-        <div className="fact"><dt>{t("Instagram")}</dt><dd>{integrations?.instagram ? `@${integrations.instagram.igUsername}` : t("Not connected")}</dd></div>
-      </dl>
-      <p className="muted note">
-        {t(page
-          ? "Approved posts publish to this page, and to its Instagram account when one is linked."
-          : "Connect your Facebook page once. Approved posts then publish to it, and to its Instagram account if you have one.")}
-      </p>
+      <ul className="channel-rows">
+        {rows.map((row, index) => (
+          <li key={row.key} className="channel-row channel-row-action" style={{ "--i": index } as React.CSSProperties}>
+            <span className="channel-icon" aria-hidden="true">{row.initial}</span>
+            <div className="channel-main">
+              <span className="channel-name">{row.name}</span>
+              {row.note && <span className="muted small">{row.note}</span>}
+            </div>
+            <span className={row.connected ? "badge ok" : "badge warn"}>{row.connected ? t("Connected") : t("Not connected")}</span>
+            {row.action
+              ? <button className="secondary channel-action" disabled={busy} onClick={connect}>{row.action}</button>
+              : <button className="secondary channel-action" disabled>{t("Not available yet")}</button>}
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">{t("Approved posts publish to the page you connect, and to its Instagram account when one is linked.")}</p>
+      {page && <button className="link" disabled={busy} onClick={disconnect}>{t("Disconnect Facebook page")}</button>}
       {notice && <p role="status" className="muted">{t(notice)}</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {pages.length > 0 && (
@@ -77,10 +105,6 @@ export function Channels({ businessId }: { businessId: string }) {
           ))}
         </ul>
       )}
-      <div className="actions">
-        <button disabled={busy} onClick={connect}>{t(busy ? "Opening Facebook..." : page ? "Reconnect Facebook" : "Connect Facebook")}</button>
-        {page && <button className="secondary" disabled={busy} onClick={disconnect}>{t("Disconnect")}</button>}
-      </div>
     </div>
   );
 }

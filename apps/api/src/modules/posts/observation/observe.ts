@@ -91,7 +91,7 @@ export function observe(input: { calendar: CalendarEntry[]; recorded: Recorded[]
     observation: `Recorded in this app: "${post.content?.headline ?? post.request}" on ${post.channel ?? "the default channel"}, published ${post.publishedAt!.slice(0, 10)} (${dayName(post.publishedAt!.slice(0, 10))}). Reach ${metrics.reach}, likes ${metrics.likes}, comments ${metrics.comments}, shares ${metrics.shares}.${metrics.notes ? ` Owner note: ${metrics.notes}.` : ""}`,
   }));
   const pendingNote = pending.length
-    ? ` ${pending.length} post(s) published in the last day are not judged yet; their results are left out.`
+    ? ` ${pending.length} ${pending.length === 1 ? "post" : "posts"} published in the last day ${pending.length === 1 ? "is" : "are"} not judged yet; ${pending.length === 1 ? "its result is" : "their results are"} left out.`
     : "";
   const summary = slot.entryId
     ? `Next open day in your plan: ${slot.date} (${dayName(slot.date)}), ${slot.channel}, "${slot.topic}".`

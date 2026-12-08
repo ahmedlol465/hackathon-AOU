@@ -97,3 +97,16 @@ label{display:block;font-size:12px;font-weight:600;margin-block:12px 5px}input,t
 .state-line .state.shown{opacity:1}
 .switch.pending{background:#b9bfa6}
 .switch.pending .switch-knob{transform:translateX(10px);opacity:.8}
+
+/* Publishing card motion: the switch settles like a switch, the confirmation opens, the
+   channels arrive, and the toast lands. All of it only when the reader allows motion. */
+@media (prefers-reduced-motion: no-preference){
+  .switch{transition:background .2s ease}
+  .switch-knob{transition:transform .34s cubic-bezier(.34,1.56,.64,1),opacity .2s ease}
+  .state-line .state{transition:opacity .18s ease}
+  .toast{animation:toast-in .35s ease-out both}
+  .auto-publish .confirm{animation:confirm-in .18s ease-out both}
+  .channel-row{animation:channel-in .24s ease-out both;animation-delay:calc(var(--i,0) * 60ms)}
+}
+@keyframes confirm-in{from{opacity:0;max-height:0;transform:translateY(-4px)}to{opacity:1;max-height:420px;transform:none}}
+@keyframes channel-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}

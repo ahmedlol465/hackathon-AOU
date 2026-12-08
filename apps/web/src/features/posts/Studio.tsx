@@ -19,7 +19,10 @@ export function Studio({ business, d, refresh, go, selectedPostId, onOpenPost }:
   useEffect(() => {
     if (!approved) return;
     let off = false;
-    void postsApi.observation(business.id).then((next) => { if (!off) setSeen(next); }).catch(() => undefined);
+    void Promise.resolve()
+      .then(() => postsApi.observation(business.id))
+      .then((next) => { if (!off) setSeen(next); })
+      .catch(() => undefined);
     return () => { off = true; };
   }, [business.id, approved, d.calendar.length, d.posts.length]);
   if (!d.loaded) return <Loading />;

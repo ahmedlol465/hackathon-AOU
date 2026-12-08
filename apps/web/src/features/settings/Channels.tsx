@@ -54,7 +54,7 @@ export function Channels({ businessId }: { businessId: string }) {
 
   const page = integrations?.facebook;
   return (
-    <div className="card" id="channels">
+    <div className="card settings-wide" id="channels">
       <div className="card-head"><div><span className="eyebrow overline">04 / {t("Channels")}</span><h3><Icon name="link" /> {t("Channels")}</h3></div></div>
       <dl className="facts">
         <div className="fact"><dt>{t("Facebook Page")}</dt><dd>{page ? page.pageName : t("Not connected")}</dd></div>

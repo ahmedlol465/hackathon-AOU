@@ -27,7 +27,9 @@ export function CountryEditor({ business, onSaved }: { business: Business; onSav
           {COUNTRY_CODES.map((option) => <option key={option} value={option}>{countryName(option)}</option>)}
         </select>
       </label>
-      <button className="secondary" onClick={save} disabled={busy || !code}>{t(busy ? "Saving..." : "Save country")}</button>
+      {code !== (business.country ?? "") && (
+        <button className="secondary" onClick={save} disabled={busy || !code}>{t(busy ? "Saving..." : "Save country")}</button>
+      )}
       {saved && <span role="status" className="muted small">{t("Country saved.")}</span>}
       {error && <p role="alert" className="error">{error}</p>}
     </div>

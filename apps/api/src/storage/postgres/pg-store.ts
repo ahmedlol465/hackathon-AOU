@@ -20,6 +20,7 @@ const toBiz = (r: BizRow): Business => ({
   ...(r.country ? { country: r.country } : {}),
   ...(r.description ? { description: r.description } : {}),
   ...(r.intake ? { intake: r.intake as Business["intake"] } : {}),
+  autoPublish: r.autoPublish,
   createdAt: r.createdAt.toISOString(),
 });
 const toSession = (r: typeof interviewSessions.$inferSelect): InterviewSession => ({
@@ -220,6 +221,10 @@ export class PgStore implements Store {
   }
   async listBusinesses(ownerId: string) {
     return (await this.db.select().from(businesses).where(eq(businesses.ownerId, ownerId))).map(toBiz);
+  }
+  async setAutoPublish(id: string, enabled: boolean) {
+    const [r] = await this.db.update(businesses).set({ autoPublish: enabled }).where(eq(businesses.id, id)).returning();
+    return r ? toBiz(r) : null;
   }
   async getBusiness(id: string) {
     const r = (await this.db.select().from(businesses).where(eq(businesses.id, id)))[0];

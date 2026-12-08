@@ -53,6 +53,7 @@ export const businesses = pgTable("businesses", {
   country: text("country"),
   description: text("description"),
   intake: jsonb("intake"),
+  autoPublish: boolean("auto_publish").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 export const interviewSessions = pgTable("interview_sessions", {

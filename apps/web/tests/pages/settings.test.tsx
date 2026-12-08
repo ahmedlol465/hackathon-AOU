@@ -6,11 +6,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Settings } from "../../src/features/settings/Settings";
 import { setUser } from "../../src/shared/auth/session";
 import { business } from "../support/fixtures";
+import { settingsApi } from "../../src/features/settings/settings.api";
 
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 describe("settings page", () => {
+  it("keeps automatic publishing off until the owner turns it on", async () => {
+    const saved = vi.spyOn(settingsApi, "setAutoPublish").mockResolvedValue({ autoPublish: true });
+    render(<Settings business={business} onRedo={vi.fn()} onSignOut={vi.fn()} />);
+    const toggle = screen.getByRole("switch");
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText("Every post waits for your approval")).toBeInTheDocument();
+    await userEvent.setup().click(toggle);
+    expect(saved).toHaveBeenCalledWith("biz-1", true);
+    expect(await screen.findByText("The AI publishes the posts it plans")).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
   it("shows the business and the signed-in account, and wires both actions", async () => {
     setUser({ name: "Ann Lee", email: "ann@example.com" });
     const onRedo = vi.fn();

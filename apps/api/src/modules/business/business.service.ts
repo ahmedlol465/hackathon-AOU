@@ -71,6 +71,13 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
       return profile;
     },
     /** The owner correcting what the interview produced, before the strategy is built from it. */
+    /** The owner's own switch: nothing publishes without approval until this is on. */
+    async setAutoPublish(ownerId: string, businessId: string, enabled: boolean) {
+      const business = await ownedBusiness(repository, ownerId, businessId);
+      const saved = await repository.setAutoPublish(business.id, enabled);
+      if (!saved) throw new AppError(404, "not_found");
+      return { autoPublish: saved.autoPublish };
+    },
     async updateProfile(ownerId: string, businessId: string, profile: BrandProfile) {
       const business = await ownedBusiness(repository, ownerId, businessId);
       if ((await repository.getStrategy(businessId))?.status === "approved") throw new AppError(409, "strategy_approved");

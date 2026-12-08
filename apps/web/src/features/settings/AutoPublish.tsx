@@ -99,15 +99,17 @@ export function AutoPublish({ business, onSetCountry, onManageConnections }: { b
         </div>
       </div>
       {confirming && (
-        <div
-          className="confirm" role="alertdialog" aria-labelledby="auto-publish-confirm-title"
-          onKeyDown={(event) => { if (event.key === "Escape" && !busy) setConfirming(false); }}
-        >
-          <p id="auto-publish-confirm-title"><strong>{t("Turn on automatic publishing?")}</strong></p>
-          <p className="muted small">{t("Posts the AI plans will go out to your connected channels without your review. You can switch this off again whenever you like; posts already scheduled keep their time.")}</p>
-          <div className="actions">
-            <button ref={confirmRef} onClick={confirmOn} disabled={busy}>{t(busy ? "Turning on..." : "Turn on automatic publishing")}</button>
-            <button className="secondary" onClick={() => setConfirming(false)} disabled={busy}>{t("Keep waiting for my review")}</button>
+        <div className="confirm-wrap">
+          <div
+            className="confirm" role="alertdialog" aria-labelledby="auto-publish-confirm-title"
+            onKeyDown={(event) => { if (event.key === "Escape" && !busy) setConfirming(false); }}
+          >
+            <p id="auto-publish-confirm-title"><strong>{t("Turn on automatic publishing?")}</strong></p>
+            <p className="muted small">{t("Posts the AI plans will go out to your connected channels without your review. You can switch this off again whenever you like; posts already scheduled keep their time.")}</p>
+            <div className="actions">
+              <button ref={confirmRef} onClick={confirmOn} disabled={busy}>{t(busy ? "Turning on..." : "Turn on automatic publishing")}</button>
+              <button className="secondary" onClick={() => setConfirming(false)} disabled={busy}>{t("Keep waiting for my review")}</button>
+            </div>
           </div>
         </div>
       )}

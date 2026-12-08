@@ -1,0 +1,4 @@
+.publish-schedule{border:0;padding:0;margin:0;min-width:0}
+.publish-schedule legend{font-size:12px;font-weight:600;padding:0}
+.publish-schedule-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:700px){.publish-schedule-fields{grid-template-columns:1fr}}

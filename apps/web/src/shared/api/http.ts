@@ -13,6 +13,8 @@ const MESSAGES: Record<string, string> = {
   llm_not_configured: "The AI service is not configured yet. Please contact your administrator.",
   llm_failed: "The AI model did not answer. Try again in a moment.",
   image_failed: "Image generation failed. Try again later.",
+  publish_time_too_soon: "Schedule at least 30 minutes from now.",
+  profile_locked: "Profile editing is available before your marketing strategy is created.",
   interview_required: "Finish the interview first.",
   strategy_not_approved: "Approve the strategy first.",
   strategy_approved: "The strategy is already approved.",

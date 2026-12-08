@@ -1,0 +1,16 @@
+.interview-panel{min-width:0}
+.profile-editor-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 20px;margin-block:20px}.profile-editor-fields>.wide{grid-column:1/-1}.profile-editor h2{font-size:24px}.profile-editor-fields p{margin-block:4px}.profile-editor .actions{margin-block-start:20px}
+@media(max-width:600px){.profile-editor-fields{grid-template-columns:1fr}}
+.interview-feedback{display:flex;align-items:flex-start;gap:16px;padding:22px;border:1px solid var(--line);border-inline-start:3px solid var(--accent);background:var(--accent-soft);border-radius:var(--r-md);margin-block:0 18px}
+.interview-feedback h2,.interview-feedback h3{margin:0 0 8px;font-family:var(--sans);font-size:20px;line-height:1.5}
+.interview-feedback p{margin:0 0 10px;color:var(--ink-2);line-height:1.8;max-width:65ch}
+.interview-feedback.completed{background:var(--ok-soft)}
+.interview-check{display:grid;place-items:center;flex:none;inline-size:36px;block-size:36px;border-radius:50%;background:var(--lime);color:var(--accent)}
+.interview-spinner{flex:none;inline-size:28px;block-size:28px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;margin-block-start:4px;animation:interview-spin 1s linear infinite}
+.interview-next-step{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-block:16px 24px}
+.interview-next-step p{margin:0;color:var(--muted);font-size:13px}
+.interview-mode-note{padding:14px 16px;border-inline-start:3px solid var(--warn-t);background:var(--warn-soft);color:var(--ink);line-height:1.8;margin-block:0 18px}
+.interview-question-progress{font-size:12px;color:var(--muted);margin-block:10px 8px}
+@keyframes interview-spin{to{transform:rotate(360deg)}}
+@media(max-width:600px){.interview-feedback{padding:16px;gap:12px}.interview-feedback h2,.interview-feedback h3{font-size:18px}.interview-next-step .actions{width:100%}.interview-next-step .actions button:first-child{flex:1}}
+@media(prefers-reduced-motion:reduce){.interview-spinner{animation:none}}

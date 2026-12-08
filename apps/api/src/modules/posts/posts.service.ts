@@ -1,4 +1,4 @@
-import { postAllows, type AudienceEvidence, type PostContent } from "@aou/shared";
+import { postAllows, validPublishTime, type AudienceEvidence, type PostContent } from "@aou/shared";
 import { ownedBusiness, ownedPost } from "../../core/access.js";
 import { AppError } from "../../core/errors.js";
 import type { PostQueue } from "../../jobs/post-queue.js";
@@ -11,6 +11,7 @@ export function createPostsService(repository: PostsRepository, queue: PostQueue
   return {
     async request(ownerId: string, businessId: string, data: { request: string; channel?: string; publishAt?: string; evidence: AudienceEvidence[] }) {
       const business = await ownedBusiness(repository, ownerId, businessId);
+      if (data.publishAt && !validPublishTime(data.publishAt)) throw new AppError(400, "publish_time_too_soon");
       const strategy = await repository.getStrategy(business.id);
       if (strategy?.status !== "approved" || !await repository.getProfile(business.id)) throw new AppError(409, "strategy_not_approved");
       const wanted = data.channel?.toLowerCase();

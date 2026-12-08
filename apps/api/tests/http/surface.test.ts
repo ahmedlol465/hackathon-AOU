@@ -29,6 +29,7 @@ const SURFACE = [
   "POST /businesses/:id/interview",
   "POST /interviews/:sid/answer",
   "GET /businesses/:id/profile",
+  "PATCH /businesses/:id/profile",
   "GET /businesses/:id/graph",
   "POST /businesses/:id/strategy",
   "GET /businesses/:id/strategy",
@@ -167,6 +168,11 @@ describe("http surface", () => {
     const graph = await call.get(`/businesses/${bizId}/graph`).set(auth(token));
     expect(graph.status).toBe(200);
     expect(graph.body.nodes[0]).toMatchObject({ type: "business" });
+
+    const corrected = await call.patch(`/businesses/${bizId}/profile`).set(auth(token)).send({ ...profile, audience: "Students and local families" });
+    expect(corrected.status).toBe(200);
+    expect(corrected.body).toMatchObject({ audience: "Students and local families", editedByOwner: true });
+    expect((await call.get(`/businesses/${bizId}/profile`).set(auth(token))).body.audience).toBe("Students and local families");
 
     // strategy and calendar
     expect((await call.post(`/businesses/${bizId}/strategy`).set(auth(token))).status).toBe(201);

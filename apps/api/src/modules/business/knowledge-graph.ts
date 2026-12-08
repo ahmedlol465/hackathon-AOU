@@ -30,10 +30,10 @@ export function buildGraph(b: Business, profile: BrandProfile): BusinessGraph {
 
   const root = node("business", b.name);
   link(root, "product", [...split(b.intake?.offerings), ...split(b.industry)], "sells");
-  link(root, "audience", [...split(b.intake?.audience), ...(profile.audience ? [profile.audience.slice(0, 80)] : [])], "targets");
+  link(root, "audience", [...(profile.editedByOwner ? [] : split(b.intake?.audience)), ...(profile.audience ? [profile.audience.slice(0, 80)] : [])], "targets");
   link(root, "competitor", profile.competitors, "competes with");
   link(root, "goal", profile.goals, "aims for");
-  link(root, "tone", [...split(b.intake?.tone), ...profile.tone], "speaks in");
+  link(root, "tone", [...(profile.editedByOwner ? [] : split(b.intake?.tone)), ...profile.tone], "speaks in");
   link(root, "value", profile.valueProps, "stands for");
   const place = countryName(b.country);
   if (place) link(root, "location", [place], "located in");

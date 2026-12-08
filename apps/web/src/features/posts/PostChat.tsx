@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { audienceEvidence, postRequest, type AudienceEvidence, type Business, type Post } from "@aou/shared";
+import { audienceEvidence, postRequest, validPublishTime, type AudienceEvidence, type Business, type Post } from "@aou/shared";
+import { PublishSchedule, localScheduleValue } from "./PublishSchedule";
 import { postsApi } from "./posts.api";
 import { useI18n } from "../../shared/i18n";
 import { useAction } from "../../shared/hooks/useAction";
@@ -33,8 +34,10 @@ export function PostChat({ business, channels, onCreated }: { business: Business
   };
   const submit = async (event: FormEvent) => {
     event.preventDefault(); if (submitting.current) return;
+    if (brief.scheduled && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(brief.scheduled)) { setValidation("Select both a publishing date and a time."); return; }
     const date = brief.scheduled ? new Date(brief.scheduled) : null;
-    if (date && (!Number.isFinite(+date) || +date <= Date.now())) { setValidation("Choose a future date and time."); return; }
+    if (date && (!Number.isFinite(+date) || localScheduleValue(date) !== brief.scheduled)) { setValidation("Select a valid publishing date and time in your timezone."); return; }
+    if (date && !validPublishTime(date.toISOString())) { setValidation("Schedule at least 30 minutes from now."); return; }
     const parsed = postRequest.safeParse({ request: brief.request, channel: brief.channel, publishAt: date?.toISOString(), evidence: brief.evidence });
     if (!parsed.success || !channels.includes(brief.channel)) { setValidation("Write a brief of at least 3 characters and choose a platform from your strategy."); return; }
     setValidation(""); submitting.current = true;
@@ -45,7 +48,7 @@ export function PostChat({ business, channels, onCreated }: { business: Business
     <div className="section-heading"><div><span className="eyebrow">01 / {tx("The request")}</span><h2>{tx("What do you want to communicate?")}</h2></div><span className="badge">{tx("Your strategy is the context")}</span></div>
     <p className="muted">{tx("Describe the goal, offer or idea. Your AI team will write the caption and refine it through three audience review rounds.")}</p>
     <label htmlFor="content-brief">{tx("Content brief")}</label><textarea id="content-brief" aria-label={tx("Content brief")} dir="auto" rows={6} maxLength={1000} value={brief.request} onChange={event => change("request", event.target.value)} placeholder={tx("e.g. Introduce our winter coffee offer to university students in Egypt. Keep it warm and practical.")} disabled={busy} required minLength={3} />
-    <div className="brief-meta"><label>{tx("Target platform")}<select aria-label={tx("Target platform")} value={brief.channel} onChange={event => change("channel", event.target.value)} disabled={busy} required>{channels.map(channel => <option key={channel} value={channel}>{tx(channel)}</option>)}</select></label><label>{tx("Preferred publishing time (optional)")}<input type="datetime-local" dir="ltr" aria-label={tx("Publish date and time")} value={brief.scheduled} onChange={event => change("scheduled", event.target.value)} disabled={busy} min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000 + 60000).toISOString().slice(0, 16)} /></label></div>
+    <div className="brief-meta"><label>{tx("Target platform")}<select aria-label={tx("Target platform")} value={brief.channel} onChange={event => change("channel", event.target.value)} disabled={busy} required>{channels.map(channel => <option key={channel} value={channel}>{tx(channel)}</option>)}</select></label><PublishSchedule value={brief.scheduled} onChange={value => change("scheduled", value)} disabled={busy} /></div>
     {brief.scheduled && <p className="inline-notice">{tx("The selected time is a reminder. Publishing still requires a manual action.")}</p>}
     <section className="brief-evidence"><div className="evidence-heading"><div><strong>{tx("Give your brief a source of truth.")}</strong><p className="muted small">{tx("Optional links and observations help distinguish evidence from assumptions.")}</p></div><button type="button" className="secondary" aria-expanded={showEvidence} aria-controls={evidenceId} onClick={() => setShowEvidence(value => !value)}><Icon name="plus" size={14} />{showEvidence ? tx("Hide source form") : tx("Add sources")}</button></div>
       {brief.evidence.length > 0 && <p className="badge ok">{tx("{count} sources added", { count: brief.evidence.length })}</p>}

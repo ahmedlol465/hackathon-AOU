@@ -83,7 +83,7 @@ describe("business onboarding page", () => {
     expect(answer).toHaveBeenCalledWith("s1", "specialty coffee and pastries");
     expect(await screen.findByTestId("profile")).toHaveTextContent("Cozy neighbourhood cafe");
     expect(refresh).toHaveBeenCalled();
-    await u.click(screen.getByRole("button", { name: "Create my experience" }));
+    await u.click(screen.getByRole("button", { name: "Continue to marketing plan" }));
     expect(go).toHaveBeenCalledWith("creating");
   });
 

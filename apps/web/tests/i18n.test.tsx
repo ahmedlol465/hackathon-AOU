@@ -70,7 +70,7 @@ describe("Arabic UI", () => {
       for (const name of readdirSync(dir)) {
         const full = join(dir, name);
         if (statSync(full).isDirectory()) walk(full);
-        else if (/\.tsx?$/.test(name) && !full.includes("/shared/i18n/")) files.push(full);
+        else if (/\.tsx?$/.test(name) && !full.replaceAll("\\", "/").includes("/shared/i18n/")) files.push(full);
       }
     };
     walk(root);
@@ -78,7 +78,7 @@ describe("Arabic UI", () => {
     const keys = new Set<string>();
     for (const file of files) {
       const source = readFileSync(file, "utf8");
-      for (const match of source.matchAll(/\bt\(\s*"((?:[^"\\]|\\.)*)"/g)) keys.add(match[1]!);
+      for (const match of source.matchAll(/\b(?:t|tx|translate)\(\s*"((?:[^"\\]|\\.)*)"/g)) keys.add(match[1]!);
     }
 
     expect(keys.size).toBeGreaterThan(100);

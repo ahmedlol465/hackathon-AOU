@@ -20,4 +20,6 @@ export interface AppContext {
   mailer: Mailer;
   /** Facebook OAuth client, or null when the app has no Meta credentials. */
   meta: MetaClient | null;
+  /** Runs the generation recovery pass and the scheduled-publishing sweep once, for the host's cron job. */
+  maintenance?: () => Promise<void>;
 }

@@ -90,9 +90,10 @@ export async function createRuntime(role: RuntimeRole = "embedded") {
     const publishing = publishingServiceFor({ store, blobs, publishers, config });
 
     // Scheduled publishing belongs to the HTTP role: the worker stays focused on generation.
+    let sweep = async () => {};
     if (role !== "worker") {
       let sweeping = false;
-      const sweep = async () => {
+      sweep = async () => {
         if (stopped || sweeping) return;
         sweeping = true;
         try {
@@ -112,6 +113,8 @@ export async function createRuntime(role: RuntimeRole = "embedded") {
       store, config, llm, queue, images, blobs, publishers,
       mailer: createMailer(config.smtp),
       meta: metaClientFromEnv(process.env, config.publicMediaBaseUrl ? `${config.publicMediaBaseUrl}/integrations/meta/callback` : undefined),
+      // Hosts that run no worker and sleep between requests call this from a cron job.
+      maintenance: async () => { await recover(); await sweep(); },
     };
     return { context, close };
   } catch (e) { await close(); throw e; }

@@ -22,7 +22,8 @@
     "demo:api": "tsx apps/api/src/demo.ts",
     "evaluate:audience": "tsx scripts/evaluate-audience.ts",
     "dev:worker": "npm run dev:worker -w @aou/api",
-    "start:worker": "npm run start:worker -w @aou/api"
+    "start:worker": "npm run start:worker -w @aou/api",
+    "start": "node apps/api/dist/serve.js"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

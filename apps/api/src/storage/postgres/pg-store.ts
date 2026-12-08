@@ -222,6 +222,10 @@ export class PgStore implements Store {
   async listBusinesses(ownerId: string) {
     return (await this.db.select().from(businesses).where(eq(businesses.ownerId, ownerId))).map(toBiz);
   }
+  async setCountry(id: string, country: string) {
+    const [r] = await this.db.update(businesses).set({ country }).where(eq(businesses.id, id)).returning();
+    return r ? toBiz(r) : null;
+  }
   async setAutoPublish(id: string, enabled: boolean) {
     const [r] = await this.db.update(businesses).set({ autoPublish: enabled }).where(eq(businesses.id, id)).returning();
     return r ? toBiz(r) : null;

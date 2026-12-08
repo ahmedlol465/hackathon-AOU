@@ -38,6 +38,7 @@ const SURFACE = [
   "POST /businesses/:id/calendar",
   "GET /businesses/:id/calendar",
   "PUT /businesses/:id/auto-publish",
+  "PUT /businesses/:id/country",
   "GET /businesses/:id/posts/observation",
   "POST /businesses/:id/posts/observed",
   "PATCH /calendar/:entryId",

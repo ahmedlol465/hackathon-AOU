@@ -18,6 +18,16 @@ async function setup() {
   return { app, a, b, biz };
 }
 
+describe("workspace country", () => {
+  it("is set by the owner and rejects an unknown code", async () => {
+    const { app, a, b, biz } = await setup();
+    expect((await request(app).put(`/businesses/${biz.id}/country`).set(a).send({ country: "EG" })).body).toEqual({ country: "EG" });
+    expect((await request(app).get("/businesses").set(a)).body[0].country).toBe("EG");
+    expect((await request(app).put(`/businesses/${biz.id}/country`).set(b).send({ country: "EG" })).body.error).toBe("not_found");
+    expect((await request(app).put(`/businesses/${biz.id}/country`).set(a).send({ country: "ZZ" })).status).toBe(400);
+  });
+});
+
 describe("automatic publishing", () => {
   it("stays off until the owner turns it on, and only the owner can", async () => {
     const { app, a, b, biz } = await setup();

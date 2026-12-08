@@ -78,6 +78,13 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
       if (!saved) throw new AppError(404, "not_found");
       return { autoPublish: saved.autoPublish };
     },
+    /** The workspace country the plan and its language follow; the owner sets it. */
+    async setCountry(ownerId: string, businessId: string, country: string) {
+      const business = await ownedBusiness(repository, ownerId, businessId);
+      const saved = await repository.setCountry(business.id, country);
+      if (!saved) throw new AppError(404, "not_found");
+      return { country: saved.country };
+    },
     async updateProfile(ownerId: string, businessId: string, profile: BrandProfile) {
       const business = await ownedBusiness(repository, ownerId, businessId);
       if ((await repository.getStrategy(businessId))?.status === "approved") throw new AppError(409, "strategy_approved");

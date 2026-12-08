@@ -14,15 +14,47 @@ const isProfileCall = (m: LlmMessage[]) => m[0]?.content.startsWith("Return ONLY
 const llm = () => { let n = 0; return new MockProvider((m) => (isProfileCall(m) ? `Here: ${profileJson}` : `question ${++n}`)); };
 
 async function setup(provider = llm()) {
-  const app = createApp({ store: new MemoryStore(), config: cfg, llm: provider, queue: new InlineQueue(), images: new MockImageProvider() });
+  const store = new MemoryStore();
+  const app = createApp({ store, config: cfg, llm: provider, queue: new InlineQueue(), images: new MockImageProvider() });
   const reg = (e: string) => request(app).post("/auth/register").send({ email: e, password: "password123", name: "N" });
   const t1 = (await reg("a@x.com")).body.token as string;
   const t2 = (await reg("b@x.com")).body.token as string;
   const biz = (await request(app).post("/businesses").set("authorization", `Bearer ${t1}`).send({ country: "EG", description: "A neighbourhood business serving local customers.", name: "Cafe", industry: "food" })).body;
-  return { app, t1, t2, biz, provider };
+  return { app, t1, t2, biz, provider, store };
 }
 
 describe("interview", () => {
+  it("lets an owner correct the profile and rebuilds the graph without another model call", async () => {
+    const { app, t1, t2, store, provider } = await setup();
+    const auth = { authorization: `Bearer ${t1}` };
+    const biz = (await request(app).post("/businesses").set(auth).send({ name: "Luna", industry: "coffee", country: "EG", description: "Coffee for customers in the neighbourhood.", intake: { audience: "Students", tone: "Formal" } })).body;
+    await store.saveProfile(biz.id, { ...JSON.parse(profileJson), source: "guided" });
+    const patch = { summary: "Owner corrected summary", audience: "Nearby office workers", tone: ["Friendly"], valueProps: ["Fast pickup"], competitors: [], goals: ["More morning visits"], colors: ["#265d48"] };
+    const before = provider.calls.length;
+    const result = await request(app).patch(`/businesses/${biz.id}/profile`).set(auth).send(patch);
+    expect(result.status).toBe(200);
+    expect(result.body).toEqual({ ...patch, source: "guided", editedByOwner: true });
+    expect(provider.calls).toHaveLength(before);
+    expect((await request(app).get(`/businesses/${biz.id}/profile`).set(auth)).body.audience).toBe(patch.audience);
+    const labels = (await request(app).get(`/businesses/${biz.id}/graph`).set(auth)).body.nodes.map((node: { label: string }) => node.label);
+    expect(labels).toContain("Nearby office workers"); expect(labels).toContain("Friendly");
+    expect(labels).not.toContain("Students"); expect(labels).not.toContain("Formal");
+    expect((await request(app).patch(`/businesses/${biz.id}/profile`).set({ authorization: `Bearer ${t2}` }).send(patch)).status).toBe(404);
+    expect((await request(app).patch(`/businesses/${biz.id}/profile`).set(auth).send({ ...patch, source: "ai" })).status).toBe(400);
+    expect((await request(app).patch(`/businesses/${biz.id}/profile`).set(auth).send({ ...patch, goals: [] })).status).toBe(400);
+  });
+
+  it("rejects profile edits before an interview exists or after workspace strategy creation", async () => {
+    const { app, t1, biz, store } = await setup();
+    const auth = { authorization: `Bearer ${t1}` }, patch = JSON.parse(profileJson);
+    expect((await request(app).patch(`/businesses/${biz.id}/profile`).set(auth).send(patch)).status).toBe(404);
+    await store.saveProfile(biz.id, patch);
+    await store.saveStrategy(biz.id, { positioning: "Local coffee", pillars: [{ name: "Coffee", description: "Coffee stories" }], channels: ["instagram"], postsPerWeek: 2, kpis: ["Visits"] }, "draft");
+    const result = await request(app).patch(`/businesses/${biz.id}/profile`).set(auth).send(patch);
+    expect(result.status).toBe(409); expect(result.body.error).toBe("profile_locked");
+    expect((await store.getProfile(biz.id))?.editedByOwner).toBeUndefined();
+  });
+
   it("runs MAX_QUESTIONS answers then returns and stores the profile", async () => {
     const { app, t1, biz } = await setup();
     const auth = { authorization: `Bearer ${t1}` };
@@ -31,7 +63,7 @@ describe("interview", () => {
     expect(start.body.question).toBe("question 1");
     for (let i = 1; i < MAX_QUESTIONS; i++) {
       const r = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: `a${i}` });
-      expect(r.body).toEqual({ done: false, question: `question ${i + 1}` });
+      expect(r.body).toEqual({ done: false, question: `question ${i + 1}`, mode: "ai" });
     }
     const last = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "last" });
     expect(last.body.done).toBe(true);
@@ -67,7 +99,7 @@ describe("interview", () => {
     expect((await request(app).get(`/businesses/not-a-uuid/profile`).set(a2)).status).toBe(404);
   });
 
-  it("retries bad profile JSON once, then 502 without leaking details", async () => {
+  it("repairs bad profile JSON, then falls back to an owner-supplied profile if repair fails", async () => {
     let profileCalls = 0;
     const p = new MockProvider((m) => (isProfileCall(m) ? (profileCalls++ === 0 ? "not json" : profileJson) : "q"));
     const { app, t1, biz } = await setup(p);
@@ -82,16 +114,18 @@ describe("interview", () => {
     const a = { authorization: `Bearer ${ctx.t1}` };
     const s2 = await request(ctx.app).post(`/businesses/${ctx.biz.id}/interview`).set(a);
     for (let i = 0; i < MAX_QUESTIONS; i++) r = await request(ctx.app).post(`/interviews/${s2.body.sessionId}/answer`).set(a).send({ answer: "a" });
-    expect(r.status).toBe(502);
-    expect(r.body).toEqual({ error: "llm_failed" });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ done: true, mode: "guided", profile: { source: "guided" } });
+    expect(r.body.profile.summary).not.toContain("nope");
   });
 
-  it("says so plainly when no LLM key is configured", async () => {
+  it("starts a labeled guided interview when no LLM key is configured", async () => {
     const none = { complete: async () => { throw new Error("LLM_API_KEY not set"); } };
     const ctx = await setup(none as never);
     const r = await request(ctx.app).post(`/businesses/${ctx.biz.id}/interview`).set({ authorization: `Bearer ${ctx.t1}` });
-    expect(r.status).toBe(503);
-    expect(r.body).toEqual({ error: "llm_not_configured" });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ mode: "guided" });
+    expect(r.body.question).toContain("product or service");
   });
 });
 

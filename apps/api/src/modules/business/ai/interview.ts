@@ -1,9 +1,9 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
-import { brandProfile, type Business, type BrandProfile, type ChatTurn } from "@aou/shared";
+import { INTERVIEW_MAX_ANSWERS, brandProfile, type Business, type BrandProfile, type ChatTurn } from "@aou/shared";
 import type { LLMProvider } from "../../../providers/llm.js";
 import { completeJson } from "../../../providers/structured-output.js";
 
-export const MAX_QUESTIONS = 6;
+export const MAX_QUESTIONS = INTERVIEW_MAX_ANSWERS;
 
 const State = Annotation.Root({
   business: Annotation<Business>(),
@@ -25,7 +25,7 @@ export function knownFacts(b: Business): string {
 const sys = (b: Business) => {
   const known = knownFacts(b);
   return `You interview the owner of "${b.name}" (${b.industry}) to build a brand profile. ` +
-    `Ask ONE short question at a time. Cover: what they sell, audience, tone of voice, what makes them different, competitors, goals, colors.` +
+    `Have a real conversation: acknowledge the latest answer briefly, then ask ONE short, relevant follow-up. Use the full conversation and ask for concrete examples when an answer is vague. Do not invent customer answers, repeat answered questions, or announce completion; the application will confirm completion after saving the profile. Cover: what they sell, audience, tone of voice, what makes them different, competitors, goals, colors.` +
     (known ? `\nThe owner already filled in this form. Do NOT ask about anything it answers; ask for what is missing or for more depth:\n${known}` : "");
 };
 
@@ -36,7 +36,7 @@ export function buildInterviewGraph(llm: LLMProvider) {
     .addNode("ask", async (s) => {
       const history = s.transcript.map((t) => ({ role: t.role, content: t.content }));
       const q = await llm.complete([{ role: "system", content: sys(s.business) }, ...history,
-        { role: "user", content: s.transcript.length ? "(Ask the next question.)" : "(Ask the first question.)" }]);
+        { role: "user", content: s.transcript.length ? `(Ask the next question. ${MAX_QUESTIONS - userTurns(s.transcript)} answer slots remain; prioritize missing information.)` : "(Ask the first question.)" }]);
       return { nextQuestion: q.trim() };
     })
     .addNode("buildProfile", async (s) => {
@@ -45,7 +45,10 @@ export function buildInterviewGraph(llm: LLMProvider) {
         { role: "system" as const, content: "Return ONLY a JSON object with keys: summary, audience, tone (string[]), valueProps (string[]), competitors (string[]), goals (string[]), colors (string[])." },
         { role: "user" as const, content: `Business: ${s.business.name} (${s.business.industry})\n${knownFacts(s.business)}\n${convo}` },
       ];
-      return { profile: await completeJson(llm, prompt, brandProfile) };
+      const profile = await completeJson(llm, prompt, brandProfile);
+      delete profile.source; // Provenance is determined by the application, never the model.
+      delete profile.editedByOwner;
+      return { profile };
     })
     .addConditionalEdges(START, (s) => (userTurns(s.transcript) >= MAX_QUESTIONS ? "buildProfile" : "ask"))
     .addEdge("ask", END)

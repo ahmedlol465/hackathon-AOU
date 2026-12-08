@@ -38,7 +38,7 @@ describe("post generation", () => {
     const s = await setup();
     const create = (data: Record<string, unknown>) => request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send(data);
     expect((await create({ request: "   " })).status).toBe(400);
-    for (const publishAt of [new Date(Date.now() - 60000).toISOString(), "2028-01-01", "2028-01-01T12:00:00", "not-a-date"]) {
+    for (const publishAt of [new Date(Date.now() - 60000).toISOString(), new Date(Date.now() + 29 * 60000).toISOString(), "2028-01-01", "2028-01-01T12:00:00", "not-a-date"]) {
       expect((await create({ request: "New coffee menu", publishAt })).status).toBe(400);
     }
     expect(await s.store.listPosts(s.biz.id)).toHaveLength(0);
@@ -46,6 +46,7 @@ describe("post generation", () => {
     const valid = await create({ request: "  New coffee menu  ", publishAt });
     expect(valid.status).toBe(202);
     expect(valid.body).toMatchObject({ request: "New coffee menu", publishAt });
+    expect((await create({ request: "Another menu post", publishAt: new Date(Date.parse(publishAt) + 60000).toISOString() })).status).toBe(202);
   });
   it("normalizes a model's single assumption into a list and preserves all three review rounds", async () => {
     const s = await setup((messages) => messages[0]!.content.startsWith("You are an audience strategist")

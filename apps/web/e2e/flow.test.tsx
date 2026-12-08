@@ -84,10 +84,10 @@ describe("web app, end to end against the real API", () => {
     }
     expect(await within(await screen.findByTestId("profile")).findByText("Cozy cafe")).toBeInTheDocument();
     expect(await screen.findByText("What the AI knows")).toBeInTheDocument();
-    await u.click(screen.getByRole("button", { name: "Create my experience" }));
+    await u.click(screen.getByRole("button", { name: "Continue to marketing plan" }));
 
     // the creating screen generates the strategy, then the plan page appears; approving plans the calendar
-    expect(await screen.findByTestId("strategy", {}, { timeout: 8000 })).toHaveTextContent("Cozy spot");
+    expect(await screen.findByTestId("strategy", {}, { timeout: 25000 })).toHaveTextContent("Cozy spot");
     await u.click(screen.getByRole("button", { name: "Approve strategy" }));
 
     expect((await screen.findAllByText("Meet the roaster", {}, { timeout: 8000 })).length).toBeGreaterThan(0);

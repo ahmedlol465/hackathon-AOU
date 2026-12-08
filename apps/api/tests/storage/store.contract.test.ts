@@ -36,11 +36,12 @@ describe.each(makers)("Store contract: %s", (_n, make) => {
     expect(await s.listBusinesses(other.id)).toEqual([]);
     expect((await s.getBusiness(b.id))?.name).toBe("Cafe");
 
-    const sess = await s.createSession(b.id, [{ role: "assistant", content: "q1" }]);
+    const sess = await s.createSession(b.id, [{ role: "assistant", content: "q1", source: "guided", topic: "audience" }]);
     await s.saveSession(sess.id, [...sess.transcript, { role: "user", content: "x" }], "done");
     const back = (await s.getSession(sess.id))!;
     expect(back.status).toBe("done");
     expect(back.transcript).toHaveLength(2);
+    expect(back.transcript[0]).toMatchObject({ source: "guided", topic: "audience" });
 
     expect(await s.getProfile(b.id)).toBeNull();
     await s.saveProfile(b.id, profile);

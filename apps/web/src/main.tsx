@@ -11,6 +11,9 @@ import "./shared/styles/ai-content.css";
 import "./shared/styles/studio.css";
 import "./shared/styles/library.css";
 import "./shared/styles/i18n.css";
+import "./shared/styles/interview.css";
+import "./shared/styles/workspace-creation.css";
+import "./shared/styles/publishing.css";
 
 // Arabic browsers start in Arabic; the Settings screen can switch either way.
 setLanguage(detectLanguage());

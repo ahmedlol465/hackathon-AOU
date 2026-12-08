@@ -9,6 +9,8 @@ Needs Node 22+ and Docker.
 
 The API development/start scripts automatically load the root `.env` when present. Existing environment variables take priority. On start the API applies `apps/api/migrations/*.sql` once each (tracked in `_migrations`). Without `DATABASE_URL` it falls back to an in-memory store. If `.env` already exists, edit it instead of copying over your credentials.
 
+Optional publishing schedules use separate date and time controls in the device's timezone. A requested publishing instant must be at least 30 minutes from the current time; both the interface and API enforce this. There is no minimum spacing between posts. Leaving both controls empty keeps scheduling optional. Publishing still follows the existing approval and connected-account workflow.
+
 LLM: set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for any OpenAI-compatible API (OpenRouter, Groq, Gemini's OpenAI endpoint). Defaults to an OpenRouter free model (free models churn - list current ones at `GET https://openrouter.ai/api/v1/models` with your key; ids ending in `:free`). `LLM_TIMEOUT_MS` (default 30000) caps one request; `LLM_RETRIES` (default 3) retries 429/5xx/network errors with backoff. Every call is logged to `llm_usage` (model, tokens, latency, ok) and aggregated at `GET /usage`. Keep keys in `.env`, never commit them.
 
 Embeddings: set `EMBEDDING_MODEL` (any OpenAI-compatible /embeddings model; falls back to the LLM base URL and key) to embed each finished post's topic. Stored per business in `content_embeddings` as a JSON vector with cosine similarity computed in JS - no pgvector needed at MVP scale, works on plain Postgres. Migration 0002 (pgvector + HNSW index) stays as the scale path and is NOT verified here (no Docker; PGlite has no pgvector). Redis/BullMQ (`REDIS_URL`) is likewise written but unverified in this environment - without it, post jobs run in-process.
@@ -16,6 +18,26 @@ Embeddings: set `EMBEDDING_MODEL` (any OpenAI-compatible /embeddings model; fall
 Image storage: by default generated image bytes live in the `post_images` DB row. Set `IMAGE_STORAGE_DIR=/path/to/dir` to write bytes to disk instead (the row keeps metadata only; a failed disk write falls back to the DB copy). The directory needs its own backup - a deleted file means the image is gone.
 
 ## Web app (React + Vite)
+
+### Dedicated local PostgreSQL on Windows
+
+If PostgreSQL 17 is installed but you do not have the existing service's credentials, use `npm run db:start`. It creates a separate password-protected cluster under `.local/postgres`, listening only on `127.0.0.1:5433`, with database `mysm_local`. It never changes the installed service on port 5432. A generated password and the new `DATABASE_URL` are saved only in the ignored `.env`; all other existing environment settings are preserved. `PG_BIN` can override the PostgreSQL binary directory.
+
+Use `npm run db:status` to check it and `npm run db:stop` to stop it safely. Run `npm run db:start` again after reboot. Stopping retains the data; deleting `.local/postgres` does not. Do not commit `.local` or `.env`.
+
+The helper sets `SKIP_VECTOR=1` when the optional pgvector extension is unavailable. Standard project tables, checkpoint history and JSON-vector similarity still work. Once connected, the real API applies migrations with `npm run dev:api`; this mode uses real configured services, not demo accounts or scripted AI. Existing demo accounts are not copied into this new database.
+
+Before starting the real API, supply `LLM_API_KEY` for AI generation. Optional Tavily search requires both its key and 1–5 allowed domains; leaving a key configured with an empty domain list is invalid. During the initial local database verification, search was disabled only in the running process, without changing the saved Tavily key. To run without search yourself, temporarily leave `TAVILY_API_KEY` empty; to enable it, complete `EVIDENCE_ALLOWED_DOMAINS`.
+
+### Frontend and demo mode
+
+Interview completion is explicit: after the sixth answer the UI shows “Building and saving your brand profile” until the server finishes. A saved profile produces a persistent “Interview complete” announcement, moves keyboard focus to it, and offers “Continue to marketing plan”. The next action waits for workspace refresh; a failed refresh retains the saved profile and retries without resubmitting the final answer. Interface copy supports Arabic and English.
+
+Before the first strategy is created, **Edit details** lets the owner correct the profile summary, audience, tone, value propositions, competitors, goals and colours. Save validates the input, persists the edited profile and rebuilds its knowledge graph without another LLM call. The original interview transcript is retained; profiles record `editedByOwner`. Owner-reviewed audience/tone replace earlier intake values in the graph. Cancel and failed saves preserve the current saved profile. Profile edits are protected by ownership checks and rejected after a strategy exists.
+
+Workspace creation starts the AI request immediately and displays a colourful, responsive animation for a minimum **20 seconds total**, counting real request and refresh time. A 5-second response leaves 15 seconds of presentation; a 25-second response adds no extra wait. The saved-strategy phase says it is preparing the workspace view rather than claiming the model is still generating. Existing strategies open immediately. Errors appear without an artificial delay; refresh retries reuse an already-saved strategy, and leaving cancels pending navigation. Motion respects reduced-motion preferences.
+
+Each live interview question receives the real question/answer history and existing business details. If the model is unavailable, quota-limited, empty, or cannot produce a valid profile after repair, this session switches to labeled guided questions. Subsequent answers do not repeatedly call the failing provider. Only actual owner answers are saved; missing facts stay explicitly unspecified. Guided profiles carry `source: guided`, and transcript turns preserve their source/topic in the existing JSON storage, without a database migration. A redo can start a new AI interview once the provider is available; this fallback covers the interview, not downstream strategy/post generation.
 
     npm run demo:api     # terminal 1: API on :3000 with in-memory data, a scripted fake LLM and placeholder images (no keys)
     npm run dev:web      # terminal 2: http://localhost:5173 (proxies /api to the API; set API_URL to change)

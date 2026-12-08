@@ -4,6 +4,8 @@ import { modelTextList } from "./model-values.js";
 
 export const POST_STATUSES = ["queued", "researching", "writing", "reviewing", "draft_ready", "approved", "rejected", "failed", "published"] as const;
 export type PostStatus = typeof POST_STATUSES[number];
+export const MIN_PUBLISH_LEAD_MS = 30 * 60 * 1000;
+export const validPublishTime = (value: string, now = Date.now()) => Number.isFinite(Date.parse(value)) && Date.parse(value) >= now + MIN_PUBLISH_LEAD_MS;
 /** An audience persona the strategist derives to review a draft (spec: 1-3 persona sub-agents). */
 export const audiencePersona = z.object({ name: z.string().min(1).max(80), segment: z.string().min(1).max(300) });
 export type AudiencePersona = z.infer<typeof audiencePersona>;
@@ -41,5 +43,5 @@ export const postRequest = z.object({
   request: z.string().trim().min(3).max(1000),
   channel: z.string().min(1).optional(),
   /** ISO datetime to publish later; omitted means post now. */
-  publishAt: z.string().datetime({ offset: true }).refine((v) => Date.parse(v) > Date.now(), "Choose a future date and time").optional(),
+  publishAt: z.string().datetime({ offset: true }).refine((value) => validPublishTime(value), "Schedule at least 30 minutes from now").optional(),
 });

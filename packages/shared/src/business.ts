@@ -43,10 +43,32 @@ export const brandProfile = z.object({
   competitors: modelTextList(20).default([]),
   goals: modelTextList(20).refine((v) => v.length > 0),
   colors: modelTextList(10, 80).default([]),
+  source: z.enum(["ai", "guided"]).optional(),
+  editedByOwner: z.boolean().optional(),
 });
 export type BrandProfile = z.infer<typeof brandProfile>;
 
-export interface ChatTurn { role: "assistant" | "user"; content: string }
+/** Human edits are explicit arrays, without model-output coercion or writable provenance. */
+export const brandProfileEdit = z.object({
+  summary: z.string().trim().min(1).max(40000),
+  audience: z.string().trim().min(1).max(6000),
+  tone: z.array(z.string().trim().min(1).max(1000)).min(1).max(10),
+  valueProps: z.array(z.string().trim().min(1).max(1000)).min(1).max(20),
+  competitors: z.array(z.string().trim().min(1).max(1000)).max(20),
+  goals: z.array(z.string().trim().min(1).max(1000)).min(1).max(20),
+  colors: z.array(z.string().trim().min(1).max(80)).max(10),
+}).strict();
+export type BrandProfileEdit = z.infer<typeof brandProfileEdit>;
+
+export const INTERVIEW_MAX_ANSWERS = 6;
+export type InterviewMode = "ai" | "guided";
+export type InterviewTopic = "offerings" | "audience" | "tone" | "valueProps" | "competitors" | "goals";
+export interface ChatTurn {
+  role: "assistant" | "user";
+  content: string;
+  source?: InterviewMode;
+  topic?: InterviewTopic;
+}
 export interface InterviewSession {
   id: string;
   businessId: string;

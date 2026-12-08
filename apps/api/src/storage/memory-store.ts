@@ -125,12 +125,18 @@ export class MemoryStore implements Store {
   async markEmailVerified(userId: string, at: string) { this.emailVerified.set(userId, at); }
   async getEmailVerifiedAt(userId: string) { return this.emailVerified.get(userId) ?? null; }
   async createBusiness(ownerId: string, input: BusinessInput) {
-    const b: Business = { ...input, id: randomUUID(), ownerId, createdAt: new Date().toISOString() };
+    const b: Business = { ...input, id: randomUUID(), ownerId, autoPublish: false, createdAt: new Date().toISOString() };
     this.businesses.push(b);
     return b;
   }
   async listBusinesses(ownerId: string) { return this.businesses.filter((b) => b.ownerId === ownerId); }
   async getBusiness(id: string) { return this.businesses.find((b) => b.id === id) ?? null; }
+  async setAutoPublish(id: string, enabled: boolean) {
+    const b = this.businesses.find((x) => x.id === id);
+    if (!b) return null;
+    b.autoPublish = enabled;
+    return { ...b };
+  }
   async createSession(businessId: string, transcript: ChatTurn[]) {
     const s: InterviewSession = { id: randomUUID(), businessId, status: "active", transcript };
     this.sessions.set(s.id, s);

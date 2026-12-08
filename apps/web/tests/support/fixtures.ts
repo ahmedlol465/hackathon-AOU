@@ -6,7 +6,7 @@ import type { BizData } from "../../src/shared/model/workspace";
 /** Shared fixtures for the page tests. One place to change when a contract changes. */
 
 export const business: Business = {
-  id: "biz-1", ownerId: "user-1", createdAt: "2026-12-01T00:00:00.000Z", name: "Cafe Luna", industry: "coffee",
+  id: "biz-1", ownerId: "user-1", createdAt: "2026-12-01T00:00:00.000Z", name: "Cafe Luna", industry: "coffee", autoPublish: false,
 };
 
 export const profile: BrandProfile = {

@@ -37,6 +37,8 @@ interface StorageMethods {
   createBusiness(ownerId: string, input: BusinessInput): Promise<Business>;
   listBusinesses(ownerId: string): Promise<Business[]>;
   getBusiness(id: string): Promise<Business | null>;
+  /** Turns the workspace's automatic publishing on or off. */
+  setAutoPublish(id: string, enabled: boolean): Promise<Business | null>;
   createSession(businessId: string, transcript: ChatTurn[]): Promise<InterviewSession>;
   getSession(id: string): Promise<InterviewSession | null>;
   saveSession(id: string, transcript: ChatTurn[], status: "active" | "done"): Promise<void>;
@@ -117,7 +119,7 @@ export interface StoredEmbedding { id: string; businessId: string; kind: string;
 
 export type IdentityStore = Pick<StorageMethods, "createUser" | "findUserByEmail">;
 export type AccountStore = Pick<StorageMethods, "findUserByEmail" | "getUser" | "updatePassword" | "createAuthToken" | "consumeAuthToken" | "deleteAuthTokens" | "markEmailVerified" | "getEmailVerifiedAt">;
-export type BusinessStore = Pick<StorageMethods, "createBusiness" | "listBusinesses" | "getBusiness" | "createSession" | "getSession" | "saveSession" | "saveGraph" | "getGraph" | "saveProfile" | "getProfile" | "getStrategy">;
+export type BusinessStore = Pick<StorageMethods, "createBusiness" | "listBusinesses" | "getBusiness" | "setAutoPublish" | "createSession" | "getSession" | "saveSession" | "saveGraph" | "getGraph" | "saveProfile" | "getProfile" | "getStrategy">;
 export type PlanningStore = Pick<StorageMethods, "saveStrategy" | "getStrategy" | "replaceCalendar" | "listCalendar" | "getEntry" | "updateEntry" | "createEntry" | "deleteEntry" | "markEntryUsed" | "approveCalendar">;
 export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPosts" | "updatePost" | "closeMissedPosts">;
 /** What scheduled publishing needs: the due queue and the failure counter. */

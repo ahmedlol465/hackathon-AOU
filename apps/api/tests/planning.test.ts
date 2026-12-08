@@ -130,13 +130,13 @@ describe("channel normalization", () => {
 
   it("generateStrategy normalizes channels, dedupes, drops unknowns", async () => {
     const llm = new MockProvider([JSON.stringify({ ...strat, channels: ["Instagram Reels/Stories", "instagram", "TikTok", "smoke signals"] })]);
-    const s = await generateStrategy(llm, { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "" }, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
+    const s = await generateStrategy(llm, { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "", autoPublish: false }, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
     expect(s.channels).toEqual(["instagram", "tiktok"]);
   });
 
   it("generateStrategy falls back to instagram+facebook when nothing normalizes", async () => {
     const llm = new MockProvider([JSON.stringify({ ...strat, channels: ["smoke signals"] })]);
-    const s = await generateStrategy(llm, { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "" }, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
+    const s = await generateStrategy(llm, { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "", autoPublish: false }, { summary: "s", audience: "a", tone: ["x"], valueProps: ["v"], competitors: [], goals: ["g"], colors: [] });
     expect(s.channels).toEqual(["instagram", "facebook"]);
   });
 
@@ -146,7 +146,7 @@ describe("channel normalization", () => {
       seen.push(m.map((x) => x.content).join("\n"));
       return JSON.stringify([{ day: 0, channel: "instagram", pillar: "Tips", topic: "good" }]);
     });
-    const b = { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "" };
+    const b = { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "", autoPublish: false };
     await generateCalendar(llm, b, strat, "2026-01-05", 2, '2026-01-05 instagram: "Winter menu" - reach 900, likes 40, comments 5, shares 2');
     expect(seen.at(-1)).toContain("reach 900");
     expect(seen.at(-1)).toContain("Decide how many posts each week");
@@ -173,7 +173,7 @@ describe("channel normalization", () => {
       { day: 0, channel: "Instagram Reels", pillar: "Tips", topic: "good" },
       { day: 1, channel: "TikTok", pillar: "Tips", topic: "dropped" },
     ])]);
-    const out = await generateCalendar(llm, { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "" }, strat, "2026-01-05", 1);
+    const out = await generateCalendar(llm, { id: "b", ownerId: "u", name: "B", industry: "i", createdAt: "", autoPublish: false }, strat, "2026-01-05", 1);
     expect(out.map((e) => [e.channel, e.topic])).toEqual([["instagram", "good"]]);
   });
 });

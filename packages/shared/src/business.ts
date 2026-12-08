@@ -33,7 +33,10 @@ export interface Business extends BusinessInput {
   id: string;
   ownerId: string;
   createdAt: string;
+  /** Off by default: the AI leaves every post in review. On: it publishes the posts it plans. */
+  autoPublish: boolean;
 }
+export const autoPublishInput = z.object({ enabled: z.boolean() });
 
 export const brandProfile = z.object({
   summary: z.string(),

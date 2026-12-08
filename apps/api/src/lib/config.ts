@@ -18,6 +18,8 @@ export interface Config {
   webBaseUrl?: string;
   /** SMTP relay for transactional mail. Null means the mail is written to the log instead. */
   smtp?: SmtpConfig | null;
+  /** Shared secret the host's cron job presents to /internal/sweep. Unset means the route is off. */
+  cronSecret?: string;
   /** Overrides for the auth rate limits; omitted fields fall back to DEFAULT_RATE_LIMITS. */
   rateLimits?: { login?: RateLimitRule; register?: RateLimitRule };
 }
@@ -44,6 +46,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     imageStorageDir: env.IMAGE_STORAGE_DIR || undefined,
     publicMediaBaseUrl: env.PUBLIC_MEDIA_BASE_URL?.replace(/\/+$/, "") || undefined,
     webBaseUrl: (env.WEB_BASE_URL || "http://localhost:5173").replace(/\/+$/, ""),
+    cronSecret: env.CRON_SECRET || undefined,
     smtp: smtpFromEnv(env),
     rateLimits: { login, register },
   };

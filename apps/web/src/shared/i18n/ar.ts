@@ -518,7 +518,7 @@ export const AR: Record<string, string> = {
   "Default channel": "القناة الافتراضية",
   "Your workspace country is not set.": "بلد الشغل مش متحدد.",
   "Set country": "حدد البلد",
-  "Automatic publishing is on. Posts will go out without your review.": "النشر الأوتوماتيكي شغال. البوستات هتتنشر من غير مراجعتك.",
+  "Automatic publishing is on.": "النشر الأوتوماتيكي شغال.",
   "Workspace country": "بلد الشغل",
   "Save country": "احفظ البلد",
   "Country saved.": "البلد اتحفظ.",

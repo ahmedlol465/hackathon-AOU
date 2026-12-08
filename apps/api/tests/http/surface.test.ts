@@ -73,14 +73,16 @@ const SURFACE = [
   "GET /businesses/:id/integrations",
   "GET /integrations/meta/callback",
   "GET /public/images/:iid",
+  "GET /internal/sweep",
 ];
 
-/** Public by design: health, the two ways to get a token, and signed image links for platforms. */
+/** Public by design: health, the two ways to get a token, signed image links, and the cron hook (shared secret, no session). */
 const PUBLIC = new Set([
   "GET /health", "POST /auth/register", "POST /auth/login",
   "POST /auth/forgot-password", "POST /auth/reset-password", "POST /auth/verify-email",
   "GET /public/images/:iid",
   "GET /integrations/meta/callback",
+  "GET /internal/sweep",
 ]);
 
 type Layer = { route?: { path: string; methods: Record<string, boolean> }; handle?: { stack?: Layer[] } };

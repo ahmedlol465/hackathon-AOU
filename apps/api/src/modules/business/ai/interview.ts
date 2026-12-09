@@ -19,6 +19,21 @@ export const SCRIPTED_QUESTIONS = [
   "Which colours and visual cues should always appear in your content?",
 ] as const;
 
+/** The same six questions in Arabic, in the same order. */
+export const SCRIPTED_QUESTIONS_AR = [
+  "ما الذي تبيعه بالضبط، وما الذي يجعله مختلفًا عن أقرب بديل متاح لعملائك؟",
+  "من هو عميلك المثالي، وما الذي يحاول إنجازه عندما يشتري منك؟",
+  "كيف تصف النبرة التي تريد أن تكون عليها منشوراتك؟",
+  "من هم منافسوك الرئيسيون، وما الذي يقول العملاء إنهم يفضلونه فيك؟",
+  "ما أهدافك للثلاثة أشهر القادمة: المبيعات، أو عدد المتابعين، أو الحجوزات، أو شيء آخر؟",
+  "ما الألوان والإشارات البصرية التي يجب أن تظهر دائمًا في محتواك؟",
+] as const;
+
+/** The scripted questions for a language, or English when it is missing or unsupported. */
+export function scriptedQuestions(language?: string): readonly [string, ...string[]] {
+  return language === "ar" ? SCRIPTED_QUESTIONS_AR : SCRIPTED_QUESTIONS;
+}
+
 const State = Annotation.Root({
   business: Annotation<Business>(),
   transcript: Annotation<ChatTurn[]>(),
@@ -56,9 +71,9 @@ const sys = (b: Business) => {
 };
 
 /** The next scripted question, or null when the plan is finished. */
-export function nextScriptedQuestion(transcript: ChatTurn[]): string | null {
+export function nextScriptedQuestion(transcript: ChatTurn[], language?: string): string | null {
   const asked = transcript.filter((t) => t.role === "assistant").length;
-  return SCRIPTED_QUESTIONS[asked] ?? null;
+  return scriptedQuestions(language)[asked] ?? null;
 }
 
 const words = (text: string) => text.split(/[,،;\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 10);
@@ -69,21 +84,28 @@ const words = (text: string) => text.split(/[,،;\n]+/).map((part) => part.trim(
  * It repeats what the owner said and never invents a tone, a competitor or a colour:
  * a field they did not cover says so, so the plan built on it can be corrected.
  */
-export function profileFromAnswers(b: Business, transcript: ChatTurn[]): BrandProfile {
+export function profileFromAnswers(b: Business, transcript: ChatTurn[], language?: string): BrandProfile {
   const answers = transcript.filter((t) => t.role === "user").map((t) => t.content.trim()).filter(Boolean);
   const at = (index: number) => answers[index] ?? "";
   const list = (index: number, fallback: string[]) => {
     const items = words(at(index));
     return items.length ? items : fallback;
   };
+  const notDescribed = language === "ar" ? "لم يُوصف بعد" : "not described yet";
+  const audienceFallback = language === "ar"
+    ? /\p{Script=Arabic}/u.test(b.industry) ? `عملاء ${b.industry}، لم يُوصف بعد` : "عملاء لم يُوصفوا بعد"
+    : `${b.industry} customers, ${notDescribed}`;
+  const builtFrom = language === "ar"
+    ? "بُني من مقابلة الإعداد دون النموذج"
+    : "Built from the onboarding interview without the model";
   const spoken = answers.join(" ").slice(0, 900);
   return brandProfile.parse({
-    summary: `${b.name} (${b.industry}). Built from the onboarding interview without the model${spoken ? `: ${spoken}` : ""}`.slice(0, 1200),
-    audience: at(1) || b.intake?.audience || `${b.industry} customers, not described yet`,
-    tone: list(2, [b.intake?.tone ?? "not described yet"]),
-    valueProps: list(0, ["not described yet"]),
+    summary: `${b.name} (${b.industry}). ${builtFrom}${spoken ? `: ${spoken}` : ""}`.slice(0, 1200),
+    audience: at(1) || b.intake?.audience || audienceFallback,
+    tone: list(2, [b.intake?.tone ?? notDescribed]),
+    valueProps: list(0, [notDescribed]),
     competitors: list(3, []),
-    goals: list(4, ["not described yet"]),
+    goals: list(4, [notDescribed]),
     colors: words(at(5)).slice(0, 10),
   });
 }

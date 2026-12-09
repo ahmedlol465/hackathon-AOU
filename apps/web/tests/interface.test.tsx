@@ -90,21 +90,24 @@ it("blocks registration without country and description, then submits complete n
   expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: "Cafe", industry: "food", country: "EG", description: "Specialty coffee for local students.", intake: { language: "ar" } }));
 });
 
-it("exposes sources through a visible button and explains invalid or duplicate sources", () => {
+it("exposes sources through a visible button and explains invalid or duplicate sources", async () => {
+  vi.spyOn(postsApi, "saveSource").mockImplementation(async (_bid, source) => ({ ...source, id: source.id ?? "source-1", origin: "manual", pageStatus: "unavailable" }));
   render(<PostChat business={{ id: "b" } as Business} channels={["instagram"]} onCreated={vi.fn()} />);
   expect(screen.queryByLabelText("Evidence source URL")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Add sources" }));
   expect(screen.getByRole("button", { name: "Hide source form" })).toHaveAttribute("aria-expanded", "true");
   fireEvent.click(screen.getByRole("button", { name: "Save source" }));
   expect(screen.getByRole("alert")).toHaveTextContent("valid source URL");
-  const fill = () => {
+  const fill = async () => {
     fireEvent.change(screen.getByLabelText("Evidence source URL"), { target: { value: "https://example.com/reviews" } });
     fireEvent.change(screen.getByLabelText("Evidence observation date"), { target: { value: "2026-12-01" } });
     fireEvent.change(screen.getByLabelText("Evidence observation"), { target: { value: "Customers ask for quieter seating." } });
     fireEvent.click(screen.getByRole("button", { name: "Save source" }));
+    await waitFor(() => expect(screen.getByText(/1.*sources added/)).toBeInTheDocument());
   };
-  fill(); expect(screen.getByText(/1.*sources added/)).toBeInTheDocument();
-  fill(); expect(screen.getByRole("alert")).toHaveTextContent("already been added");
+  await fill();
+  await fill();
+  expect(screen.getByRole("alert")).toHaveTextContent("already been added");
 });
 
 it("renders model prose as readable blocks and keeps supplied HTML inert", () => {

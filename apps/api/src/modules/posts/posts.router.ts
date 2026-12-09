@@ -1,10 +1,11 @@
 import { Router } from "express";
-import { postContent, postRequest, regenerateInput } from "@aou/shared";
+import { postContent, postRequest, regenerateInput, sourceInput } from "@aou/shared";
 import { input, owner, route } from "../../http/route.js";
 import type { PostsService } from "./posts.service.js";
 export function createPostsRouter(service: PostsService) {
   const router = Router();
   router.post("/businesses/:id/posts", route(async (req, res) => res.status(202).json(await service.request(owner(req), String(req.params.id), input(postRequest, req.body)))));
+  router.post("/businesses/:id/sources", route(async (req, res) => res.status(201).json(await service.saveSource(owner(req), String(req.params.id), input(sourceInput, req.body)))));
   router.get("/businesses/:id/posts", route(async (req, res) => res.json(await service.list(owner(req), String(req.params.id)))));
   router.get("/businesses/:id/posts/observation", route(async (req, res) => res.json(await service.observation(owner(req), String(req.params.id)))));
   router.post("/businesses/:id/posts/observed", route(async (req, res) => res.status(202).json(await service.observed(owner(req), String(req.params.id)))));

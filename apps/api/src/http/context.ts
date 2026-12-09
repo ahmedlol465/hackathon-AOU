@@ -7,6 +7,7 @@ import type { Mailer } from "../lib/mailer.js";
 import type { MetaClient } from "../providers/meta-graph.js";
 import type { PostQueue } from "../jobs/post-queue.js";
 import type { Store } from "../storage/index.js";
+import type { SourceExtractor } from "../modules/posts/ai/generation/source-extractor.js";
 
 /** Everything the HTTP layer depends on. Each field is an interface, so tests and main.ts inject their own. */
 export interface AppContext {
@@ -20,6 +21,8 @@ export interface AppContext {
   mailer: Mailer;
   /** Facebook OAuth client, or null when the app has no Meta credentials. */
   meta: MetaClient | null;
+  /** Reads an owner-supplied page; absent when TAVILY_API_KEY is not configured. */
+  sourceExtractor?: SourceExtractor;
   /** Runs the generation recovery pass and the scheduled-publishing sweep once, for the host's cron job. */
   maintenance?: () => Promise<void>;
 }

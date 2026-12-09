@@ -1,4 +1,4 @@
-# mysm — Manage your social media
+# Sanad — Manage your social media
 
 An AI marketing workspace: business onboarding, strategy and calendar, then post creation with evidence, cultural checks and three rounds of audience feedback.
 

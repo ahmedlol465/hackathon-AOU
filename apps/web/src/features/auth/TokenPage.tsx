@@ -17,7 +17,7 @@ function Frame({ title, children }: { title: string; children: React.ReactNode }
   return (
     <div className="auth-wrap">
       <section className="auth-hero">
-        <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>mysm<span className="brand-tag">{t("Manage your social media")}</span></span></div>
+        <div className="brandmark"><span className="logo"><Icon name="logo" size={15} /></span><span>Sanad<span className="brand-tag">{t("Manage your social media")}</span></span></div>
         <div className="auth-hero-mid"><h1>{t("Your AI-Powered Marketing Team")}</h1><p className="auth-tag">{t("Plan. Create. Grow.")}</p></div>
         <div className="auth-bars" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
       </section>

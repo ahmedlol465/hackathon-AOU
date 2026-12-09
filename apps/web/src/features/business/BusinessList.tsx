@@ -39,7 +39,7 @@ export function BusinessList({ businesses, onOpen, onCreated }: { businesses: Bu
 
   return (
     <>
-      <span className="eyebrow overline">mysm / {tx("Build your foundation")}</span><PageTitle title={tx("Your businesses")} sub={tx("Pick a business to continue, or register a new one.")} />
+      <span className="eyebrow overline">Sanad / {tx("Build your foundation")}</span><PageTitle title={tx("Your businesses")} sub={tx("Pick a business to continue, or register a new one.")} />
       {businesses === null ? <Loading rows={2} /> : businesses.length === 0 ? (
         <Empty icon="plus" title={tx("No business yet")}>{tx("Register your first business below. The AI will interview you and build your marketing plan.")}</Empty>
       ) : (

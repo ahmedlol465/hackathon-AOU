@@ -788,6 +788,7 @@ export const AR: Record<string, string> = {
   "Please sign in again.": "سجّل الدخول مرة أخرى.",
   "The AI response could not be read. Your progress is saved; try this step again.": "تعذّرت قراءة رد الذكاء الاصطناعي. تقدمك محفوظ؛ أعد محاولة هذه الخطوة.",
   "The AI service is temporarily busy. Please try again shortly.": "خدمة الذكاء الاصطناعي مشغولة مؤقتًا. حاول بعد قليل.",
+  "The AI provider is limiting requests right now, so this attempt stopped. Nothing is lost; try again in a few minutes.": "مزوّد الذكاء الاصطناعي بيحدّد عدد الطلبات دلوقتي، فالمحاولة دي وقفت. مفيش حاجة ضاعت؛ جرّب تاني بعد شوية.",
   "The AI service is not configured yet. Please contact your administrator.": "خدمة الذكاء الاصطناعي غير جاهزة بعد. تواصل مع مسؤول التطبيق.",
   "We could not complete this attempt. Your progress is saved; please try again.": "تعذّر إكمال المحاولة. تقدمك محفوظ؛ حاول مجددًا.",
   "Your AI-Powered Marketing Team": "فريق التسويق بتاعك بالذكاء الاصطناعي",

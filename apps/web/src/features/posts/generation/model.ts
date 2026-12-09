@@ -12,7 +12,9 @@ export function currentStage(run: GenerationRun | null): string {
 }
 export function workflowStages(run: GenerationRun | null, post: Post | null): WorkflowStage[] {
   const current = currentStage(run);
-  const stage = (id: string, label: string, complete: boolean, attention = false): WorkflowStage => ({ id, label, complete, attention, current: current === id && !complete });
+  // A failed run keeps its last stage in `next`, so it must not be drawn as the stage in progress.
+  const stalled = run?.status === "failed";
+  const stage = (id: string, label: string, complete: boolean, attention = false): WorkflowStage => ({ id, label, complete, attention, current: current === id && !complete && !stalled });
   const stages = [
     stage("context", "Business context", !!run?.context),
     stage("evidence", "Evidence collection", !!run?.evidenceCollection, run?.evidenceCollection?.status === "failed"),

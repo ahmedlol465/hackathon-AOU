@@ -1,5 +1,5 @@
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { MockProvider, type LlmMessage } from "../src/providers/llm.js";
 import { makePostHandler } from "../src/modules/posts/ai/handler.js";
@@ -8,6 +8,7 @@ import { InlineQueue } from "../src/jobs/post-queue.js";
 import { MemoryStore } from "../src/storage/index.js";
 import { postReply, testPersonas } from "./support/post-replies.js";
 import { recoverGenerations } from "../src/modules/posts/ai/generation/recovery.js";
+import { ATTEMPTS_ERROR, LEASE_MS, MAX_GENERATION_ATTEMPTS, STALLED_ERROR, STALLED_MS } from "../src/modules/posts/ai/generation/repository.js";
 import type { EvidenceCollector } from "../src/modules/posts/ai/generation/evidence.js";
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
@@ -340,6 +341,66 @@ describe("post generation", () => {
     expect(r.status).toBe(202);
     await recoverGenerations(s.store, s.queue); await s.queue.drain();
     expect((await s.store.getPost(r.body.id))!.status).toBe("draft_ready");
+  });
+
+  it("fails a stalled run visibly instead of re-queueing it forever", async () => {
+    const s = await setup();
+    const app = createApp({ store: s.store, config: cfg, llm: s.llm, queue: { enqueue: async () => { throw new Error("redis down"); } }, images: new MockImageProvider() });
+    const r = await request(app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "a run whose process died" });
+    expect(r.status).toBe(202);
+    expect(await s.store.claimGeneration(r.body.id, "owner-1")).not.toBeNull();
+    // The process holding the lease is gone: time passes without a single checkpoint.
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.now() + STALLED_MS + 60_000);
+      expect(await s.store.failStalledGenerations(STALLED_MS)).toBe(1);
+    } finally { vi.useRealTimers(); }
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.status).toBe("failed");
+    expect(run!.error).toBe(STALLED_ERROR);
+    const post = (await s.store.getPost(r.body.id))!;
+    expect(post.status).toBe("failed");
+    expect(post.error).toBe(STALLED_ERROR);
+    expect(await s.store.recoverableGenerationPosts()).not.toContain(r.body.id);
+  });
+
+  it("stops automatic attempts after the cap and keeps the error for a hand retry", async () => {
+    const s = await setup();
+    const app = createApp({ store: s.store, config: cfg, llm: s.llm, queue: { enqueue: async () => { throw new Error("redis down"); } }, images: new MockImageProvider() });
+    const r = await request(app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "a post the provider keeps refusing" });
+    expect(r.status).toBe(202);
+    // Each claim is one automatic attempt: the process dies before it can checkpoint, and recovery picks it up again.
+    const base = Date.now();
+    for (let attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
+      vi.useFakeTimers();
+      vi.setSystemTime(base + attempt * (LEASE_MS + 1_000));
+      expect(await s.store.claimGeneration(r.body.id, `owner-${attempt}`)).not.toBeNull();
+      vi.useRealTimers();
+    }
+    expect(await s.store.failExhaustedGenerations(MAX_GENERATION_ATTEMPTS)).toBe(1);
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.status).toBe("failed");
+    expect(run!.error).toBe(ATTEMPTS_ERROR);
+    expect((await s.store.getPost(r.body.id))!.status).toBe("failed");
+    expect(await s.store.recoverableGenerationPosts()).not.toContain(r.body.id);
+    // A hand retry starts over with a fresh allowance.
+    expect(await s.store.retryGeneration(r.body.id)).toBe(true);
+    expect(await s.store.claimGeneration(r.body.id, "owner-hand")).not.toBeNull();
+    expect(await s.store.failExhaustedGenerations(MAX_GENERATION_ATTEMPTS)).toBe(0);
+  });
+
+  it("does not relabel a failed or empty post as a missed draft", async () => {
+    const s = await setup();
+    const past = new Date(Date.now() - 3 * 60_000).toISOString();
+    const failed = await s.store.createPost(s.biz.id, "failed with no content", null, past);
+    await s.store.updatePost(failed.id, { status: "failed", error: "LLM request failed: 429" });
+    const missed = await s.store.createPost(s.biz.id, "a real missed draft", null, past);
+    await s.store.updatePost(missed.id, { status: "approved", content: { headline: "h", body: "b", hashtags: [], imagePrompt: "i" } });
+    expect(await s.store.closeMissedPosts(new Date().toISOString(), s.biz.id)).toBe(1);
+    const stillFailed = (await s.store.getPost(failed.id))!;
+    expect(stillFailed.status).toBe("failed");
+    expect(stillFailed.error).toBe("LLM request failed: 429");
+    expect((await s.store.getPost(missed.id))!.status).toBe("draft_ready");
   });
 
   it("accepts durable work without waiting for Redis to reconnect", async () => {

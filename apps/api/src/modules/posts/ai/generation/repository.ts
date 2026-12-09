@@ -3,9 +3,19 @@ import type { AudienceEvidence, GenerationRun, Post } from "@aou/shared";
 
 export type PostPatch = Partial<Pick<Post, "status" | "research" | "content" | "firstDraft" | "personaNotes" | "error" | "publishedAt" | "publishAt" | "externalUrl" | "missedAt">>;
 export const LEASE_MS = 60_000;
+/** A run whose lease expired this long ago is dead, not merely between attempts. */
+export const STALLED_MS = 10 * 60_000;
+export const STALLED_ERROR = "Generation stopped making progress. Retry to start again.";
+/** Automatic attempts per post, so a failing provider cannot be hammered by the recovery loop. */
+export const MAX_GENERATION_ATTEMPTS = 3;
+export const ATTEMPTS_ERROR = "Automatic retries stopped after three attempts. Retry the post when you are ready.";
 export interface GenerationRepository {
   createPostGeneration(input: { businessId: string; request: string; channel: string | null; publishAt: string | null; evidence: AudienceEvidence[] }): Promise<Post>;
   recoverableGenerationPosts(): Promise<string[]>;
+  /** Fails runs that stopped checking in long ago, so a dead run cannot be re-queued forever. */
+  failStalledGenerations(staleMs: number): Promise<number>;
+  /** Fails queued or running runs that already used their automatic attempts. */
+  failExhaustedGenerations(maxAttempts: number): Promise<number>;
   /** Atomically creates a run and queues the post. Active runs cannot be replaced. */
   createGeneration(postId: string, feedback: string, evidence: AudienceEvidence[]): Promise<GenerationRun | null>;
   listGenerations(postId: string): Promise<GenerationRun[]>;

@@ -253,7 +253,7 @@ export const AR: Record<string, string> = {
   "Platform": "المنصة",
   "Total engagement": "إجمالي التفاعل",
   "If that address has an account, a reset link is on its way. Check the inbox, then come back here.": "إذا كان لهذا العنوان حساب، فسيصلك رابط لإعادة التعيين. تحقق من بريدك ثم عد إلى هنا.",
-  "mysm | Your marketing workspace": "mysm | مساحة عملك التسويقية",
+  "Sanad | Your marketing workspace": "Sanad | مساحة عملك التسويقية",
   "Interface language": "لغة الواجهة",
   "Dashboard": "الرئيسية",
   "My Business": "بيزنسي",

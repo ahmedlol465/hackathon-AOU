@@ -24,7 +24,7 @@ export function setLanguage(next: Language): void {
   try { localStorage.setItem(STORAGE_KEY, next); } catch { /* private mode: the session still switches */ }
   document.documentElement.lang = next;
   document.documentElement.dir = next === "ar" ? "rtl" : "ltr";
-  if (typeof document !== "undefined") document.title = t("mysm | Your marketing workspace");
+  if (typeof document !== "undefined") document.title = t("Sanad | Your marketing workspace");
   for (const listener of listeners) listener();
 }
 

@@ -1,4 +1,4 @@
-# Running mysm on Hostinger Node hosting
+# Running Sanad on Hostinger Node hosting
 
 Target: the **Unlimited** plan's Node.js web app (shared hosting, not a VPS). One Node process
 serves the built web app and the API; Postgres lives on Neon.

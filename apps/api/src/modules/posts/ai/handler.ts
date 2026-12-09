@@ -11,7 +11,16 @@ import type { EvidenceCollector } from "./generation/evidence.js";
 export { buildPostGraph } from "./generation/graph.js";
 
 export function brandContext(b: Business, p: BrandProfile, s: Strategy) {
-  return `Business: ${b.name} (${b.industry})\nDescription: ${b.description ?? "Not provided"}\nBrand: ${JSON.stringify(p)}\nStrategy: ${JSON.stringify(s)}`;
+  // The signup intake is the only place the owner writes freely, so it leads: every
+  // prompt stage must be able to quote their words instead of inferring a brand.
+  const i = b.intake ?? {};
+  const own = [
+    i.offerings ? `Sells: ${i.offerings}` : "",
+    i.audience ? `Says their customers are: ${i.audience}` : "",
+    i.tone ? `Says their brand should sound: ${i.tone}` : "",
+    i.notes ? `Other notes in their words: ${i.notes}` : "",
+  ].filter(Boolean).join("\n");
+  return `Business: ${b.name} (${b.industry})\nDescription: ${b.description ?? "Not provided"}${own ? `\nIn the owner's own words:\n${own}` : ""}\nBrand: ${JSON.stringify(p)}\nStrategy: ${JSON.stringify(s)}`;
 }
 
 /** Leased across workers, with a durable checkpoint after each stage. */

@@ -186,6 +186,31 @@ describe("post generation", () => {
     expect((await request(s.app).get(`/posts/${r.body.id}/generations`).set(s.b)).status).toBe(404);
   });
 
+  it("labels owner notes and extracted page text in every model prompt that receives evidence", async () => {
+    const s = await setup();
+    const sources = [
+      { ...evidence[0]!, observation: "Owner typed this note.", pageContent: "Extracted page words.", pageStatus: "extracted" },
+      { ...evidence[0]!, id: "source-2", url: "https://example.com/menu", observation: "Owner typed another note.", pageStatus: "unavailable" },
+    ];
+    const r = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "quiet study corner", evidence: sources });
+    expect(r.status).toBe(202);
+    await s.queue.drain();
+    const prefixes = ["You are a marketing researcher", "You are an audience strategist", "You are a persona reviewer", "You are a cultural auditor"];
+    const calls = s.llm.calls.filter((call) => prefixes.some((prefix) => call[0]!.content.startsWith(prefix)));
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) {
+      const user = call[1]!.content;
+      const data = call[0]!.content.startsWith("You are a marketing researcher")
+        ? JSON.parse(user.slice(user.indexOf("Supplied evidence: ") + "Supplied evidence: ".length))
+        : JSON.parse(user);
+      const items = Array.isArray(data) ? data : data.evidence;
+      expect(items[0]).toMatchObject({ ownerNote: "Owner typed this note.", pageText: "Extracted page words." });
+      expect(items[0]).not.toHaveProperty("observation");
+      expect(items[0]).not.toHaveProperty("pageContent");
+      expect(items[1]).toMatchObject({ ownerNote: "Owner typed another note.", pageText: "The page could not be read." });
+    }
+  });
+
   it("rejects invented evidence references and resumes from the failed stage", async () => {
     let invented = true;
     const s = await setup((m) => m[0]!.content.startsWith("You are an audience strategist") && invented

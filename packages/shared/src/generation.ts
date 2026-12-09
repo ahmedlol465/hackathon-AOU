@@ -10,8 +10,19 @@ export const audienceEvidence = z.object({
   origin: z.enum(["manual", "search_excerpt"]).optional(),
   retrievedAt: z.string().datetime().optional(),
   publishedAt: z.string().datetime().optional(),
+  /** The saved page's own text, kept separate from the owner's typed observation. */
+  pageContent: z.string().min(1).max(8000).optional(),
+  /** Whether the page was read; "unavailable" records a failed extraction. */
+  pageStatus: z.enum(["extracted", "unavailable"]).optional(),
 });
 export type AudienceEvidence = z.infer<typeof audienceEvidence>;
+export const sourceInput = z.object({
+  id: z.string().min(1).max(80).optional(),
+  url: z.string().trim().url(),
+  observedAt: z.string().datetime(),
+  observation: z.string().trim().min(10).max(2000),
+});
+export type SourceInput = z.infer<typeof sourceInput>;
 export const evidencePersona = z.object({
   name: z.string().min(1).max(80),
   segment: z.string().min(1).max(300),

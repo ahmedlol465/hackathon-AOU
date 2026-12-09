@@ -38,7 +38,7 @@ export function Studio({ business, d, refresh, go, selectedPostId, onOpenPost }:
   const fromIdea = async (entry: CalendarEntry) => { const post = await run(() => postsApi.requestPost(business.id, `${entry.topic} (${entry.pillar})`, { channel: entry.channel, entryId: entry.id })); if (post) await created(post); };
   const posts = [...d.posts].reverse().filter(post => filter === "all" || filter === "active" && WORKING.has(post.status) || filter === post.status);
   return <>
-    <div className="page-title row"><div><span className="eyebrow overline">mysm / {tx("Create with context")}</span><h2>{tx("Content Studio")}</h2><p className="muted">{tx("A brief becomes a considered draft. Watch every saved step along the way.")}</p></div><span className="studio-method">{tx("One brief. Three review rounds. Your final say.")}</span></div>
+    <div className="page-title row"><div><span className="eyebrow overline">Sanad / {tx("Create with context")}</span><h2>{tx("Content Studio")}</h2><p className="muted">{tx("A brief becomes a considered draft. Watch every saved step along the way.")}</p></div><span className="studio-method">{tx("One brief. Three review rounds. Your final say.")}</span></div>
     <section className="card observe-card">
       <div className="card-head">
         <div><span className="eyebrow overline">{tx("The AI's next move")}</span><h3>{tx("Planned from what you recorded")}</h3></div>

@@ -31,7 +31,8 @@ const MESSAGES: Record<string, string> = {
 export const errorMessage = (e: unknown) => translate(e instanceof ApiError ? MESSAGES[e.code] ?? `Something went wrong (${e.code}). Please try again.` : "Network error. Is the API running?");
 export function generationErrorMessage(error: string | null) {
   if (/Invalid agent output|writer failed|JSON|Zod/i.test(error ?? "")) return translate("The AI response could not be read. Your progress is saved; try this step again.");
-  if (/timeout|429|rate|fetch|network/i.test(error ?? "")) return translate("The AI service is temporarily busy. Please try again shortly.");
+  if (/\b429\b|rate limit|limiting requests/i.test(error ?? "")) return translate("The AI provider is limiting requests right now, so this attempt stopped. Nothing is lost; try again in a few minutes.");
+  if (/timeout|fetch|network/i.test(error ?? "")) return translate("The AI service is temporarily busy. Please try again shortly.");
   if (/not set|not configured/i.test(error ?? "")) return translate("The AI service is not configured yet. Please contact your administrator.");
   return translate("We could not complete this attempt. Your progress is saved; please try again.");
 }

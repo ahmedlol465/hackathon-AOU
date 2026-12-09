@@ -41,7 +41,7 @@
 .persona-preview { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .persona-preview-grid article { background: var(--page); padding: 14px; border-radius: 10px; }
 .persona-preview-grid .ai-text { margin-top: 8px; }
-.evidence-section { border: 1px solid var(--line); border-radius: 12px; background: #fafaff; margin-block: 18px; padding: 16px; }
+.evidence-section { border: 1px solid var(--line); border-radius: 12px; background: #fff; margin-block: 18px; padding: 16px; }
 .evidence-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .evidence-heading > div { flex: 1; min-width: 0; }
 .evidence-heading button { flex-shrink: 0; }

@@ -12,8 +12,11 @@ import { setToken, setUser } from "../src/shared/auth/session";
 import { ApiError } from "../src/shared/api/http";
 import { business } from "./support/fixtures";
 
-beforeEach(() => localStorage.clear());
-afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
+// jsdom keeps one address for the whole file; the app now reads it to choose the landing page,
+// the sign-in form or the workspace, so every test starts at the front door.
+const at = (path: string) => window.history.replaceState({}, "", path);
+beforeEach(() => { localStorage.clear(); at("/"); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); at("/"); });
 
 const shell = (over: Partial<Parameters<typeof AppShell>[0]> = {}) => {
   const onNavigate = vi.fn();
@@ -77,7 +80,13 @@ describe("app shell", () => {
 });
 
 describe("app entry", () => {
-  it("shows the auth screen when there is no session", () => {
+  it("shows the landing page to a visitor at the front door", () => {
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Good content starts with understanding." })).toBeInTheDocument();
+  });
+
+  it("shows the sign-in form when the visitor asks for it", () => {
+    at("/signin");
     render(<App />);
     expect(screen.getByRole("heading", { name: "Welcome Back" })).toBeInTheDocument();
   });
@@ -109,7 +118,7 @@ describe("app entry", () => {
     setUser({ name: "Ann", email: "ann@example.com" });
     vi.spyOn(businessApi, "listBusinesses").mockRejectedValue(new ApiError(401, "unauthorized"));
     render(<App />);
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Welcome Back" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Good content starts with understanding." })).toBeInTheDocument());
     expect(localStorage.getItem("aou_token")).toBeNull();
   });
 });

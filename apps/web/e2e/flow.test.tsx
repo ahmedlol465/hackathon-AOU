@@ -58,6 +58,8 @@ afterEach(cleanup);
 describe("web app, end to end against the real API", () => {
   it("register -> business -> interview -> strategy -> calendar -> post -> image", async () => {
     const u = userEvent.setup();
+    // The front door is a landing page now; this flow starts at the sign-in form.
+    window.history.replaceState({}, "", "/signin");
     render(<App />);
 
     // bad login shows a readable error

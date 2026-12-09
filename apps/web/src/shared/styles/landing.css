@@ -1,0 +1,166 @@
+/* Sanad — the landing page at `/`.
+ *
+ * Same direction as the workspace: paper-white ground, near-black ink, one hot accent,
+ * Geist with Geist Mono labels, generous radii. It only borrows tokens from index.css; the
+ * classes here are all `lp-` prefixed so nothing leaks into the app, and every spacing rule
+ * is logical (inline/block) so the Arabic layout mirrors correctly.
+ */
+
+/* The wordmark on the sign-in screen links back to the front door. */
+.brand-home { display: inline-block; color: inherit; text-decoration: none; }
+
+.lp { background: var(--page); color: var(--ink); min-height: 100dvh; }
+
+/* ---------- top bar ---------- */
+.lp-nav {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 24px;
+  padding: 14px clamp(16px, 4vw, 40px);
+  background: rgba(251, 250, 247, .86);
+  border-bottom: 1px solid var(--line-2);
+  backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px);
+}
+.lp-brand { text-decoration: none; color: inherit; }
+.lp-nav-links { display: flex; gap: 22px; margin-inline-start: 12px; }
+.lp-nav-links a { font-size: 13.5px; color: var(--ink-2); text-decoration: none; letter-spacing: -.01em; }
+.lp-nav-links a:hover { color: var(--ink); }
+.lp-nav-actions { display: flex; align-items: center; gap: 10px; margin-inline-start: auto; }
+.lp-nav-actions .language-switcher { margin: 0; }
+.lp-nav-actions .language-switcher > span { display: none; }
+.lp-nav-actions .language-switcher select { padding: 7px 10px; font-size: 12px; border-radius: 999px; }
+
+/* ---------- buttons ---------- */
+.lp-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 999px; padding: 10px 18px;
+  font-family: var(--sans); font-size: 13.5px; font-weight: 500; letter-spacing: -.01em;
+  text-decoration: none; white-space: nowrap;
+  background: var(--ink); color: #FBF9F5; border: 1px solid var(--ink);
+  transition: transform .2s var(--ease), background .25s var(--ease), color .25s var(--ease), border-color .25s var(--ease);
+}
+.lp-btn:hover { background: #26241F; border-color: #26241F; transform: translateY(-1px); }
+.lp-btn:active { transform: translateY(0); }
+.lp-btn-ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.lp-btn-ghost:hover { background: #fff; border-color: var(--ink); }
+.lp-btn-lg { padding: 14px 24px; font-size: 15px; }
+.lp-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.lp-actions.center { justify-content: center; }
+
+/* ---------- hero ---------- */
+.lp-hero {
+  display: grid; grid-template-columns: 1.05fr .95fr; gap: clamp(28px, 5vw, 64px);
+  align-items: center;
+  max-width: 1180px; margin: 0 auto;
+  padding: clamp(48px, 7vw, 96px) clamp(16px, 4vw, 40px) clamp(40px, 6vw, 80px);
+}
+.lp-hero-copy { max-width: 34rem; }
+.lp-hero h1 {
+  font-size: clamp(38px, 5.4vw, 62px); line-height: 1.02; letter-spacing: -.045em;
+  font-weight: 500; margin: 18px 0 20px; max-width: 15ch;
+}
+.lp-hero .lead { max-width: 44ch; }
+.lp-micro { margin-top: 18px; font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.lp-hero-panel {
+  background: var(--deep); border-radius: var(--r-lg); padding: 26px;
+  min-height: 400px; display: grid; place-items: center; overflow: hidden; position: relative;
+}
+.lp-hero-panel::after {
+  content: ""; position: absolute; inset-inline-start: -20%; top: -30%; width: 520px; height: 320px;
+  background: radial-gradient(46% 60% at 40% 50%, rgba(255, 116, 76, .22), transparent 70%);
+  pointer-events: none;
+}
+.lp-hero-panel .brand-composition { margin: 0; }
+/* On this narrower panel the two floating labels crowd the sheet; the sheet's own stamp says it. */
+.lp-hero-panel .composition-label { display: none; }
+
+/* ---------- sections ---------- */
+.lp-section {
+  max-width: 1180px; margin: 0 auto;
+  padding: clamp(40px, 6vw, 76px) clamp(16px, 4vw, 40px);
+  border-top: 1px solid var(--line-2);
+}
+.lp-section > h2, .lp-band h2, .lp-final h2 {
+  font-size: clamp(26px, 3.4vw, 38px); line-height: 1.1; letter-spacing: -.035em; font-weight: 500;
+  margin: 14px 0 26px; max-width: 24ch;
+}
+.lp-note { margin: -14px 0 24px; font-size: 12px; color: var(--muted); }
+
+.lp-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.lp-step {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
+  padding: 24px; display: flex; flex-direction: column; gap: 8px;
+}
+.lp-step .section-number { color: var(--accent); font-size: 11px; letter-spacing: .1em; }
+.lp-step h3 { margin: 0; font-size: 17px; }
+.lp-step p { margin: 0; font-size: 13.5px; color: var(--ink-2); }
+
+/* ---------- screenshots ---------- */
+.lp-shots { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.lp-shot {
+  margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
+  overflow: hidden; box-shadow: 0 1px 2px rgba(20, 19, 16, .03);
+}
+.lp-shot.wide { grid-column: 1 / -1; }
+.lp-shot img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--line-2); }
+.lp-shot-cap { display: flex; flex-direction: column; gap: 3px; padding: 14px 18px 16px; }
+.lp-shot-cap strong { font-size: 14px; font-weight: 500; letter-spacing: -.015em; }
+.lp-shot-cap span { font-size: 13px; color: var(--ink-2); }
+
+/* ---------- features ---------- */
+.lp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+.lp-feature { background: #FBFAF7; border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 20px; }
+.lp-feature h3 { margin: 0 0 6px; font-size: 15px; }
+.lp-feature p { margin: 0; font-size: 13px; color: var(--ink-2); }
+
+/* ---------- publishing band ---------- */
+.lp-band { background: var(--deep); color: #F7F5F0; padding: clamp(44px, 6vw, 80px) clamp(16px, 4vw, 40px); }
+.lp-band-inner { max-width: 1180px; margin: 0 auto; }
+.lp-band .eyebrow { color: var(--accent); }
+.lp-band h2 { color: #FBF9F5; }
+.lp-band p { color: rgba(247, 245, 240, .66); max-width: 62ch; font-size: 15px; }
+.lp-band-note {
+  margin-top: 20px; font-family: var(--mono); font-size: 11px; letter-spacing: .1em;
+  text-transform: uppercase; color: #FBF9F5 !important;
+}
+
+/* ---------- closing ---------- */
+.lp-final { max-width: 720px; margin: 0 auto; text-align: center; padding: clamp(48px, 7vw, 88px) 20px; }
+.lp-final h2 { margin-inline: auto; max-width: 20ch; }
+.lp-final p { color: var(--ink-2); margin: 0 auto; max-width: 44ch; }
+
+/* ---------- footer ---------- */
+.lp-foot {
+  display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+  padding: 24px clamp(16px, 4vw, 40px);
+  border-top: 1px solid var(--line-2);
+}
+.lp-foot p { margin: 0; font-size: 12px; color: var(--muted); }
+.lp-foot-actions { display: flex; align-items: center; gap: 16px; margin-inline-start: auto; }
+.lp-foot-actions a { font-size: 12.5px; color: var(--ink-2); text-decoration: none; }
+.lp-foot-actions a:hover { color: var(--ink); }
+.lp-foot-actions .language-switcher { margin: 0; }
+.lp-foot-actions .language-switcher > span { display: none; }
+.lp-foot-actions .language-switcher select { padding: 6px 10px; font-size: 12px; border-radius: 999px; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1000px) {
+  .lp-steps, .lp-grid { grid-template-columns: 1fr 1fr; }
+  .lp-nav-links { display: none; }
+}
+@media (max-width: 860px) {
+  .lp-hero { grid-template-columns: 1fr; padding-top: 40px; }
+  .lp-hero-panel { min-height: 320px; order: 2; }
+  .lp-shots { grid-template-columns: 1fr; }
+  .lp-shot.wide { grid-column: auto; }
+}
+@media (max-width: 600px) {
+  .lp-hero h1 { font-size: 34px; max-width: 18ch; }
+  .lp-steps, .lp-grid { grid-template-columns: 1fr; }
+  .lp-nav { gap: 10px; }
+  .lp-nav-actions .lp-btn-ghost { display: none; }
+  .lp-actions .lp-btn { flex: 1 1 auto; }
+  .lp-hero-panel { min-height: 260px; padding: 14px; }
+  .lp-hero-panel .brand-composition { height: 220px; }
+  .lp-foot { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .lp-foot-actions { margin-inline-start: 0; }
+}

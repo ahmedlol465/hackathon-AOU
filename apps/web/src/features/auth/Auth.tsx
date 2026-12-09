@@ -8,9 +8,20 @@ import { Brand, BrandComposition } from "../../shared/ui/Brand";
 import { LanguageSwitcher } from "../../shared/i18n/LanguageSwitcher";
 import { loginInput, registerInput } from "@aou/shared";
 
-export function Auth({ onDone }: { onDone: () => void }) {
+/** Where the landing page sends people: /signin opens the form in sign-in mode, /signup in registration mode. */
+export type AuthMode = "login" | "register";
+
+/** Keeps the address in step with the form while the visitor is on /signin or /signup. */
+function setAuthPath(mode: AuthMode): void {
+  const path = window.location.pathname.replace(/\/+$/, "");
+  if (path !== "" && path !== "/signin" && path !== "/signup") return;
+  const next = mode === "login" ? "/signin" : "/signup";
+  if (path !== next) window.history.replaceState({}, "", next);
+}
+
+export function Auth({ onDone, initialMode = "login" }: { onDone: () => void; initialMode?: AuthMode }) {
   const { tx } = useI18n();
-  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">(initialMode);
   const [requested, setRequested] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -39,7 +50,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
   return (
     <div className="auth-wrap">
       <section className="auth-hero">
-        <Brand />
+        <a className="brand-home" href="/" aria-label={tx("Sanad home")}><Brand /></a>
         <div className="auth-hero-mid">
           <span className="eyebrow">{tx("Creative Intelligence Studio")}</span>
           <h1>{tx("Good content starts with understanding.")}</h1>
@@ -69,13 +80,13 @@ export function Auth({ onDone }: { onDone: () => void }) {
           </form>
           <p className="auth-note">{tx("Content shaped by context. Always reviewed by you.")}</p>
           <p className="auth-switch">
-            <button className="link" disabled={busy} onClick={() => { clear(); setValidation(""); setShowPassword(false); setRequested(false); setMode(mode === "login" ? "register" : "login"); }}>
+            <button className="link" disabled={busy} onClick={() => { const next = mode === "login" ? "register" : "login"; clear(); setValidation(""); setShowPassword(false); setRequested(false); setAuthPath(next); setMode(next); }}>
               {mode === "login" ? tx("Don't have an account? Create an account") : tx("Have an account? Sign in")}
             </button>
           </p>
           <p className="auth-switch">
             {mode === "forgot"
-              ? <button className="link" disabled={busy} onClick={() => { clear(); setValidation(""); setRequested(false); setMode("login"); }}>{tx("Back to sign in")}</button>
+              ? <button className="link" disabled={busy} onClick={() => { clear(); setValidation(""); setRequested(false); setAuthPath("login"); setMode("login"); }}>{tx("Back to sign in")}</button>
               : <button className="link" disabled={busy} onClick={() => { clear(); setValidation(""); setRequested(false); setMode("forgot"); }}>{tx("Forgot your password?")}</button>}
           </p>
         </div>

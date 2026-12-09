@@ -8,6 +8,7 @@ import { migratePostgres } from "../storage/postgres/startup.js";
 import { llmConfigFromEnv, OpenAICompatibleProvider, type LLMProvider } from "../providers/llm.js";
 import { embeddingConfigFromEnv, OpenAIEmbeddingProvider } from "../providers/embeddings.js";
 import { CloudflareImageProvider, cloudflareConfigFromEnv } from "../providers/cloudflare-images.js";
+import { ImageProviderError } from "../providers/images.js";
 import { DbBlobs, FsBlobs } from "../providers/blobs.js";
 import { publishersFromEnv } from "../providers/publishers.js";
 import { BullPostQueue, type PostQueue } from "../jobs/post-queue.js";
@@ -83,7 +84,7 @@ export async function createRuntime(role: RuntimeRole = "embedded") {
     void recover();
 
     const imageConfig = cloudflareConfigFromEnv();
-    const images = imageConfig ? new CloudflareImageProvider(imageConfig) : { generate: async () => { throw new Error("Image provider not configured"); } };
+    const images = imageConfig ? new CloudflareImageProvider(imageConfig) : { generate: async () => { throw new ImageProviderError("not_configured", "Image provider not configured: set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN"); } };
     const blobs = config.imageStorageDir ? await FsBlobs.open(config.imageStorageDir) : new DbBlobs();
     const mediaUrl = (id: string) => publicImageUrl(config.publicMediaBaseUrl, id, mediaSecret(config.jwtSecret));
     const publishers = publishersFromEnv(process.env, mediaUrl);

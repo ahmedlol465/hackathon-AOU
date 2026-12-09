@@ -28,6 +28,16 @@ describe("CloudflareImageProvider", () => {
     await new CloudflareImageProvider(cfg, reply({}, 500)).generate("x").catch((e: Error) => expect(e.message).not.toContain("tok"));
   });
 
+  it("names the cause so the screen can explain it instead of saying try again", async () => {
+    await expect(new CloudflareImageProvider(cfg, reply({}, 401)).generate("x")).rejects.toMatchObject({ code: "auth" });
+    await expect(new CloudflareImageProvider(cfg, reply({}, 403)).generate("x")).rejects.toMatchObject({ code: "auth" });
+    await expect(new CloudflareImageProvider(cfg, reply({}, 429)).generate("x")).rejects.toMatchObject({ code: "quota" });
+    await expect(new CloudflareImageProvider(cfg, reply({}, 404)).generate("x")).rejects.toMatchObject({ code: "model" });
+    await expect(new CloudflareImageProvider(cfg, reply({}, 500)).generate("x")).rejects.toMatchObject({ code: "provider" });
+    const offline = (async () => { throw new Error("fetch failed: ETIMEDOUT"); }) as unknown as typeof fetch;
+    await expect(new CloudflareImageProvider(cfg, offline).generate("x")).rejects.toMatchObject({ code: "timeout" });
+  });
+
   it("config from env: needs both values, clamps steps", () => {
     expect(cloudflareConfigFromEnv({})).toBeNull();
     expect(cloudflareConfigFromEnv({ CLOUDFLARE_ACCOUNT_ID: "a" })).toBeNull();

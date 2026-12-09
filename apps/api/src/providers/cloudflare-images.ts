@@ -1,4 +1,4 @@
-import type { GeneratedImage, ImageProvider } from "./images.js";
+import { ImageProviderError, type GeneratedImage, type ImageProvider } from "./images.js";
 
 export const FLUX_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 export const FLUX2_KLEIN_4B = "@cf/black-forest-labs/flux-2-klein-4b";
@@ -24,6 +24,14 @@ export function cloudflareConfigFromEnv(env: NodeJS.ProcessEnv = process.env): C
   };
 }
 
+/** Cloudflare answers with a status that says what went wrong; the message is what tells the user. */
+function codeForStatus(status: number): "auth" | "quota" | "model" | "provider" {
+  if (status === 401 || status === 403) return "auth";
+  if (status === 429) return "quota";
+  if (status === 404) return "model";
+  return "provider";
+}
+
 /** Cloudflare Workers AI text-to-image (FLUX.1 schnell). Returns JPEG bytes. */
 export class CloudflareImageProvider implements ImageProvider {
   constructor(private cfg: CloudflareConfig, private fetchFn: typeof fetch = fetch) {}
@@ -45,16 +53,26 @@ export class CloudflareImageProvider implements ImageProvider {
         body: JSON.stringify({ prompt: p, steps: this.cfg.steps }),
       };
     }
-    const res = await this.fetchFn(url, init);
-    if (!res.ok) throw new Error(`Cloudflare image request failed: ${res.status}`);
+    let res: Response;
+    try {
+      res = await this.fetchFn(url, init);
+    } catch (e) {
+      const message = (e as Error).message;
+      const code = /timeout|timed out|aborted|ETIMEDOUT|ECONNRESET/i.test(message) ? "timeout" : "provider";
+      throw new ImageProviderError(code, `Cloudflare image request failed: ${message}`);
+    }
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new ImageProviderError(codeForStatus(res.status), `Cloudflare image request failed: ${res.status}${detail ? ` ${detail.slice(0, 300)}` : ""}`);
+    }
     const body = (await res.json()) as { success?: boolean; result?: { image?: string } };
     const b64 = body.result?.image;
-    if (!body.success || !b64) throw new Error("Cloudflare returned no image");
+    if (!body.success || !b64) throw new ImageProviderError("provider", "Cloudflare returned no image");
     const data = Buffer.from(b64, "base64");
-    if (data.length < 100) throw new Error("Cloudflare returned an invalid image");
+    if (data.length < 100) throw new ImageProviderError("provider", "Cloudflare returned an invalid image");
     // Magic bytes: JPEG or PNG. Anything else is rejected rather than stored.
     const mime = data[0] === 0xff && data[1] === 0xd8 ? "image/jpeg" : data.subarray(1, 4).toString() === "PNG" ? "image/png" : null;
-    if (!mime) throw new Error("Cloudflare returned an unknown image format");
+    if (!mime) throw new ImageProviderError("provider", "Cloudflare returned an unknown image format");
     return { data, mime };
   }
 }

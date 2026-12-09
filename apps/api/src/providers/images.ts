@@ -2,6 +2,19 @@ import type { BrandProfile } from "@aou/shared";
 
 export interface GeneratedImage { data: Buffer; mime: string }
 
+/**
+ * Why an image could not be made, in terms the caller can act on.
+ *
+ * The service used to collapse every cause into one opaque 502, so a missing
+ * credential and a provider outage looked identical to the user and to the
+ * administrator. These codes are what the API turns into a specific message.
+ */
+export type ImageFailureCode = "not_configured" | "auth" | "quota" | "model" | "timeout" | "provider";
+
+export class ImageProviderError extends Error {
+  constructor(public code: ImageFailureCode, message: string) { super(message); this.name = "ImageProviderError"; }
+}
+
 /** Provider-agnostic. A Cloudflare / Hugging Face / other adapter implements this later. */
 export interface ImageProvider { generate(prompt: string): Promise<GeneratedImage> }
 

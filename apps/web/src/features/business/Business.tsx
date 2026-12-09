@@ -6,10 +6,15 @@ import { GraphView } from "./GraphView";
 import { InterviewStep } from "./InterviewStep";
 import { t } from "../../shared/i18n";
 
+const interviewLanguage = (business: BusinessType): "ar" | "en" => business.intake?.language ?? (/\p{Script=Arabic}/u.test(`${business.description ?? ""} ${business.name}`) ? "ar" : "en");
+
 export function Business({ business, d, refresh, go }: { business: BusinessType; d: BizData; refresh: () => Promise<void>; go: (p: Page) => void }) {
   const [answered, setAnswered] = useState(0);
   if (!d.loaded) return <Loading />;
   const hasProfile = !!d.profile;
+  const language = interviewLanguage(business);
+  const personaName = language === "ar" ? "سند" : "Sanad";
+  const caption = language === "ar" ? "سند يسألك، وبعدها يبني بروفايل البراند بتاعك." : "Sanad interviews you, then builds your brand profile.";
 
   // The 6-question interview covers "Brand Details" (first half) and "Goals" (second half).
   const steps = [
@@ -35,9 +40,12 @@ export function Business({ business, d, refresh, go }: { business: BusinessType;
         ))}
       </ol>
       <div className="onboard-grid">
-        <div className="onboard-art" aria-hidden="true">
-          <Icon name="bot" size={84} />
-          <p>{t("The AI interviews you, then builds your brand profile.")}</p>
+        <div className="onboard-art">
+          <span className="interview-persona" dir={language === "ar" ? "rtl" : "ltr"}>
+            <img src="/sanad-avatar.svg" alt="" role="img" aria-label={personaName} width={62} height={62} />
+            <strong dir="auto">{personaName}</strong>
+          </span>
+          <p dir="auto">{caption}</p>
         </div>
         <InterviewStep business={business} hasProfile={hasProfile} onChanged={refresh} onContinue={() => go("creating")} onProgress={setAnswered} />
       </div>

@@ -1,9 +1,11 @@
-import { postAllows, type AudienceEvidence, type PostContent } from "@aou/shared";
+import { randomUUID } from "node:crypto";
+import { audienceEvidence, postAllows, type AudienceEvidence, type PostContent, type SourceInput } from "@aou/shared";
 import { ownedBusiness, ownedPost } from "../../core/access.js";
 import { AppError } from "../../core/errors.js";
 import type { PostQueue } from "../../jobs/post-queue.js";
 import type { PostsRepository } from "./posts.repository.js";
 import { observe } from "./observation/observe.js";
+import { publicSourceUrl, SOURCE_CONTENT_LIMIT, type SourceExtractor } from "./ai/generation/source-extractor.js";
 
 /** A scheduled post needs this much notice, and this much room from the post before or after it. */
 export const PUBLISH_LEAD_MS = 30 * 60_000;
@@ -11,7 +13,7 @@ export const PUBLISH_GAP_MS = 30 * 60_000;
 /** A scheduled post this far past its time is not going out late; it goes back to drafts. */
 export const MISSED_GRACE_MS = 60 * 60_000;
 
-export function createPostsService(repository: PostsRepository, queue: PostQueue) {
+export function createPostsService(repository: PostsRepository, queue: PostQueue, extractor?: SourceExtractor) {
   const dispatch = (id: string) => {
     void queue.enqueue(id).catch((e) => console.error("generation dispatch delayed; recovery will retry", (e as Error).message));
   };
@@ -39,6 +41,27 @@ export function createPostsService(repository: PostsRepository, queue: PostQueue
       if (entry) await repository.markEntryUsed(entry.id, post.id);
       dispatch(post.id);
       return post;
+    },
+    /** Reads a supplied page and returns it with the owner's note kept as a separate observation. */
+    async saveSource(ownerId: string, businessId: string, data: SourceInput) {
+      await ownedBusiness(repository, ownerId, businessId);
+      const url = publicSourceUrl(data.url);
+      if (!url) throw new AppError(400, "invalid_input");
+      url.hash = "";
+      const source = {
+        id: data.id ?? `source-${randomUUID()}`,
+        url: url.href,
+        observedAt: data.observedAt,
+        observation: data.observation,
+        origin: "manual" as const,
+      };
+      try {
+        if (!extractor) throw new Error("Source extraction is not configured");
+        const pageContent = (await extractor.extract(url.href)).slice(0, SOURCE_CONTENT_LIMIT);
+        return audienceEvidence.parse({ ...source, pageContent, pageStatus: "extracted", retrievedAt: new Date().toISOString() });
+      } catch {
+        return audienceEvidence.parse({ ...source, pageStatus: "unavailable" });
+      }
     },
     /** What the AI would look at, and the day it would fill, without creating anything. */
     async observation(ownerId: string, businessId: string) {

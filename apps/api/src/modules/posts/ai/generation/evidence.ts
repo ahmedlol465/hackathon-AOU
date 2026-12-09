@@ -36,7 +36,7 @@ export class TavilyEvidenceCollector implements EvidenceCollector {
     for (const item of payload.results) {
       let url: URL;
       try { url = new URL(item.url); } catch { continue; }
-      if (url.protocol !== "https:" || url.username || url.password || url.port || !this.domains.some((d) => url.hostname === d || url.hostname.endsWith(`.${d}`))) continue;
+      if (url.protocol !== "https:" || url.username || url.password || url.port || !this.domains.some((d) => url.hostname === d || url.hostname === `www.${d}`)) continue;
       url.hash = "";
       if (seen.has(url.href)) continue;
       const retrievedAt = new Date().toISOString();

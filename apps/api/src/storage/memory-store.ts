@@ -1,14 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { postAllows } from "@aou/shared";
 import type { AudienceEvidence, GenerationRun, ApprovalStatus, BusinessGraph, Business, BusinessInput, BrandProfile, CalendarEntry, ChatTurn, EntryPatch, InterviewSession, NewCalendarEntry, Post, PostImage, PostMetrics, PostMetricsInput, PostStatus, Strategy, StoredStrategy } from "@aou/shared";
-import { LEASE_MS, newGeneration, type PostPatch } from "../modules/posts/ai/generation/repository.js";
+import { ATTEMPTS_ERROR, LEASE_MS, STALLED_ERROR, newGeneration, type PostPatch } from "../modules/posts/ai/generation/repository.js";
 import { cosineSimilarity } from "../providers/embeddings.js";
 import type { UsageRecord } from "../providers/llm.js";
 import type { AuthTokenKind, NewAuthToken, NewMetaConnection, PublishClaim, Store, StoredMetaConnection, User } from "./contracts.js";
 
+/** Statuses a missed scheduled post may come from; anything else is not a publishable draft. */
+const MISSED_STATUSES: PostStatus[] = ["approved", "draft_ready"];
+
 export class MemoryStore implements Store {
   private generations: { run: GenerationRun; owner: string | null; until: number }[] = [];
   private publishAttempts = new Map<string, number>();
+  private generationAttempts = new Map<string, number>();
   private publishClaims = new Map<string, { claimId: string; at: string }>();
   async createPostGeneration(input: { businessId: string; request: string; channel: string | null; publishAt: string | null; evidence: AudienceEvidence[] }) {
     const post = await this.createPost(input.businessId, input.request, input.channel, input.publishAt);
@@ -17,6 +21,29 @@ export class MemoryStore implements Store {
   }
   async recoverableGenerationPosts() {
     return this.generations.filter((g) => g.run.status === "queued" || (g.run.status === "running" && g.until <= Date.now())).map((g) => g.run.postId);
+  }
+  async failStalledGenerations(staleMs: number) {
+    const cutoff = Date.now() - staleMs;
+    let failed = 0;
+    for (const g of this.generations) {
+      if (g.run.status !== "running" || g.until > cutoff) continue;
+      g.run.status = "failed"; g.run.error = STALLED_ERROR; g.owner = null; g.until = 0;
+      const post = this.posts.find((x) => x.id === g.run.postId);
+      if (post) Object.assign(post, { status: "failed" as PostStatus, error: STALLED_ERROR });
+      failed += 1;
+    }
+    return failed;
+  }
+  async failExhaustedGenerations(maxAttempts: number) {
+    let failed = 0;
+    for (const g of this.generations) {
+      if (!["queued", "running"].includes(g.run.status) || (this.generationAttempts.get(g.run.id) ?? 0) < maxAttempts) continue;
+      g.run.status = "failed"; g.run.error = ATTEMPTS_ERROR; g.owner = null; g.until = 0;
+      const post = this.posts.find((x) => x.id === g.run.postId);
+      if (post) Object.assign(post, { status: "failed" as PostStatus, error: ATTEMPTS_ERROR });
+      failed += 1;
+    }
+    return failed;
   }
   async createGeneration(postId: string, feedback: string, evidence: AudienceEvidence[]) {
     const post = this.posts.find((p) => p.id === postId);
@@ -35,6 +62,8 @@ export class MemoryStore implements Store {
     const g = this.generations.filter((g) => g.run.postId === postId).at(-1);
     if (!g || g.run.status !== "failed") return false;
     g.run.status = "queued"; g.run.error = null; g.owner = null; g.until = 0;
+    // A hand-started retry gets a fresh allowance of automatic attempts.
+    this.generationAttempts.delete(g.run.id);
     await this.updatePost(postId, { status: "queued", error: null });
     return true;
   }
@@ -42,6 +71,7 @@ export class MemoryStore implements Store {
     const g = this.generations.filter((g) => g.run.postId === postId).at(-1);
     if (!g || !["queued", "running", "failed"].includes(g.run.status) || g.until > Date.now()) return null;
     g.owner = owner; g.until = Date.now() + LEASE_MS; g.run.status = "running"; g.run.error = null;
+    this.generationAttempts.set(g.run.id, (this.generationAttempts.get(g.run.id) ?? 0) + 1);
     return structuredClone(g.run);
   }
   async renewGeneration(id: string, owner: string) {
@@ -215,7 +245,9 @@ export class MemoryStore implements Store {
     let closed = 0;
     for (const p of this.posts) {
       if (businessId && p.businessId !== businessId) continue;
-      if (!p.publishAt || p.status === "published" || Date.parse(p.publishAt) > limit) continue;
+      // A failed or still-generating post must keep its own status, or the studio loses both the failure and the
+      // retry that goes with it.
+      if (!p.publishAt || !MISSED_STATUSES.includes(p.status) || Date.parse(p.publishAt) > limit) continue;
       Object.assign(p, { status: "draft_ready" as PostStatus, publishAt: null, missedAt: new Date().toISOString() });
       closed += 1;
     }

@@ -53,7 +53,9 @@ export class OpenAICompatibleProvider implements LLMProvider {
         });
         if (!res.ok) {
           const retryable = res.status === 429 || res.status >= 500;
-          throw Object.assign(new Error(`LLM request failed: ${res.status}`), { retryable });
+          // 429 is the provider refusing for now, not a defect in the app; say so where the user reads it.
+          const message = res.status === 429 ? `LLM request failed: 429 (provider rate limit)` : `LLM request failed: ${res.status}`;
+          throw Object.assign(new Error(message), { retryable });
         }
         const data = (await res.json()) as {
           choices?: { message?: { content?: string } }[];

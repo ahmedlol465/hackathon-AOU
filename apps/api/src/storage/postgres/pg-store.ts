@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { postAllows, POST_STATUSES } from "@aou/shared";
 import type { AudienceEvidence, GenerationRun } from "@aou/shared";
-import { newGeneration, type PostPatch } from "../../modules/posts/ai/generation/repository.js";
+import { ATTEMPTS_ERROR, newGeneration, STALLED_ERROR, type PostPatch } from "../../modules/posts/ai/generation/repository.js";
 import { generationRuns } from "./schema.js";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -29,6 +29,9 @@ const toSession = (r: typeof interviewSessions.$inferSelect): InterviewSession =
 });
 
 /** A post patch as a database update: the three date columns arrive as ISO strings. */
+/** Statuses a missed scheduled post may come from; anything else is not a publishable draft. */
+const MISSED_STATUSES = ["approved", "draft_ready"];
+
 const postSet = (patch: PostPatch) => {
   const { publishedAt, publishAt, missedAt, ...rest } = patch;
   return {
@@ -72,6 +75,23 @@ export class PgStore implements Store {
       .where(sql`${generationRuns.status} = 'queued' OR (${generationRuns.status} = 'running' AND ${generationRuns.leaseUntil} <= now())`);
     return rows.map((r) => r.postId);
   }
+  async failStalledGenerations(staleMs: number) {
+    const rows = await this.db.update(generationRuns)
+      .set({ status: "failed", leaseOwner: null, leaseUntil: null, data: sql`${generationRuns.data} || ${JSON.stringify({ status: "failed", error: STALLED_ERROR })}::jsonb` })
+      .where(and(eq(generationRuns.status, "running"), sql`${generationRuns.leaseUntil} <= now() - (${staleMs}::text || ' milliseconds')::interval`))
+      .returning({ postId: generationRuns.postId });
+    for (const row of rows) await this.db.update(posts).set({ status: "failed", error: STALLED_ERROR }).where(eq(posts.id, row.postId));
+    return rows.length;
+  }
+  async failExhaustedGenerations(maxAttempts: number) {
+    const spent = sql`COALESCE((${generationRuns.data}->>'attempts')::int, 0) >= ${maxAttempts}`;
+    const rows = await this.db.update(generationRuns)
+      .set({ status: "failed", leaseOwner: null, leaseUntil: null, data: sql`${generationRuns.data} || ${JSON.stringify({ status: "failed", error: ATTEMPTS_ERROR })}::jsonb` })
+      .where(and(inArray(generationRuns.status, ["queued", "running"]), spent))
+      .returning({ postId: generationRuns.postId });
+    for (const row of rows) await this.db.update(posts).set({ status: "failed", error: ATTEMPTS_ERROR }).where(eq(posts.id, row.postId));
+    return rows.length;
+  }
   async createGeneration(postId: string, feedback: string, evidence: AudienceEvidence[]) {
     return this.db.transaction(async (tx) => {
       const [post] = await tx.select().from(posts).where(eq(posts.id, postId)).for("update");
@@ -93,7 +113,8 @@ export class PgStore implements Store {
     return this.db.transaction(async (tx) => {
       const [post] = await tx.select().from(posts).where(eq(posts.id, postId)).for("update");
       if (!post || !postAllows(post.status, "retry")) return false;
-      const [r] = await tx.update(generationRuns).set({ status: "queued", leaseOwner: null, leaseUntil: null })
+      const [r] = await tx.update(generationRuns).set({ status: "queued", leaseOwner: null, leaseUntil: null,
+        data: sql`${generationRuns.data} - 'attempts'` })
         .where(and(eq(generationRuns.postId, postId), eq(generationRuns.status, "failed"))).returning();
       if (!r) return false;
       await tx.update(posts).set({ status: "queued", error: null }).where(eq(posts.id, postId));
@@ -101,7 +122,8 @@ export class PgStore implements Store {
     });
   }
   async claimGeneration(postId: string, owner: string): Promise<GenerationRun | null> {
-    const [r] = await this.db.update(generationRuns).set({ status: "running", leaseOwner: owner, leaseUntil: sql`now() + interval '60 seconds'` })
+    const [r] = await this.db.update(generationRuns).set({ status: "running", leaseOwner: owner, leaseUntil: sql`now() + interval '60 seconds'`,
+      data: sql`${generationRuns.data} || jsonb_build_object('attempts', COALESCE((${generationRuns.data}->>'attempts')::int, 0) + 1)` })
       .where(and(eq(generationRuns.postId, postId), sql`${generationRuns.status} IN ('queued', 'running', 'failed')`,
         sql`(${generationRuns.leaseUntil} IS NULL OR ${generationRuns.leaseUntil} <= now())`)).returning();
     return r ? { ...r.data, status: "running", error: null } : null;
@@ -332,6 +354,9 @@ export class PgStore implements Store {
       .set({ status: "draft_ready", publishAt: null, missedAt: new Date() })
       .where(and(
         isNotNull(posts.publishAt), lte(posts.publishAt, new Date(before)), ne(posts.status, "published"),
+        // A post that failed or is still generating is not a missed draft: relabelling it draft_ready hides the
+        // failure and removes the retry the studio offers for a failed post.
+        inArray(posts.status, MISSED_STATUSES),
         businessId ? eq(posts.businessId, businessId) : undefined,
       )).returning({ id: posts.id });
     return rows.length;

@@ -11,6 +11,8 @@
 .chat > .user { background: var(--accent); border-color: var(--accent); color: #fff; margin-inline-start: auto; border-end-end-radius: 4px; }
 .chat .ai-text p { padding: 0; max-width: none; background: transparent; border: 0; border-radius: 0; font-size: inherit; }
 .chat .ai-text :is(ul,ol) { color: inherit; }
+.interview-persona { display: inline-flex; align-items: center; gap: 10px; flex: none; color: var(--ink-2); font-size: 14px; font-weight: 600; line-height: 1.6; }
+.interview-persona img { width: 62px; height: 62px; flex: none; border-radius: 8px; background: var(--card); object-fit: contain; }
 .history-tabs { display: flex; gap: 6px; padding-block: 8px 16px; overflow-x: auto; }
 .history-tabs button { flex-shrink: 0; background: var(--page); color: var(--ink-2); border: 1px solid var(--line); }
 .history-tabs button[aria-selected="true"] { background: var(--accent); color: white; border-color: var(--accent); }

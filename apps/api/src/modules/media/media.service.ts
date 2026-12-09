@@ -1,10 +1,26 @@
 import { ownedImage, ownedPost } from "../../core/access.js";
 import { postAllows } from "@aou/shared";
 import { AppError } from "../../core/errors.js";
-import { brandImagePrompt, type ImageProvider } from "../../providers/images.js";
+import { brandImagePrompt, ImageProviderError, type ImageFailureCode, type ImageProvider } from "../../providers/images.js";
 import { extForMime, type ImageBlobs } from "../../providers/blobs.js";
 import { compressImage } from "../../lib/image-compress.js";
 import type { MediaRepository } from "./media.repository.js";
+const IMAGE_ERRORS: Record<ImageFailureCode, [number, string]> = {
+  not_configured: [503, "image_not_configured"],
+  auth: [502, "image_auth_failed"],
+  quota: [503, "image_quota_exceeded"],
+  model: [502, "image_model_unavailable"],
+  timeout: [502, "image_failed"],
+  provider: [502, "image_failed"],
+};
+
+/** The cause decides the code, so the screen can say what is actually wrong instead of "try again". */
+function imageError(e: unknown): AppError {
+  const code: ImageFailureCode = e instanceof ImageProviderError ? e.code : "provider";
+  const [status, error] = IMAGE_ERRORS[code];
+  return new AppError(status, error);
+}
+
 export function createMediaService(repository: MediaRepository, images: ImageProvider, blobs: ImageBlobs) {
   return {
     async generate(ownerId: string, postId: string) {
@@ -23,7 +39,7 @@ export function createMediaService(repository: MediaRepository, images: ImagePro
           catch { await repository.updateImageData(image.id, stored.data); }
         }
         return image;
-      } catch (e) { console.error("Image generation failed", (e as Error).message); throw new AppError(502, "image_failed"); }
+      } catch (e) { console.error(`Image generation failed (${e instanceof ImageProviderError ? e.code : "unknown"})`, (e as Error).message); throw imageError(e); }
     },
     async list(ownerId: string, postId: string) {
       await ownedPost(repository, ownerId, postId);

@@ -1,7 +1,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../../src/app.js";
-import { brandImagePrompt, MockImageProvider } from "../../src/providers/images.js";
+import { brandImagePrompt, ImageProviderError, MockImageProvider, type ImageProvider } from "../../src/providers/images.js";
 import { MockProvider } from "../../src/providers/llm.js";
 import { InlineQueue } from "../../src/jobs/post-queue.js";
 import { MemoryStore } from "../../src/storage/index.js";
@@ -9,9 +9,9 @@ import { MemoryStore } from "../../src/storage/index.js";
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
 const profile = { summary: "s", audience: "a", tone: ["warm", "cozy"], valueProps: ["v"], competitors: [], goals: ["g"], colors: ["#aa5500", "cream"] };
 
-async function setup(failImages = false) {
+async function setup(images: ImageProvider | boolean = false) {
   const store = new MemoryStore();
-  const provider = new MockImageProvider(failImages);
+  const provider = typeof images === "boolean" ? new MockImageProvider(images) : images;
   const app = createApp({ store, config: cfg, llm: new MockProvider(["x"]), queue: new InlineQueue(), images: provider });
   const reg = (e: string) => request(app).post("/auth/register").send({ email: e, password: "password123", name: "N" });
   const a = { authorization: `Bearer ${(await reg("a@x.com")).body.token}` };
@@ -38,8 +38,8 @@ describe("images", () => {
     await ready(s);
     const r = await request(s.app).post(`/posts/${s.post.id}/images`).set(s.a);
     expect(r.status).toBe(201);
-    expect(s.provider.prompts[0]).toContain("steaming latte");
-    expect(s.provider.prompts[0]).toContain("#aa5500");
+    expect((s.provider as MockImageProvider).prompts[0]).toContain("steaming latte");
+    expect((s.provider as MockImageProvider).prompts[0]).toContain("#aa5500");
 
     const file = await request(s.app).get(`/images/${r.body.id}`).set(s.a).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on("data", (d: Buffer) => c.push(d)); res.on("end", () => cb(null, Buffer.concat(c))); });
     expect(file.headers["content-type"]).toContain("image/jpeg"); // stored compressed
@@ -51,6 +51,24 @@ describe("images", () => {
     expect((await request(s.app).post(`/images/${r.body.id}/approve`).set(s.a)).body.status).toBe("approved");
     expect((await request(s.app).post(`/images/${r.body.id}/reject`).set(s.a)).status).toBe(409);
     expect((await request(s.app).get(`/posts/${s.post.id}/images`).set(s.a)).body).toHaveLength(1);
+  });
+
+  it("says why an image could not be made, not just that it failed", async () => {
+    const missing = await setup({ generate: async () => { throw new ImageProviderError("not_configured", "Image provider not configured"); } });
+    await ready(missing);
+    const noConfig = await request(missing.app).post(`/posts/${missing.post.id}/images`).set(missing.a);
+    expect(noConfig.status).toBe(503);
+    expect(noConfig.body).toEqual({ error: "image_not_configured" });
+
+    const rejected = await setup({ generate: async () => { throw new ImageProviderError("auth", "Cloudflare image request failed: 401"); } });
+    await ready(rejected);
+    expect((await request(rejected.app).post(`/posts/${rejected.post.id}/images`).set(rejected.a)).body).toEqual({ error: "image_auth_failed" });
+
+    const spent = await setup({ generate: async () => { throw new ImageProviderError("quota", "Cloudflare image request failed: 429"); } });
+    await ready(spent);
+    const outOfQuota = await request(spent.app).post(`/posts/${spent.post.id}/images`).set(spent.a);
+    expect(outOfQuota.status).toBe(503);
+    expect(outOfQuota.body).toEqual({ error: "image_quota_exceeded" });
   });
 
   it("provider failure gives 502 and stores nothing; capped at 5 per post", async () => {

@@ -69,7 +69,7 @@ export function buildPostGraph(
       { role: "user", content: `${r.context}\nChannel: ${r.channel}\nPost request: ${r.request}\nUser feedback: ${r.feedback}\nSupplied evidence: ${JSON.stringify(labelledEvidence(r.evidence))}` },
     ])).trim() })))
     .addNode("culture", node("writing", async (r) => ({ ...r, next: "creative", culture: (await llm.complete([
-      { role: "system", content: "You are a local culture advisor. Give relevant language, customs and sensitivities as tentative guidance. Flag stereotypes; infer no beliefs from demographics alone. This is AI guidance, not religious or legal advice." + rules },
+      { role: "system", content: "You are a local culture advisor for this one business, not a general guide to its country. The business context carries the owner's own words about what they sell, who their customers are and how their brand should sound: build every note from those words, in a few concrete sentences about how this business should speak and what to avoid. Give language, customs and sensitivities as tentative guidance only where they touch what this business sells, and do not lecture about the country in general. Flag stereotypes; infer no beliefs from demographics alone. This is AI guidance, not religious or legal advice." + rules },
       { role: "user", content: `Country: ${r.country}\nBusiness context: ${r.context}\nRequest: ${r.request}\nMarket analysis:\n${r.market}` },
     ])).trim() })))
     .addNode("creative", node("writing", async (r) => ({ ...r, next: "audience", creative: await structured(llm,

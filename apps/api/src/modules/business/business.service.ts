@@ -4,7 +4,7 @@ import { aiOperation, AppError } from "../../core/errors.js";
 import { withBusiness } from "../../lib/usage-context.js";
 import type { LLMProvider } from "../../providers/llm.js";
 import { businessLanguage, withOutputLanguage } from "../../providers/language.js";
-import { buildInterviewGraph, nextScriptedQuestion, profileFromAnswers, SCRIPTED_QUESTIONS } from "./ai/interview.js";
+import { buildInterviewGraph, nextScriptedQuestion, profileFromAnswers, scriptedQuestions } from "./ai/interview.js";
 import { buildGraph } from "./knowledge-graph.js";
 import type { BusinessRepository } from "./business.repository.js";
 
@@ -24,7 +24,7 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
       } catch {
         // The model is unavailable or out of quota: the scripted interview takes over, so the
         // owner is never stuck on a question that will not arrive.
-        const question = SCRIPTED_QUESTIONS[0];
+        const question = scriptedQuestions(businessLanguage(business))[0];
         const session = await repository.createSession(businessId, [{ role: "assistant", content: question }]);
         return { sessionId: session.id, question, source: "scripted" as const };
       }
@@ -51,13 +51,13 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
         });
       } catch {
         // Same fallback as above, and the profile is built from what the owner actually said.
-        const question = nextScriptedQuestion(transcript);
+        const question = nextScriptedQuestion(transcript, businessLanguage(business));
         if (question) {
           transcript.push({ role: "assistant", content: question });
           await repository.saveSession(sessionId, transcript, "active");
           return { done: false as const, question, source: "scripted" as const };
         }
-        const profile = profileFromAnswers(business, transcript);
+        const profile = profileFromAnswers(business, transcript, businessLanguage(business));
         await repository.saveProfile(business.id, profile);
         await repository.saveGraph(business.id, buildGraph(business, profile));
         await repository.saveSession(sessionId, transcript, "done");

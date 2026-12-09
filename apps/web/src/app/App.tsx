@@ -1,8 +1,10 @@
 import { Auth, TokenPage } from "../features/auth";
+import { Landing } from "../features/marketing";
 import { BusinessList } from "../features/business";
 import { AppShell } from "./AppShell";
 import { WorkspaceRouter } from "./WorkspaceRouter";
 import { useWorkspace } from "./model/use-workspace";
+import { navigate } from "./router";
 
 /** The two links the API mails: they carry their token in the query string. */
 function mailedLink(): "reset" | "verify" | null {
@@ -14,7 +16,16 @@ export function App() {
   const workspace = useWorkspace();
   const link = mailedLink();
   if (link) return <TokenPage kind={link} />;
-  if (!workspace.authed) return <Auth onDone={workspace.signIn} />;
+  if (!workspace.authed) {
+    const path = window.location.pathname.replace(/\/+$/, "");
+    // Signing in clears the address back to the workspace, so /signin never lingers behind the app.
+    const done = () => { workspace.signIn(); navigate({ page: "dashboard" }, { replace: true }); };
+    if (path === "/signin" || path === "/login") return <Auth initialMode="login" onDone={done} />;
+    if (path === "/signup" || path === "/register") return <Auth initialMode="register" onDone={done} />;
+    // A visitor at the front door gets the landing page; any other address is a deep link, so it keeps the form.
+    if (!path) return <Landing />;
+    return <Auth onDone={done} />;
+  }
   const { businesses, businessError, current, page, user, d, refresh, go, signOut } = workspace;
   return <AppShell businesses={businesses} current={current} page={page} user={user} posts={d.posts}
     review={d.posts.filter((p) => p.status === "draft_ready").length} onNavigate={go} onPickBusiness={workspace.pickBusiness}

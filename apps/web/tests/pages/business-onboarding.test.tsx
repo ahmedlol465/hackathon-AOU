@@ -75,6 +75,11 @@ describe("business onboarding page", () => {
 
     expect(screen.getByRole("heading", { name: "Business Onboarding" })).toBeInTheDocument();
     expect(await screen.findByText("What do you sell?")).toBeInTheDocument();
+    expect(screen.getByText("Sanad")).toBeInTheDocument();
+    expect(screen.getByText("Sanad interviews you, then builds your brand profile.")).toBeInTheDocument();
+    expect(document.querySelector('.onboard-art img[src="/sanad-avatar.svg"]')).toHaveAttribute("width", "62");
+    expect(document.querySelector('.onboard-art img[src="/sanad-avatar.svg"]')).toHaveAttribute("aria-label", "Sanad");
+    expect(document.querySelector('.card-head img[src="/sanad-avatar.svg"]')).toBeNull();
 
     const u = userEvent.setup();
     await u.type(screen.getByLabelText("Your answer"), "specialty coffee and pastries");
@@ -85,6 +90,19 @@ describe("business onboarding page", () => {
     expect(refresh).toHaveBeenCalled();
     await u.click(screen.getByRole("button", { name: "Create my experience" }));
     expect(go).toHaveBeenCalledWith("creating");
+  });
+
+  it("shows the Arabic interviewer name when the business language is Arabic", async () => {
+    vi.spyOn(businessApi, "startInterview").mockResolvedValue({ sessionId: "s1", question: "ما الذي تبيعه؟" });
+    render(<Business business={{ ...business, intake: { language: "ar" } }} d={data({ profile: null, strategy: null, calendar: [] })} refresh={vi.fn()} go={vi.fn()} />);
+
+    expect(await screen.findByText("ما الذي تبيعه؟")).toBeInTheDocument();
+    expect(screen.getByText("سند")).toBeInTheDocument();
+    expect(screen.getByText("سند يسألك، وبعدها يبني بروفايل البراند بتاعك.")).toBeInTheDocument();
+    expect(screen.queryByText("Sanad")).not.toBeInTheDocument();
+    expect(document.querySelector('.onboard-art img[src="/sanad-avatar.svg"]')).toHaveAttribute("width", "62");
+    expect(document.querySelector('.onboard-art img[src="/sanad-avatar.svg"]')).toHaveAttribute("aria-label", "سند");
+    expect(document.querySelector('.card-head img[src="/sanad-avatar.svg"]')).toBeNull();
   });
 
   it("says the interview finished, then shows the profile with a notice when the scripted questions ran", async () => {

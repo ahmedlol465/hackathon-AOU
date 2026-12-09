@@ -16,6 +16,8 @@ describe("bounded public evidence search", () => {
       calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
       return new Response(JSON.stringify({ results: [
         { url: "https://example.com/review#one", content: "People ask for quiet seating", published_date: "2026-11-02" },
+        { url: "https://www.example.com/guide", content: "Bare www host is the same source" },
+        { url: "https://uat.example.com/review", content: "Staging host must not pass" },
         { url: "https://example.com/review#two", content: "Duplicate excerpt" },
         { url: "https://badexample.com/review", content: "Should not pass domain filtering" },
         { url: "https://example.com.attacker.com/", content: "Should not pass domain filtering" },
@@ -28,8 +30,9 @@ describe("bounded public evidence search", () => {
     const result = await collector.collect("quiet coffee audience", []);
     expect(calls).toHaveLength(1); expect(calls[0]!.url).toBe("https://api.tavily.com/search");
     expect(calls[0]!.body).toMatchObject({ include_domains: ["example.com"], max_results: 5, include_raw_content: false });
-    expect(result).toHaveLength(1);
+    expect(result).toHaveLength(2);
     expect(result[0]).toMatchObject({ url: "https://example.com/review", origin: "search_excerpt", publishedAt: "2026-11-02T00:00:00.000Z" });
+    expect(result[1]).toMatchObject({ url: "https://www.example.com/guide", origin: "search_excerpt" });
     expect(result[0]!.retrievedAt).toBe(result[0]!.observedAt);
     expect(await collector.collect("quiet coffee audience", result)).toEqual([]);
   });

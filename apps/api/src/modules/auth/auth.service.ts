@@ -34,7 +34,7 @@ export function createAuthService(
   const sendReset = async (email: string, raw: string) => {
     await options.mailer.send({
       to: email,
-      subject: "Reset your mysm password",
+      subject: "Reset your Sanad password",
       text: `Someone asked to reset the password for this account.\n\nOpen this link to choose a new one:\n${base}/reset-password?token=${raw}\n\nThe link works once and expires in an hour. If this was not you, ignore this message: your password stays as it is.`,
     });
   };

@@ -60,16 +60,16 @@ export function createAuthService(
       await trySend(async () => sendVerification(user.email, await issue(user.id, "verify")));
       return result(user);
     },
-    async login(data: LoginInput) {
+    async login(data: LoginInput, context: { ip?: string } = {}) {
       // Checked before the password is read: an account that is waiting costs the attacker a
       // query, not a guess.
-      await options.guard?.check(data.email);
+      await options.guard?.check(data.email, context.ip);
       const user = await repository.findUserByEmail(data.email);
       if (!user || !await verifyPassword(data.password, user.passwordHash)) {
-        await options.guard?.recordFailure(data.email);
+        await options.guard?.recordFailure(data.email, context.ip);
         throw new AppError(401, "invalid_credentials");
       }
-      await options.guard?.clear(data.email);
+      await options.guard?.clear(data.email, context.ip);
       return result(user);
     },
     /** Always the same answer: the caller learns nothing about which addresses have accounts. */

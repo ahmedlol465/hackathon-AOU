@@ -24,10 +24,11 @@ export function createAuthModule({ store, config, mailer }: Pick<AppContext, "st
   const loginRule = config.rateLimits?.login ?? DEFAULT_RATE_LIMITS.login;
   const registerRule = config.rateLimits?.register ?? DEFAULT_RATE_LIMITS.register;
   const accountRule = config.rateLimits?.account ?? DEFAULT_ACCOUNT_LOCK;
+  const pairRule = config.rateLimits?.pair ?? DEFAULT_RATE_LIMITS.pair;
   const service = createAuthService(createAuthRepository(store), sign, {
     mailer,
     webBaseUrl: config.webBaseUrl,
-    guard: createLoginGuard(store, accountRule),
+    guard: createLoginGuard(store, accountRule, { pair: pairRule }),
   });
   const router = createAuthRouter(service, {
     login: rateLimit(createRateLimiter(loginRule, store, { name: "login" })),

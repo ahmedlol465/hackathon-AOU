@@ -10,13 +10,15 @@ import type { AccountLockRule } from "../../src/lib/config.js";
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
 const lock: AccountLockRule = { limit: 2, windowMs: 60 * 60_000, firstLockMs: 60_000, maxLockMs: 60 * 60_000 };
+/** An account rule that never blocks, so a test can watch the address-and-account rule alone. */
+const wideLock: AccountLockRule = { limit: 1_000, windowMs: 60 * 60_000, firstLockMs: 60_000, maxLockMs: 60 * 60_000 };
 
-/** A wide address limit, so these tests exercise the account rule and nothing else. */
-const appWith = (account: AccountLockRule = lock) => {
+/** Wide address and pair limits by default, so each test can watch one rule at a time. */
+const appWith = (account: AccountLockRule = lock, pair: { limit: number; windowMs: number } = { limit: 10_000, windowMs: 60_000 }) => {
   const store = new MemoryStore();
   const app = createApp({
     store,
-    config: { ...cfg, rateLimits: { login: { limit: 10_000, windowMs: 60_000 }, account } },
+    config: { ...cfg, rateLimits: { login: { limit: 10_000, windowMs: 60_000 }, pair, account } },
     llm: new MockProvider(["x"]),
     queue: new InlineQueue(),
     images: new MockImageProvider(),
@@ -83,11 +85,45 @@ describe("an account that is being guessed", () => {
   });
 });
 
+describe("one address and one account", () => {
+  it("stops a single machine guessing at one account", async () => {
+    const { app } = appWith(wideLock, { limit: 3, windowMs: 60_000 });
+    await signUp(app, "a@b.com");
+    await signUp(app, "c@b.com");
+
+    expect((await signIn(app, "a@b.com")).status).toBe(401);
+    expect((await signIn(app, "a@b.com")).status).toBe(401);
+    expect((await signIn(app, "a@b.com")).status).toBe(401);
+    expect((await signIn(app, "a@b.com", "password123")).status).toBe(429);
+
+    // Another account behind the same address is not affected by it.
+    expect((await signIn(app, "c@b.com", "password123")).status).toBe(200);
+  });
+
+  it("counts the pair by address and account, so a second address is a separate budget", async () => {
+    let clock = 1_000_000;
+    const counters = new MemoryStore();
+    const guard = createLoginGuard(counters, wideLock, { pair: { limit: 2, windowMs: 60_000 }, now: () => clock });
+    await guard.recordFailure("a@b.com", "203.0.113.9");
+    await guard.recordFailure("a@b.com", "203.0.113.9");
+    await expect(guard.check("a@b.com", "203.0.113.9")).rejects.toMatchObject({ status: 429 });
+    await expect(guard.check("a@b.com", "198.51.100.7")).resolves.toBeUndefined();
+    clock += 60_001;
+    await expect(guard.check("a@b.com", "203.0.113.9")).resolves.toBeUndefined();
+  });
+
+  it("lets a shared address sign in many people", async () => {
+    const { app } = appWith();
+    for (let i = 0; i < 15; i++) await signUp(app, `person${i}@b.com`);
+    for (let i = 0; i < 15; i++) expect((await signIn(app, `person${i}@b.com`, "password123")).status).toBe(200);
+  });
+});
+
 describe("login guard", () => {
   it("makes each further block wait longer than the one before", async () => {
     let clock = 1_000_000;
     const counters = new MemoryStore();
-    const guard = createLoginGuard(counters, { limit: 2, windowMs: 60 * 60_000, firstLockMs: 60_000, maxLockMs: 20 * 60_000 }, () => clock);
+    const guard = createLoginGuard(counters, { limit: 2, windowMs: 60 * 60_000, firstLockMs: 60_000, maxLockMs: 20 * 60_000 }, { now: () => clock });
     const waitAfter = async () => {
       const held = await counters.peekRateLimit(`login-lock:${(await import("node:crypto")).createHash("sha256").update("a@b.com").digest("hex")}`, new Date(clock).toISOString());
       return held ? Date.parse(held.resetAt) - clock : 0;
@@ -111,7 +147,7 @@ describe("login guard", () => {
   it("never holds an account longer than the configured maximum", async () => {
     let clock = 1_000_000;
     const counters = new MemoryStore();
-    const guard = createLoginGuard(counters, { limit: 1, windowMs: 60 * 60_000, firstLockMs: 60_000, maxLockMs: 120_000 }, () => clock);
+    const guard = createLoginGuard(counters, { limit: 1, windowMs: 60 * 60_000, firstLockMs: 60_000, maxLockMs: 120_000 }, { now: () => clock });
     for (let i = 0; i < 12; i++) { await guard.recordFailure("a@b.com"); clock += 1_000; }
     await guard.check("a@b.com").catch((e: { details: { retryAfterSeconds: number } }) => {
       expect(e.details.retryAfterSeconds).toBeLessThanOrEqual(120);

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { AppError } from "../../core/errors.js";
-import type { AccountLockRule } from "../../lib/config.js";
+import type { AccountLockRule, RateLimitRule } from "../../lib/config.js";
 import type { RateLimitStore } from "../../storage/contracts.js";
 
 /**
@@ -18,10 +18,21 @@ import type { RateLimitStore } from "../../storage/contracts.js";
  * Every call fails open. A broken counter must not lock people out of their own accounts; the
  * failure is logged and the sign-in proceeds.
  */
-export function createLoginGuard(counters: RateLimitStore, rule: AccountLockRule, now: () => number = Date.now) {
+export interface LoginGuardOptions {
+  /**
+   * Failures of one account from one address. Stricter than the account rule, so a single
+   * machine guessing at one account is stopped early without touching anybody else's sign-in.
+   */
+  pair?: RateLimitRule;
+  now?: () => number;
+}
+
+export function createLoginGuard(counters: RateLimitStore, rule: AccountLockRule, options: LoginGuardOptions = {}) {
+  const now = options.now ?? Date.now;
   const digest = (email: string) => createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
   const failuresKey = (email: string) => `login-account:${digest(email)}`;
   const lockKey = (email: string) => `login-lock:${digest(email)}`;
+  const pairKey = (email: string, ip: string) => `login-pair:${createHash("sha256").update(`${ip}|${email.trim().toLowerCase()}`).digest("hex")}`;
 
   /** The wait after a run of failures: `firstLockMs` at the limit, doubling with each one after it. */
   const waitFor = (failures: number) => {
@@ -30,21 +41,33 @@ export function createLoginGuard(counters: RateLimitStore, rule: AccountLockRule
   };
 
   return {
-    /** Throws 429 while the account is waiting. Called before any password is checked. */
-    async check(email: string): Promise<void> {
+    /** Throws 429 while the account, or this address-and-account, is waiting. */
+    async check(email: string, ip?: string): Promise<void> {
       const at = now();
-      const held = await counters.peekRateLimit(lockKey(email), new Date(at).toISOString()).catch((e: Error) => {
-        console.error("Sign-in lock counter unavailable, allowing the attempt", e.message);
+      const iso = new Date(at).toISOString();
+      const read = (key: string) => counters.peekRateLimit(key, iso).catch((e: Error) => {
+        console.error("Sign-in counter unavailable, allowing the attempt", e.message);
         return null;
       });
-      if (!held) return;
-      const retryAfterSeconds = Math.max(1, Math.ceil((Date.parse(held.resetAt) - at) / 1000));
-      throw new AppError(429, "too_many_attempts", { retryAfterSeconds });
+      const held = await read(lockKey(email));
+      const pair = options.pair && ip ? await read(pairKey(email, ip)) : null;
+      const until = [held?.resetAt, pair && pair.count >= options.pair!.limit ? pair.resetAt : null]
+        .filter((value): value is string => typeof value === "string")
+        .map((value) => Date.parse(value))
+        .sort((a, b) => b - a)[0];
+      if (!until) return;
+      throw new AppError(429, "too_many_attempts", { retryAfterSeconds: Math.max(1, Math.ceil((until - at) / 1000)) });
     },
 
     /** Records one wrong password, and starts the account's wait once it has had enough of them. */
-    async recordFailure(email: string): Promise<void> {
+    async recordFailure(email: string, ip?: string): Promise<void> {
       const at = new Date(now()).toISOString();
+      if (options.pair && ip) {
+        await counters.hitRateLimit(pairKey(email, ip), options.pair.windowMs, at).catch((e: Error) => {
+          console.error("Sign-in pair counter unavailable", e.message);
+          return null;
+        });
+      }
       const counted = await counters.hitRateLimit(failuresKey(email), rule.windowMs, at).catch((e: Error) => {
         console.error("Sign-in failure counter unavailable", e.message);
         return null;
@@ -56,10 +79,11 @@ export function createLoginGuard(counters: RateLimitStore, rule: AccountLockRule
     },
 
     /** A correct password clears the run, so one person's attempts never outlive their sign-in. */
-    async clear(email: string): Promise<void> {
+    async clear(email: string, ip?: string): Promise<void> {
       await Promise.all([
         counters.resetRateLimit(failuresKey(email)).catch(() => undefined),
         counters.resetRateLimit(lockKey(email)).catch(() => undefined),
+        options.pair && ip ? counters.resetRateLimit(pairKey(email, ip)).catch(() => undefined) : undefined,
       ]);
     },
   };

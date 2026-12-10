@@ -14,7 +14,7 @@ it("says what the product does and offers one way in", () => {
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Good content starts with understanding.");
   expect(screen.getByRole("button", { name: "Start with your business" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "What it does" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "How it works" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Three steps, and you are ready to post." })).toBeInTheDocument();
 });
 
 it("asks the app to open the sign-in screen", () => {

@@ -53,6 +53,14 @@ export interface Config {
   smtp?: SmtpConfig | null;
   /** Shared secret the host's cron job presents to /internal/sweep. Unset means the route is off. */
   cronSecret?: string;
+  /**
+   * How many proxies in front of this process may be trusted for the client address.
+   *
+   * Behind a host's proxy the socket address is the proxy, so without this every visitor looks
+   * like one client and a per-address limit becomes a limit on the whole world. It must match the
+   * real chain: trusting more hops than exist lets a caller choose its own address.
+   */
+  trustProxy?: number;
   /** Overrides for the auth rate limits; omitted fields fall back to DEFAULT_RATE_LIMITS. */
   rateLimits?: { login?: RateLimitRule; register?: RateLimitRule; pair?: RateLimitRule; account?: AccountLockRule };
 }
@@ -90,6 +98,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicMediaBaseUrl: env.PUBLIC_MEDIA_BASE_URL?.replace(/\/+$/, "") || undefined,
     webBaseUrl: (env.WEB_BASE_URL || "http://localhost:5173").replace(/\/+$/, ""),
     cronSecret: env.CRON_SECRET || undefined,
+    trustProxy: env.TRUST_PROXY_HOPS ? positive(env.TRUST_PROXY_HOPS, 1) : undefined,
     smtp: smtpFromEnv(env),
     rateLimits: { login, register, pair, account },
   };

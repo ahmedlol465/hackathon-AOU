@@ -17,6 +17,8 @@
 .landing-badge { display: inline-block; font-size: 11px; letter-spacing: .02em; color: var(--ink-2); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
 .landing-hero h1 { font-size: clamp(38px, 6.2vw, 76px); line-height: 1.06; letter-spacing: -.045em; max-width: 18ch; margin: 22px auto 0; font-weight: 500; }
 .landing-hero h1 em { font-style: normal; color: var(--accent); }
+[dir="rtl"] .landing-hero h1 { line-height: 1.2; }
+[dir="rtl"] .landing-mock { --tilt: 1.4deg; }
 .landing-sub { max-width: 50ch; margin: 20px auto 0; color: var(--ink-2); font-size: 17px; line-height: 1.7; }
 .landing-actions { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 26px; flex-wrap: wrap; }
 .landing-cta { border-radius: 999px; padding: 12px 22px; font-size: 13px; }
@@ -25,7 +27,7 @@
 .landing-caps { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 16px; }
 
 /* the product, as the product */
-.landing-mock { position: relative; width: min(100%, 880px); margin: 46px auto -46px; transform: rotate(-1.4deg); }
+.landing-mock { --tilt: -1.4deg; position: relative; width: min(100%, 880px); margin: 46px auto -46px; transform: rotate(var(--tilt)); }
 .mock-queue { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); padding: 18px 20px; text-align: start; }
 .mock-queue-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); }
 .mock-title { font-size: 12px; font-weight: 600; letter-spacing: -.01em; }
@@ -128,7 +130,8 @@
   .landing-sub { font-size: 15.5px; }
   .landing-actions { flex-direction: column; align-items: stretch; }
   .landing-actions .landing-quiet { text-align: center; }
-  .landing-mock { margin-top: 60px; margin-bottom: -22px; transform: rotate(-1deg); }
+  .landing-mock { --tilt: -1deg; margin-top: 60px; margin-bottom: -22px; }
+  [dir="rtl"] .landing-mock { --tilt: 1deg; }
   .landing-band { padding-top: 68px; }
   .mock-chip { inset-inline-start: 8px; inset-block-start: -14px; }
   .mock-tile { display: none; }

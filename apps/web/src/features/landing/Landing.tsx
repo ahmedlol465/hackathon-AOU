@@ -37,10 +37,10 @@ const STEPS: { title: string; body: string }[] = [
 ];
 
 const QUEUE: { day: string; topic: string; state: string }[] = [
-  { day: "01", topic: "Where this week's beans come from", state: "Approved" },
-  { day: "02", topic: "Three roasts, one afternoon", state: "Ready for review" },
-  { day: "03", topic: "The 7pm table by the window", state: "Ready for review" },
-  { day: "04", topic: "A morning without the rush", state: "Published" },
+  { day: "01", topic: "Where the beans come from", state: "Approved" },
+  { day: "02", topic: "Three roasts, one day", state: "Ready for review" },
+  { day: "03", topic: "The 7pm window table", state: "Ready for review" },
+  { day: "04", topic: "A calmer morning", state: "Published" },
 ];
 
 export function Landing({ onStart }: { onStart: () => void }) {

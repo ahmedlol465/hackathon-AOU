@@ -46,6 +46,11 @@ describe("the production web app", () => {
     expect(res.text).toBe("console.log('mysm')");
   });
 
+  it("lets a browser keep an asset whose name carries the build hash", async () => {
+    const res = await request(app).get("/assets/index-abc123.js");
+    expect(res.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+  });
+
   it("does not cache the app shell", async () => {
     const res = await request(app).get("/");
     expect(res.headers["cache-control"]).toBe("no-store");

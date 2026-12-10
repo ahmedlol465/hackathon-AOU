@@ -80,7 +80,11 @@ describe("rate limiter", () => {
   });
 
   it("lets a request through when the counter store itself fails", async () => {
-    const broken = { async hitRateLimit() { throw new Error("database is down"); } };
+    const broken = {
+      async hitRateLimit() { throw new Error("database is down"); },
+      async peekRateLimit() { throw new Error("database is down"); },
+      async resetRateLimit() { throw new Error("database is down"); },
+    };
     const limiter = createRateLimiter({ limit: 1, windowMs: 1_000 }, broken, { name: "login" });
     expect((await limiter.check("ip-a")).allowed).toBe(true);
     expect((await limiter.check("ip-a")).allowed).toBe(true);

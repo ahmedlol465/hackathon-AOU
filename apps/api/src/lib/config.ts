@@ -2,6 +2,31 @@ import { smtpFromEnv, type SmtpConfig } from "./mailer.js";
 
 export interface RateLimitRule { limit: number; windowMs: number }
 
+/**
+ * The wait one account gets after a run of failed sign-ins.
+ *
+ * The IP limit alone leaves the account itself unprotected: an attacker with many addresses
+ * gets a fresh budget per address and can guess one password forever. Counting failures per
+ * account closes that, and the wait grows with the run so a slow guesser pays more each time.
+ */
+export interface AccountLockRule {
+  /** Failed sign-ins inside the window before the account has to wait. */
+  limit: number;
+  /** How long a failure is remembered. */
+  windowMs: number;
+  /** The wait after the first block. Later blocks step up to `maxLockMs`. */
+  firstLockMs: number;
+  /** The longest an account can be held back. */
+  maxLockMs: number;
+}
+
+export const DEFAULT_ACCOUNT_LOCK: AccountLockRule = {
+  limit: 5,
+  windowMs: 60 * 60_000,
+  firstLockMs: 60_000,
+  maxLockMs: 60 * 60_000,
+};
+
 /** Login is guessed often; registration is abused for spam. Both are counted per IP address. */
 export const DEFAULT_RATE_LIMITS: { login: RateLimitRule; register: RateLimitRule } = {
   login: { limit: 10, windowMs: 15 * 60_000 },
@@ -21,7 +46,7 @@ export interface Config {
   /** Shared secret the host's cron job presents to /internal/sweep. Unset means the route is off. */
   cronSecret?: string;
   /** Overrides for the auth rate limits; omitted fields fall back to DEFAULT_RATE_LIMITS. */
-  rateLimits?: { login?: RateLimitRule; register?: RateLimitRule };
+  rateLimits?: { login?: RateLimitRule; register?: RateLimitRule; account?: AccountLockRule };
 }
 
 const positive = (raw: string | undefined, fallback: number) => {
@@ -40,6 +65,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     limit: positive(env.REGISTER_RATE_LIMIT, DEFAULT_RATE_LIMITS.register.limit),
     windowMs: positive(env.REGISTER_RATE_WINDOW_MINUTES, DEFAULT_RATE_LIMITS.register.windowMs / 60_000) * 60_000,
   };
+  const account = {
+    limit: positive(env.LOGIN_ACCOUNT_LIMIT, DEFAULT_ACCOUNT_LOCK.limit),
+    windowMs: positive(env.LOGIN_ACCOUNT_WINDOW_MINUTES, DEFAULT_ACCOUNT_LOCK.windowMs / 60_000) * 60_000,
+    firstLockMs: positive(env.LOGIN_ACCOUNT_LOCK_SECONDS, DEFAULT_ACCOUNT_LOCK.firstLockMs / 1_000) * 1_000,
+    maxLockMs: positive(env.LOGIN_ACCOUNT_MAX_LOCK_MINUTES, DEFAULT_ACCOUNT_LOCK.maxLockMs / 60_000) * 60_000,
+  };
   return {
     port: Number(env.PORT ?? 3000),
     jwtSecret,
@@ -48,6 +79,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     webBaseUrl: (env.WEB_BASE_URL || "http://localhost:5173").replace(/\/+$/, ""),
     cronSecret: env.CRON_SECRET || undefined,
     smtp: smtpFromEnv(env),
-    rateLimits: { login, register },
+    rateLimits: { login, register, account },
   };
 }

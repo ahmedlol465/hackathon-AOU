@@ -25,6 +25,10 @@ interface StorageMethods {
    * instance does not forget how many attempts a client has already used.
    */
   hitRateLimit(key: string, windowMs: number, now: string): Promise<RateLimitHit>;
+  /** Reads a counter without counting a hit. Null when it is unknown or its window has passed. */
+  peekRateLimit(key: string, now: string): Promise<RateLimitHit | null>;
+  /** Drops a counter, so the next attempt starts from zero. */
+  resetRateLimit(key: string): Promise<void>;
   /** Saves (or refreshes) one Facebook page the user connected, keeping any business link it had. */
   saveMetaConnection(input: NewMetaConnection): Promise<StoredMetaConnection>;
   listMetaConnections(userId: string): Promise<StoredMetaConnection[]>;
@@ -127,7 +131,7 @@ export type PostStore = Pick<StorageMethods, "createPost" | "getPost" | "listPos
 /** What scheduled publishing needs: the due queue and the failure counter. */
 export type PublishStore = Pick<StorageMethods, "claimDuePosts" | "releasePostClaim" | "bumpPublishAttempts" | "updatePost" | "closeMissedPosts">;
 export type MediaStore = Pick<StorageMethods, "createImage" | "updateImageData" | "getImage" | "listImages" | "setImageStatus">;
-export type RateLimitStore = Pick<StorageMethods, "hitRateLimit">;
+export type RateLimitStore = Pick<StorageMethods, "hitRateLimit" | "peekRateLimit" | "resetRateLimit">;
 export type IntegrationsStore = Pick<StorageMethods,
   "saveMetaConnection" | "listMetaConnections" | "getMetaConnection" | "attachMetaConnection" | "deleteMetaConnection" | "findBusinessConnection">;
 export type UsageStore = Pick<StorageMethods, "logUsage" | "listUsage">;

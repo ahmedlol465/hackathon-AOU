@@ -20,9 +20,19 @@ export interface Config {
   smtp?: SmtpConfig | null;
   /** Shared secret the host's cron job presents to /internal/sweep. Unset means the route is off. */
   cronSecret?: string;
+  /**
+   * How long one owner's repeated read is answered without asking the database again.
+   *
+   * Zero turns it off. It is short because it is a cushion for moving around the app, not a copy
+   * of the data: any write the owner makes drops what is held for them.
+   */
+  readCacheTtlMs?: number;
   /** Overrides for the auth rate limits; omitted fields fall back to DEFAULT_RATE_LIMITS. */
   rateLimits?: { login?: RateLimitRule; register?: RateLimitRule };
 }
+
+/** Long enough to cover a visit that moves between screens, short enough to stay a cushion. */
+export const DEFAULT_READ_CACHE_SECONDS = 10;
 
 const positive = (raw: string | undefined, fallback: number) => {
   const value = Number(raw);
@@ -40,8 +50,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     limit: positive(env.REGISTER_RATE_LIMIT, DEFAULT_RATE_LIMITS.register.limit),
     windowMs: positive(env.REGISTER_RATE_WINDOW_MINUTES, DEFAULT_RATE_LIMITS.register.windowMs / 60_000) * 60_000,
   };
+  const readCacheSeconds = Number(env.READ_CACHE_TTL_SECONDS ?? DEFAULT_READ_CACHE_SECONDS);
   return {
     port: Number(env.PORT ?? 3000),
+    readCacheTtlMs: (Number.isFinite(readCacheSeconds) && readCacheSeconds > 0 ? Math.floor(readCacheSeconds) : DEFAULT_READ_CACHE_SECONDS) * 1_000,
     jwtSecret,
     imageStorageDir: env.IMAGE_STORAGE_DIR || undefined,
     publicMediaBaseUrl: env.PUBLIC_MEDIA_BASE_URL?.replace(/\/+$/, "") || undefined,

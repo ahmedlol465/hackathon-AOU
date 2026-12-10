@@ -1,0 +1,41 @@
+/* The public front page: the same ink panel and type as the sign-in screen, opened up. */
+.landing { min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); }
+.landing-hero { background: var(--ink); color: var(--card); padding: 40px clamp(20px, 5vw, 84px) 56px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 32px; align-items: center; position: relative; overflow: hidden; }
+.landing-hero-copy { min-width: 0; }
+.landing-hero .eyebrow { display: block; margin-top: 34px; color: var(--accent); }
+.landing-hero h1 { font-size: clamp(36px, 4.8vw, 70px); max-width: 16ch; margin-block: 16px 18px; }
+.landing-hero p { color: rgba(247, 245, 240, .66); max-width: 46ch; font-size: 16px; line-height: 1.8; }
+.landing-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 26px; }
+.landing-actions button { padding: 11px 18px; font-size: 13px; }
+.landing-tag { display: block; margin-top: 26px; color: rgba(247, 245, 240, .5); letter-spacing: .04em; }
+.landing-hero .brand-composition { margin-top: 0; }
+.landing-section { padding: 46px clamp(20px, 5vw, 84px) 0; }
+.landing-section h2 { font-size: clamp(26px, 2.6vw, 40px); margin-bottom: 22px; }
+.landing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 16px; }
+.landing-card { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.landing-card .section-number { display: block; }
+.landing-card h3 { font-family: var(--editorial); font-size: 21px; font-weight: 500; letter-spacing: -.02em; margin: 4px 0 0; }
+.landing-card p { font-size: 13px; line-height: 1.8; margin: 0; }
+.landing-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+.landing-steps li { display: flex; gap: 16px; align-items: flex-start; padding-block: 18px; border-bottom: 1px solid var(--line); }
+.landing-steps h3 { font-size: 15px; margin: 0 0 4px; }
+.landing-steps p { font-size: 13px; margin: 0; max-width: 70ch; line-height: 1.8; }
+.landing-note { background: #F4F2ED; border-inline-start: 3px solid var(--accent); padding: 20px 22px; }
+.landing-note .eyebrow { display: block; margin-bottom: 8px; }
+.landing-note p { font-size: 13px; line-height: 1.9; margin: 0; max-width: 92ch; }
+.landing-footer { margin-top: 46px; padding: 22px clamp(20px, 5vw, 84px); border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.landing-footer-actions { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+@media (max-width: 860px) {
+  .landing-hero { grid-template-columns: 1fr; padding-bottom: 40px; }
+  .landing-hero .brand-composition { display: none; }
+}
+@media (max-width: 600px) {
+  .landing-hero { padding: 24px 18px 34px; gap: 18px; }
+  .landing-hero h1 { font-size: 34px; max-width: 20ch; }
+  .landing-hero .eyebrow { margin-top: 22px; }
+  .landing-hero p { font-size: 14px; }
+  .landing-actions { flex-direction: column; align-items: stretch; }
+  .landing-actions button { width: 100%; }
+  .landing-section { padding: 32px 18px 0; }
+  .landing-footer { padding: 18px; flex-direction: column; align-items: flex-start; }
+}

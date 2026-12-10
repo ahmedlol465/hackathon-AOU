@@ -77,7 +77,15 @@ describe("app shell", () => {
 });
 
 describe("app entry", () => {
-  it("shows the auth screen when there is no session", () => {
+  it("shows the public front page at the root when there is no session", () => {
+    window.history.replaceState({}, "", "/");
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Good content starts with understanding." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start with your business" })).toBeInTheDocument();
+  });
+
+  it("shows the auth screen at its own address when there is no session", () => {
+    window.history.replaceState({}, "", "/login");
     render(<App />);
     expect(screen.getByRole("heading", { name: "Welcome Back" })).toBeInTheDocument();
   });

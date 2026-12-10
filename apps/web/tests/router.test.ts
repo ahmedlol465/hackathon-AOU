@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { navigate, parseLocation, routePath } from "../src/app/router";
+import { entryView, navigate, parseLocation, routePath } from "../src/app/router";
 
 afterEach(() => window.history.replaceState({}, "", "/"));
 
@@ -37,5 +37,24 @@ describe("navigate", () => {
     navigate({ page: "media", businessId: "biz-1" }, { replace: true });
     expect(window.location.pathname).toBe("/b/biz-1/media");
     window.history.back();
+  });
+});
+
+describe("the door a signed-out visitor gets", () => {
+  it("opens the public front page at the root", () => {
+    expect(entryView("/")).toBe("landing");
+    expect(entryView("/welcome")).toBe("landing");
+    expect(entryView("/welcome/")).toBe("landing");
+  });
+
+  it("keeps the sign-in screen at its own address", () => {
+    expect(entryView("/login")).toBe("login");
+    expect(entryView("/login/")).toBe("login");
+  });
+
+  it("sends a workspace link to the sign-in screen", () => {
+    for (const path of ["/dashboard", "/b/biz-1/studio", "/b/biz-1/posts/post-9", "/settings"]) {
+      expect({ path, view: entryView(path) }).toEqual({ path, view: "app" });
+    }
   });
 });

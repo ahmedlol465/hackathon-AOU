@@ -1,6 +1,7 @@
 import { Auth, TokenPage } from "../features/auth";
 import { Landing } from "../features/landing";
 import { entryView, goToPath, usePathname } from "./router";
+import { useDocumentMeta } from "./meta";
 import { BusinessList } from "../features/business";
 import { AppShell } from "./AppShell";
 import { WorkspaceRouter } from "./WorkspaceRouter";
@@ -15,6 +16,7 @@ function mailedLink(): "reset" | "verify" | null {
 export function App() {
   const workspace = useWorkspace();
   const pathname = usePathname();
+  useDocumentMeta(entryView(pathname), pathname);
   const link = mailedLink();
   if (link) return <TokenPage kind={link} />;
   // Without a session the address decides: the root is the public front page, /login is the

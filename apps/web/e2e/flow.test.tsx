@@ -58,6 +58,7 @@ afterEach(cleanup);
 describe("web app, end to end against the real API", () => {
   it("register -> business -> interview -> strategy -> calendar -> post -> image", async () => {
     const u = userEvent.setup();
+    window.history.replaceState({}, "", "/login"); // the front page is public now; signing in has its own address
     render(<App />);
 
     // bad login shows a readable error

@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /b/
+Disallow: /api/
+Sitemap: https://sanad.tedora.net/sitemap.xml

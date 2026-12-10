@@ -17,12 +17,12 @@
 .landing-badge { display: inline-block; font-size: 11px; letter-spacing: .02em; color: var(--ink-2); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
 .landing-hero h1 { font-size: clamp(38px, 6.2vw, 76px); line-height: 1.02; letter-spacing: -.045em; max-width: 18ch; margin: 22px auto 0; font-weight: 500; }
 .landing-hero h1 em { font-style: normal; color: var(--accent); }
-.landing-sub { max-width: 52ch; margin: 20px auto 0; color: var(--ink-2); font-size: 15px; line-height: 1.75; }
+.landing-sub { max-width: 50ch; margin: 20px auto 0; color: var(--ink-2); font-size: 17px; line-height: 1.7; }
 .landing-actions { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 26px; flex-wrap: wrap; }
 .landing-cta { border-radius: 999px; padding: 12px 22px; font-size: 13px; }
 .landing-quiet { color: var(--ink); text-decoration: none; font-size: 13px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 11px 18px; }
 .landing-quiet:hover { border-color: rgba(20, 19, 16, .22); }
-.landing-caps { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 16px; }
+.landing-caps { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 16px; }
 
 /* the product, as the product */
 .landing-mock { position: relative; width: min(100%, 880px); margin: 46px auto -46px; transform: rotate(-1.4deg); }
@@ -52,8 +52,8 @@
 .landing h2 { font-size: clamp(26px, 3vw, 42px); letter-spacing: -.035em; line-height: 1.1; font-weight: 500; margin: 0; }
 .landing-features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .landing-feature { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 18px; display: flex; flex-direction: column; gap: 7px; }
-.landing-feature h3 { font-size: 14px; font-weight: 600; margin: 2px 0 0; letter-spacing: -.01em; }
-.landing-feature p { font-size: 12px; line-height: 1.7; color: var(--ink-2); margin: 0; }
+.landing-feature h3 { font-size: 16px; font-weight: 600; margin: 2px 0 0; letter-spacing: -.01em; }
+.landing-feature p { font-size: 13.5px; line-height: 1.65; color: var(--ink-2); margin: 0; }
 
 /* the week */
 .landing-week { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 32px; align-items: start; }
@@ -80,8 +80,8 @@
 .mock-approve button { font-size: 11px; padding: 7px 14px; border-radius: 999px; }
 .landing-steps { list-style: none; padding: 0; margin: 26px 0 0; border-top: 1px solid var(--line); }
 .landing-steps li { display: flex; gap: 16px; align-items: flex-start; padding-block: 18px; border-bottom: 1px solid var(--line); }
-.landing-steps h3 { font-size: 14px; margin: 0 0 4px; }
-.landing-steps p { font-size: 12px; margin: 0; max-width: 78ch; line-height: 1.8; }
+.landing-steps h3 { font-size: 15px; margin: 0 0 4px; }
+.landing-steps p { font-size: 13.5px; margin: 0; max-width: 78ch; line-height: 1.8; }
 
 /* what is ready */
 .landing-ready { margin: clamp(56px, 7vw, 96px) clamp(18px, 4vw, 56px) 0; padding: 22px 24px; background: var(--card); border: 1px solid var(--line); border-inline-start: 3px solid var(--accent); border-radius: var(--r-sm); }
@@ -125,7 +125,7 @@
   .landing-nav .wordmark { font-size: 22px; }
   .landing-hero { padding-top: 30px; }
   .landing-hero h1 { font-size: 34px; max-width: 20ch; }
-  .landing-sub { font-size: 14px; }
+  .landing-sub { font-size: 15.5px; }
   .landing-actions { flex-direction: column; align-items: stretch; }
   .landing-actions .landing-quiet { text-align: center; }
   .landing-mock { margin-top: 60px; margin-bottom: -22px; transform: rotate(-1deg); }

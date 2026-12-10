@@ -15,7 +15,7 @@
 /* hero */
 .landing-hero { text-align: center; padding: clamp(36px, 6vw, 74px) clamp(18px, 4vw, 56px) 0; }
 .landing-badge { display: inline-block; font-size: 11px; letter-spacing: .02em; color: var(--ink-2); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
-.landing-hero h1 { font-size: clamp(38px, 6.2vw, 76px); line-height: 1.02; letter-spacing: -.045em; max-width: 18ch; margin: 22px auto 0; font-weight: 500; }
+.landing-hero h1 { font-size: clamp(38px, 6.2vw, 76px); line-height: 1.06; letter-spacing: -.045em; max-width: 18ch; margin: 22px auto 0; font-weight: 500; }
 .landing-hero h1 em { font-style: normal; color: var(--accent); }
 .landing-sub { max-width: 50ch; margin: 20px auto 0; color: var(--ink-2); font-size: 17px; line-height: 1.7; }
 .landing-actions { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 26px; flex-wrap: wrap; }

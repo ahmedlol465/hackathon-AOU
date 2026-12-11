@@ -78,7 +78,9 @@ const sys = (b: Business) => {
 /** The next scripted question, or null when the plan is finished. */
 export function nextScriptedQuestion(transcript: ChatTurn[], language?: string): string | null {
   const asked = transcript.filter((t) => t.role === "assistant").length;
-  return scriptedQuestions(language)[asked] ?? null;
+  const normalize = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const previous = new Set(transcript.filter(turn => turn.role === "assistant").map(turn => normalize(turn.content)));
+  return scriptedQuestions(language).find((question, index) => index >= asked && !previous.has(normalize(question)) && !previous.has(normalize(SCRIPTED_QUESTIONS[index]!)) && !previous.has(normalize(SCRIPTED_QUESTIONS_AR[index]!))) ?? null;
 }
 
 const words = (text: string) => text.split(/[,،;\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 10);
@@ -147,7 +149,7 @@ export function buildInterviewGraph(llm: LLMProvider) {
     .addNode("buildProfile", async (s) => {
       const convo = s.transcript.map((t) => `${t.role}: ${t.content}`).join("\n");
       const prompt = [
-        { role: "system" as const, content: "Return ONLY a JSON object with keys: summary, audience, tone (string[]), valueProps (string[]), competitors (string[]), goals (string[]), colors (string[])." },
+        { role: "system" as const, content: "Return ONLY a JSON object with keys: summary, audience, tone (string[]), valueProps (string[]), competitors (string[]), goals (string[]), colors (string[]). Use only owner-provided facts. Mark unresolved fields as not supplied; never invent a competitor, tone, goal or claim to make the profile appear complete." },
         { role: "user" as const, content: `Business: ${s.business.name} (${s.business.industry})\n${knownFacts(s.business)}\n${convo}` },
       ];
       return { profile: await completeJson(llm, prompt, brandProfile) };

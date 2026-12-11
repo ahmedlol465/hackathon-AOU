@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { buildInterviewGraph, MAX_ADAPTIVE_ANSWERS, profileFromAnswers } from "../src/modules/business/ai/interview.js";
+import { buildInterviewGraph, MAX_ADAPTIVE_ANSWERS, profileFromAnswers, nextScriptedQuestion, SCRIPTED_QUESTIONS } from "../src/modules/business/ai/interview.js";
 import { MockProvider } from "../src/providers/llm.js";
 import type { Business, ChatTurn } from "@aou/shared";
 const business: Business = { id: "b", ownerId: "o", name: "Cafe", industry: "coffee", createdAt: "", autoPublish: false };
@@ -23,4 +23,8 @@ it("does not assign answers to unknown dynamic questions to arbitrary profile fi
   expect(result.summary).toContain("Specific answer");
   expect(result.audience).not.toBe("Specific answer 1");
   expect(result.competitors).toEqual([]);
+});
+it("does not repeat a scripted question that the model already asked out of order", () => {
+  const history: ChatTurn[] = [{ role: "assistant", content: SCRIPTED_QUESTIONS[1] }, { role: "user", content: "Office workers" }];
+  expect(nextScriptedQuestion(history)).toBe(SCRIPTED_QUESTIONS[2]);
 });

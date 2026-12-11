@@ -43,7 +43,9 @@ describe("strategy + calendar", () => {
     const { app, a, biz } = await setup();
     const sp = `/businesses/${biz.id}/strategy`;
     expect((await request(app).post(`/businesses/${biz.id}/calendar`).set(a).send({ startDate: "2026-12-07" })).body.error).toBe("strategy_not_approved");
-    expect((await request(app).post(sp).set(a)).body.status).toBe("draft");
+    const proposed = await request(app).post(sp).set(a);
+    expect(proposed.body.status).toBe("draft");
+    expect(proposed.body.strategy.research).toMatchObject({ policyVersion: "adaptive-brand-v1", status: "provisional", sources: [] });
     expect((await request(app).post(sp + "/approve").set(a)).body.status).toBe("approved");
     expect((await request(app).post(sp).set(a)).status).toBe(409);
 

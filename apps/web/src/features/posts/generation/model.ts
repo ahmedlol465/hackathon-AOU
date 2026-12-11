@@ -26,6 +26,7 @@ export function workflowStages(run: GenerationRun | null, post: Post | null): Wo
     stage("draft-0", "Initial draft · V0", !!run?.drafts.some(draft => draft.version === 0)),
   ];
   for (let n = 1; n <= 3; n++) {
+    if (run?.next === "done" && run.agentActions?.length && n > run.rounds.length) break;
     const round = run?.rounds.find(item => item.round === n);
     const expected = run?.audience?.personas.length ?? 0;
     stages.push(stage(`review-${n}`, `Audience review ${n}`, !!round && expected > 0 && round.reviews.length === expected, round?.reviews.some(review => review.status === "incomplete")), stage(`audit-${n}`, `Round ${n} cultural audit`, !!round?.culturalAudit, round?.culturalAudit?.status === "incomplete" || !!round?.culturalAudit?.findings.length), stage(`revision-${n}`, `Revision · V${n}`, !!run?.drafts.some(draft => draft.version === n)));

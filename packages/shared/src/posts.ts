@@ -4,7 +4,7 @@ import { modelTextList } from "./model-values.js";
 
 export const POST_STATUSES = ["queued", "researching", "writing", "reviewing", "draft_ready", "approved", "rejected", "failed", "published"] as const;
 export type PostStatus = typeof POST_STATUSES[number];
-/** An audience persona the strategist derives to review a draft (spec: 1-3 persona sub-agents). */
+/** Legacy compact audience persona. Durable generation snapshots contain the 100-person simulation panel. */
 export const audiencePersona = z.object({ name: z.string().min(1).max(80), segment: z.string().min(1).max(300) });
 export type AudiencePersona = z.infer<typeof audiencePersona>;
 /** One persona's verdict on the draft, kept so the user can see why the post changed. */

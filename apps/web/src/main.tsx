@@ -9,6 +9,7 @@ import "@fontsource-variable/geist-mono";
 import "./shared/styles/index.css";
 import "./shared/styles/ai-content.css";
 import "./shared/styles/studio.css";
+import "./shared/styles/agentic.css";
 import "./shared/styles/library.css";
 import "./shared/styles/i18n.css";
 import "./shared/styles/v2.css";

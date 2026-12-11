@@ -13,7 +13,11 @@ export function postReply(messages: LlmMessage[], content: PostContent): string 
     const input = JSON.parse(messages[1]!.content);
     return JSON.stringify({ findings: [], consistency: (input.reviews ?? []).filter((r: { status: string }) => r.status === "complete").map((r: { persona: string }) => ({ persona: r.persona, consistent: true, reason: "Response matches the fixed goal and barrier" })) });
   }
-  if (system.startsWith("You are a persona reviewer")) return JSON.stringify({ approve: true, opinion: "The benefit is clear", scores: { clarity: 4, relevance: 4, trust: 4 } });
+  if (system.startsWith("You are a persona reviewer")) {
+    const input = JSON.parse(messages[1]!.content);
+    const review = { approve: true, opinion: "The benefit is clear", scores: { clarity: 4, relevance: 4, trust: 4 } };
+    return JSON.stringify(input.personas ? input.personas.map((persona: { name: string; simulation: { situation: string } }) => ({ persona: persona.name, ...review, opinion: `${persona.name}: ${persona.simulation.situation}. ${review.opinion}` })) : review);
+  }
   if (system.startsWith("You are a combination editor")) return JSON.stringify({ content, rationale: "Preserved the brief and considered the audience's objections." });
   return JSON.stringify(content);
 }

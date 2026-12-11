@@ -6,6 +6,8 @@ import type { LLMProvider } from "../../../../providers/llm.js";
 import type { PostPatch } from "./repository.js";
 import type { EvidenceCollector } from "./evidence.js";
 import { roundDiagnostics } from "./diagnostics.js";
+import { AUDIENCE_DESIGN, REVIEW_POLICY } from "../../../intelligence/prompts.js";
+import { buildPanel, reviewDecision, REVIEW_BATCH_SIZE } from "./panel.js";
 
 const State = Annotation.Root({ run: Annotation<GenerationRun>() });
 const rating = z.number().int().min(1).max(5);
@@ -24,10 +26,11 @@ function labelledEvidence(evidence: GenerationRun["evidence"]) {
 }
 const auditSchema = z.object({
   findings: z.array(z.object({ persona: z.string(), category: z.enum(["stereotyping", "unsupported_inference", "cultural_context", "persona_drift"]), severity: z.enum(["warning", "high"]), detail: z.string().min(1).max(1000) })).max(20),
-  consistency: z.array(z.object({ persona: z.string(), consistent: z.boolean(), reason: z.string().min(1).max(1000) })).max(3),
+  consistency: z.array(z.object({ persona: z.string(), consistent: z.boolean(), reason: z.string().min(1).max(1000) })).max(100),
 });
 
 async function auditAudience(llm: LLMProvider, run: GenerationRun, round?: GenerationRun["rounds"][number]): Promise<CulturalAudit> {
+  if (round && !round.reviews.some(review => review.status === "complete")) return { status: "incomplete", findings: [], consistency: [] };
   try {
     const result = await structured(llm,
       'You are a cultural auditor. Independently inspect the supplied behavioral personas and, if present, their reviews for stereotyping, unsupported demographic inferences, cultural assumptions and contradictions of their fixed goals/barriers. Changing an opinion in response to a changed draft is NOT persona drift. Return ONLY JSON: {findings: [{persona, category: "stereotyping"|"unsupported_inference"|"cultural_context"|"persona_drift", severity: "warning"|"high", detail}], consistency: [{persona, consistent: boolean, reason}]}. For persona-only inspection return empty consistency. For round inspection assess exactly every complete review, no missing/incomplete reviewers. Report issues, do not rewrite personas or infer audience accuracy.',
@@ -77,13 +80,13 @@ export function buildPostGraph(
       { context: r.context, request: r.request, channel: r.channel, userFeedback: r.feedback }, postContent) })))
     .addNode("audience", node("writing", async (r) => {
       const personas = await structured(llm,
-        'You are an audience strategist. Define 1-3 distinct behavioral personas: goals, buying barriers and objections, avoiding demographic stereotypes. Check cultural guidance for stereotyping. Return ONLY a JSON array of {name, segment, goal, objection, evidenceIds: string[], assumptions: string[]}. Reference only supplied evidence IDs. Without evidence use empty evidenceIds and explicitly list assumptions. Sources are user supplied and unverified; personas are hypotheses.',
-        { context: r.context, market: r.market, culture: r.culture, evidence: labelledEvidence(r.evidence) }, z.array(evidencePersona).min(1).max(3));
+        `You are an audience strategist. ${AUDIENCE_DESIGN} Define 5-10 distinct behavioral archetypes for a 100-person scenario panel. Return ONLY a JSON array of {name, segment, goal, objection, evidenceIds: string[], assumptions: string[]}. Without evidence use empty evidenceIds and disclose assumptions. Each archetype will be expanded across distinct individual buying situations and decision styles; this does not estimate population proportions.`,
+        { context: r.context, market: r.market, culture: r.culture, evidence: labelledEvidence(r.evidence) }, z.array(evidencePersona).min(1).max(10));
       const ids = new Set(r.evidence.map((e) => e.id));
       if (new Set(personas.map((p) => p.name)).size !== personas.length) throw new Error("Duplicate persona names");
       if (personas.some((p) => p.evidenceIds.some((id) => !ids.has(id)))) throw new Error("Persona cited an unknown evidence ID");
       if (personas.some((p) => !p.evidenceIds.length && !p.assumptions.length)) throw new Error("Unsupported persona must disclose assumptions");
-      return { ...r, next: "personaAudit", audience: { createdAt: new Date().toISOString(), basis: personas.every((p) => p.evidenceIds.length) ? "provided_evidence" : "hypothesis", evidence: r.evidence, personas } };
+      return { ...r, next: "personaAudit", audience: { createdAt: new Date().toISOString(), basis: personas.every((p) => p.evidenceIds.length) ? "provided_evidence" : "hypothesis", evidence: r.evidence, personas: buildPanel(personas) } };
     }))
     .addNode("personaAudit", node("writing", async (r) => ({ ...r, next: "combine", audience: { ...r.audience!, culturalAudit: await auditAudience(llm, r) } })))
     .addNode("combine", node("reviewing", async (r) => {
@@ -97,15 +100,29 @@ export function buildPostGraph(
       const draftVersion = r.drafts.at(-1)!.version;
       let round = r.rounds.find((x) => x.draftVersion === draftVersion);
       if (!round) { round = { round: r.rounds.length + 1, draftVersion, reviews: [] }; r.rounds.push(round); }
-      for (const persona of r.audience!.personas) {
-        if (round.reviews.some((x) => x.persona === persona.name)) continue;
+      const pending = r.audience!.personas.filter(persona => !round!.reviews.some(review => review.persona === persona.name));
+      let failedBatches = 0;
+      for (let offset = 0; offset < pending.length; offset += REVIEW_BATCH_SIZE) {
+        const batch = pending.slice(offset, offset + REVIEW_BATCH_SIZE);
         try {
-          const review = await structured(llm,
-            'You are a persona reviewer. Stay consistent with the supplied behavioral persona. Treat assumptions as uncertain and heed cultural audit findings without assuming beliefs from demographics. Rate clarity, relevance and trust from 1 (poor) to 5 (strong), anchored to your fixed goal/barrier. Do not predict population percentages. Return ONLY JSON: {approve: boolean, opinion: string, scores: {clarity: integer, relevance: integer, trust: integer}}.',
-            { persona, channel: r.channel, draft: r.drafts.at(-1)!.content, evidence: labelledEvidence(r.audience!.evidence), culturalGuidance: r.culture, personaAudit: r.audience!.culturalAudit }, verdict);
-          round.reviews.push({ persona: persona.name, status: "complete", ...review });
+          const batchSchema = z.array(z.object({ persona: z.string(), ...verdict.innerType().shape })).length(batch.length).superRefine((rows, ctx) => {
+            const names = new Set(rows.map(row => row.persona));
+            if (names.size !== batch.length || batch.some(persona => !names.has(persona.name))) ctx.addIssue({ code: "custom", message: "Return exactly one review for every supplied persona name" });
+            if (rows.some(row => !row.approve && !row.opinion.trim())) ctx.addIssue({ code: "custom", message: "An objection needs a reason" });
+          });
+          const reviews = await structured(llm,
+            `You are a persona reviewer. ${REVIEW_POLICY} Evaluate EACH supplied persona separately including its simulation situation and decision style. Return ONLY a JSON array [{persona: exact supplied name, approve:boolean, opinion:string, scores:{clarity:integer 1-5,relevance:integer 1-5,trust:integer 1-5}}]. Do not copy one opinion to all personas or predict population percentages.`,
+            { personas: batch, round: round.round, channel: r.channel, draft: r.drafts.at(-1)!.content, evidence: labelledEvidence(r.audience!.evidence), culturalGuidance: r.culture, personaAudit: r.audience!.culturalAudit }, batchSchema);
+          round.reviews.push(...reviews.map(review => ({ ...review, status: "complete" as const })));
+          failedBatches = 0;
         } catch {
-          round.reviews.push({ persona: persona.name, status: "incomplete", approve: null, opinion: "Review unavailable; no approval inferred." });
+          failedBatches++;
+          round.reviews.push(...batch.map(persona => ({ persona: persona.name, status: "incomplete" as const, approve: null, opinion: "Review unavailable; no approval inferred." })));
+        }
+        if (failedBatches >= 2) {
+          round.reviews.push(...pending.slice(offset + REVIEW_BATCH_SIZE).map(persona => ({ persona: persona.name, status: "incomplete" as const, approve: null, opinion: "Review unavailable; no approval inferred." })));
+          await save(r, { status: "reviewing" });
+          break;
         }
         await save(r, { status: "reviewing" });
       }
@@ -115,7 +132,10 @@ export function buildPostGraph(
       const round = r.rounds.at(-1)!;
       round.culturalAudit = await auditAudience(llm, r, round);
       round.diagnostics = roundDiagnostics(round, r.audience!.personas.length);
-      return { ...r, next: "combine" };
+      const candidate = reviewDecision(round, r.audience!.personas.length);
+      const unresolved = r.requiresHumanReview || r.audience!.culturalAudit?.status !== "complete" || r.audience!.culturalAudit.findings.some(finding => finding.severity === "high");
+      const decision = candidate.action === "accept" && unresolved ? { action: "human_review" as const, reason: "The simulated content review passed, but research or earlier cultural checks remain unresolved. Owner review is required." } : candidate;
+      return { ...r, next: decision.action === "revise" ? "combine" : "done", agentActions: [...(r.agentActions ?? []), { round: round.round, ...decision }], requiresHumanReview: r.requiresHumanReview || decision.action === "human_review" || r.audience!.culturalAudit?.status !== "complete" || r.audience!.culturalAudit.findings.some(finding => finding.severity === "high") };
     }));
   const destinations = { context: "context", evidence: "evidence", market: "market", culture: "culture", creative: "creative", audience: "audience", personaAudit: "personaAudit", combine: "combine", review: "review", reviewAudit: "reviewAudit", done: END } as const;
   graph.addConditionalEdges(START, (s) => s.run.next, destinations);

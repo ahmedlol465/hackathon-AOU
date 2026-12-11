@@ -1,3 +1,4 @@
+import { AGENTIC_AR } from "./agentic-ar";
 /**
  * Arabic copy, keyed by the English text in the source.
  *
@@ -8,6 +9,7 @@
  * there is now one dictionary and one locale state.
  */
 export const AR: Record<string, string> = {
+  ...AGENTIC_AR,
   "Creative Intelligence Studio": "استوديو الذكاء الإبداعي",
   "An idea, understood.": "فكرة نفهمها أولًا.",
   "Context before content": "نفهم السياق، ثم نصنع المحتوى",

@@ -1,0 +1,4 @@
+.research-report{overflow-wrap:anywhere}
+.research-report article{border-block-end:1px solid var(--line);padding-block:12px}
+.voice-answer{border-block-start:1px solid var(--line);margin-block-start:16px;padding-block-start:12px}
+.audience-lab>.actions{flex-wrap:wrap}

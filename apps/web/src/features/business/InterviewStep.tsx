@@ -155,7 +155,8 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
   return (
     <div className="card">
       <div className="card-head"><h3><Icon name="chat" />{tx("AI interview")}</h3><span className="badge brand">{tx("{count} answered", { count: answered })}</span></div>
-      <div className="progress" aria-hidden="true"><i style={{ width: `${Math.min(100, (answered / 6) * 100)}%` }} /></div>
+      <p className="muted small">{tx("Questions adapt to your answers. The AI may finish once it has enough information, with a limit of ten answers.")}</p>
+      <div className="progress" aria-hidden="true"><i style={{ width: `${Math.min(90, answered * 9)}%` }} /></div>
       {source === "scripted" && <p className="inline-notice">{tx("The AI service is unavailable, so the guided questions are running. Your answers are still saved.")}</p>}
       <div className="chat">{chat.map((c, i) => (<div key={i} className={c.role}><AiText text={c.content} /></div>))}{busy && <p className="assistant muted"><span className="typing" aria-label={tx("Thinking")}><i /><i /><i /></span></p>}</div>
       <form onSubmit={send} className="inline">

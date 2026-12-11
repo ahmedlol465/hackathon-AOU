@@ -10,6 +10,7 @@ import { postReply, testPersonas } from "./support/post-replies.js";
 import { recoverGenerations } from "../src/modules/posts/ai/generation/recovery.js";
 import { ATTEMPTS_ERROR, LEASE_MS, MAX_GENERATION_ATTEMPTS, STALLED_ERROR, STALLED_MS } from "../src/modules/posts/ai/generation/repository.js";
 import type { EvidenceCollector } from "../src/modules/posts/ai/generation/evidence.js";
+import { researchBrand } from "../src/modules/intelligence/research.js";
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
 const strat = { positioning: "p", pillars: [{ name: "Tips", description: "d" }], channels: ["instagram", "facebook"], postsPerWeek: 3, kpis: ["reach"] };
@@ -108,7 +109,7 @@ describe("post generation", () => {
     expect(valid.status).toBe(202);
     expect(valid.body).toMatchObject({ request: "New coffee menu", publishAt });
   });
-  it("normalizes a model's single assumption into a list and preserves all three review rounds", async () => {
+  it("normalizes a model's single assumption into a list and evaluates a hundred people", async () => {
     const s = await setup((messages) => messages[0]!.content.startsWith("You are an audience strategist")
       ? JSON.stringify(testPersonas.map((persona) => ({ ...persona, assumptions: persona.assumptions[0] }))) : good(messages));
     const response = await s.create();
@@ -116,7 +117,9 @@ describe("post generation", () => {
     expect((await s.store.getPost(response.body.id))!.status).toBe("draft_ready");
     const [run] = await s.store.listGenerations(response.body.id);
     expect(run!.audience!.personas[0]!.assumptions).toEqual(testPersonas[0]!.assumptions);
-    expect(run!.rounds).toHaveLength(3);
+    expect(run!.rounds).toHaveLength(1);
+    expect(run!.audience!.personas).toHaveLength(100);
+    expect(run!.rounds[0]!.reviews).toHaveLength(100);
     for (const prefix of ["You are a marketing researcher", "You are a local culture advisor"]) {
       const call = s.llm.calls.find((messages) => messages[0]!.content.startsWith(prefix))!;
       expect(call[1]!.content).toContain(s.biz.description);
@@ -148,17 +151,18 @@ describe("post generation", () => {
     await s.queue.drain();
     const post = (await s.store.getPost(response.body.id))!;
     expect(post.status).toBe("draft_ready");
-    expect(post.content!.headline).toBe("Version 3");
-    expect(post.firstDraft!.headline).toBe("Version 0");
+    expect(post.content!.headline).toBe("Version 0");
+    expect(post.firstDraft).toBeNull();
     const [run] = await s.store.listGenerations(post.id);
-    expect(run!.rounds).toHaveLength(3);
-    expect(run!.drafts.map((d) => d.version)).toEqual([0, 1, 2, 3]);
-    expect(run!.rounds.map((r) => r.reviews.length)).toEqual([2, 2, 2]);
+    expect(run!.rounds).toHaveLength(1);
+    expect(run!.drafts.map((d) => d.version)).toEqual([0]);
+    expect(run!.rounds.map((r) => r.reviews.length)).toEqual([100]);
     const creative = s.llm.calls.find((c) => c[0]!.content.startsWith("You are a copywriter"))!;
     expect(creative[1]!.content).not.toContain("- hook");
     expect(creative[1]!.content).not.toContain("- culture note");
     const reviewers = s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a persona reviewer"));
-    expect(reviewers.map((c) => JSON.parse(c[1]!.content).draft.headline)).toEqual(["Version 0", "Version 0", "Version 1", "Version 1", "Version 2", "Version 2"]);
+    expect(reviewers).toHaveLength(10);
+    expect(reviewers.every(call => JSON.parse(call[1]!.content).draft.headline === "Version 0")).toBe(true);
     const before = s.llm.calls.length;
     await s.handler(post.id);
     expect(s.llm.calls).toHaveLength(before);
@@ -167,11 +171,12 @@ describe("post generation", () => {
 
   it("handles an objection from the last persona without advancing past the audience", async () => {
     const s = await setup((m) => m[0]!.content.startsWith("You are a persona reviewer")
-      ? JSON.stringify({ approve: false, opinion: "Clarify the benefit", scores: { clarity: 2, relevance: 3, trust: 3 } }) : good(m));
+      ? JSON.stringify(JSON.parse(m[1]!.content).personas.map((persona: { name: string }) => ({ persona: persona.name, approve: false, opinion: "Clarify the benefit", scores: { clarity: 2, relevance: 3, trust: 3 } }))) : good(m));
     const r = await s.create(); await s.queue.drain();
     const [run] = await s.store.listGenerations(r.body.id);
     expect(run!.status).toBe("completed");
-    expect(run!.rounds.flatMap((r) => r.reviews)).toHaveLength(6);
+    expect(run!.rounds.flatMap((r) => r.reviews)).toHaveLength(300);
+    expect(run!.requiresHumanReview).toBe(true);
     expect(run!.rounds.every((r) => r.reviews.every((x) => x.approve === false))).toBe(true);
   });
 
@@ -231,25 +236,27 @@ describe("post generation", () => {
     const r = await s.create(); await s.queue.drain();
     const [run] = await s.store.listGenerations(r.body.id);
     expect(run!.rounds.every((r) => r.reviews.every((x) => x.status === "incomplete" && x.approve === null))).toBe(true);
-    expect(run!.drafts).toHaveLength(4);
+    expect(run!.drafts).toHaveLength(1);
+    expect(run!.requiresHumanReview).toBe(true);
+    expect(s.llm.calls.filter(call => call[0]!.content.startsWith("You are a persona reviewer"))).toHaveLength(4);
   });
 
   it("audits persona cards and each round, forwards findings and retains exactly three rounds", async () => {
     const s = await setup((m) => {
       if (m[0]!.content.startsWith("You are a cultural auditor")) {
         const input = JSON.parse(m[1]!.content);
-        return JSON.stringify({ findings: [{ persona: "Sara", category: input.reviews ? "persona_drift" : "unsupported_inference", severity: "warning", detail: "Avoid assuming a preference without evidence" }],
-          consistency: (input.reviews ?? []).filter((r: { status: string }) => r.status === "complete").map((r: { persona: string }) => ({ persona: r.persona, consistent: r.persona !== "Sara", reason: "Compared the review with the fixed goal" })) });
+        return JSON.stringify({ findings: [{ persona: input.personas[0].name, category: input.reviews ? "persona_drift" : "unsupported_inference", severity: "high", detail: "Avoid assuming a preference without evidence" }],
+          consistency: (input.reviews ?? []).filter((r: { status: string }) => r.status === "complete").map((r: { persona: string }) => ({ persona: r.persona, consistent: !r.persona.startsWith("Sara"), reason: "Compared the review with the fixed goal" })) });
       }
       return good(m);
     });
     const r = await s.create(); await s.queue.drain();
     const [run] = await s.store.listGenerations(r.body.id);
     expect(run!.audience!.culturalAudit!.findings).toHaveLength(1);
-    expect(run!.rounds).toHaveLength(3); expect(run!.drafts).toHaveLength(4);
+    expect(run!.rounds).toHaveLength(3); expect(run!.drafts).toHaveLength(3);
     expect(run!.rounds.every((r) => r.diagnostics!.consistencyRate === 0.5)).toBe(true);
     const reviews = s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a persona reviewer"));
-    expect(reviews.map((c) => JSON.parse(c[1]!.content).persona)).toEqual([...testPersonas, ...testPersonas, ...testPersonas]);
+    expect(reviews.flatMap((c) => JSON.parse(c[1]!.content).personas.map((persona: { name: string }) => persona.name))).toEqual(Array.from({ length: 3 }, () => run!.audience!.personas.map(persona => persona.name)).flat());
     const editor = s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a combination editor")).at(-1)!;
     expect(JSON.parse(editor[1]!.content).reviewAudit.findings[0].category).toBe("persona_drift");
     expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a cultural auditor"))).toHaveLength(4);
@@ -262,6 +269,24 @@ describe("post generation", () => {
     expect(run!.status).toBe("completed");
     expect(run!.audience!.culturalAudit!.status).toBe("incomplete");
     expect(run!.rounds.every((r) => r.culturalAudit!.status === "incomplete" && r.diagnostics!.consistencyRate === null)).toBe(true);
+  });
+  it("keeps an incomplete simulation in human review even when automatic publishing is enabled", async () => {
+    const s = await setup(m => m[0]!.content.startsWith("You are a persona reviewer") ? "broken" : good(m));
+    await s.store.setAutoPublish(s.biz.id, true);
+    const response = await s.create(); await s.queue.drain();
+    expect((await s.store.getPost(response.body.id))?.status).toBe("draft_ready");
+    expect((await s.store.listGenerations(response.body.id))[0]?.requiresHumanReview).toBe(true);
+  });
+  it("does not let a unanimous simulation override unresolved strategy research", async () => {
+    const s = await setup();
+    const research = await researchBrand({ complete: async () => { throw new Error("unavailable"); } }, s.biz, (await s.store.getProfile(s.biz.id))!);
+    await s.store.saveStrategy(s.biz.id, { ...strat, research }, "approved");
+    await s.store.setAutoPublish(s.biz.id, true);
+    const response = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(response.body.id);
+    expect(run?.rounds[0]?.reviews.filter(review => review.approve)).toHaveLength(100);
+    expect(run?.agentActions?.at(-1)?.action).toBe("human_review");
+    expect((await s.store.getPost(response.body.id))?.status).toBe("draft_ready");
   });
 
   it("collects bounded sources before market analysis and keeps retrieval provenance", async () => {
@@ -283,7 +308,7 @@ describe("post generation", () => {
     const [run] = await s.store.listGenerations(r.body.id);
     expect(run!.evidenceCollection!.status).toBe("failed");
     expect(run!.evidence).toEqual([]); expect(run!.audience!.basis).toBe("hypothesis");
-    expect(run!.rounds).toHaveLength(3);
+    expect(run!.rounds).toHaveLength(1);
   });
 
   it("fails on malformed synthesis and does not silently accept it", async () => {
@@ -314,6 +339,7 @@ describe("post generation", () => {
     let broken = true;
     const s = await setup((m) => {
       if (broken && m[0]!.content.startsWith("You are a combination editor") && JSON.parse(m[1]!.content).reviews) return "bad";
+      if (m[0]!.content.startsWith("You are a persona reviewer")) return JSON.stringify(JSON.parse(m[1]!.content).personas.map((persona: { name: string }) => ({ persona: persona.name, approve: false, opinion: "Need a clearer benefit", scores: { clarity: 2, relevance: 3, trust: 3 } })));
       return good(m);
     });
     const r = await s.create();
@@ -323,7 +349,7 @@ describe("post generation", () => {
     broken = false;
     // Rebuild handler to simulate worker restart; state comes entirely from the repository.
     await makePostHandler(s.store, s.llm)(r.body.id);
-    expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a persona reviewer"))).toHaveLength(6);
+    expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are a persona reviewer"))).toHaveLength(30);
     expect((await s.store.listGenerations(r.body.id))[0]!.status).toBe("completed");
   });
 

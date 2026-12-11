@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { BrandProfile, Business, Strategy } from "@aou/shared";
-import { buildInterviewGraph, MAX_QUESTIONS } from "../../src/modules/business/ai/interview.js";
+import { buildInterviewGraph, MAX_ADAPTIVE_ANSWERS } from "../../src/modules/business/ai/interview.js";
 import { generateCalendar, generateStrategy } from "../../src/modules/planning/ai/generate.js";
 import { MockProvider, type LLMProvider } from "../../src/providers/llm.js";
 
@@ -8,7 +8,7 @@ const business: Business = { id: "business", ownerId: "owner", name: "Cafe", ind
 const profile: BrandProfile = { summary: "Cafe", audience: "Students", tone: ["warm"], valueProps: ["Quiet seating"], competitors: [], goals: ["More visits"], colors: [] };
 const strategy: Strategy = { positioning: "Quiet coffee spot", pillars: [{ name: "Coffee", description: "Behind the beans" }], channels: ["instagram"], postsPerWeek: 2, kpis: ["reach"] };
 const buildProfile = (llm: LLMProvider) => buildInterviewGraph(llm).invoke({
-  business, transcript: Array.from({ length: MAX_QUESTIONS }, () => ({ role: "user" as const, content: "Quiet seating and specialty coffee" })),
+  business, transcript: Array.from({ length: MAX_ADAPTIVE_ANSWERS }, () => ({ role: "user" as const, content: "Quiet seating and specialty coffee" })),
   nextQuestion: null, profile: null,
 });
 

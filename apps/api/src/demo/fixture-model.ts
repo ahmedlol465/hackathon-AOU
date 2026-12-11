@@ -56,10 +56,12 @@ export class DemoModel implements LLMProvider {
       return JSON.stringify({ findings: [], consistency: reviews.filter(review => review.status === "complete").map(review => ({ persona: review.persona, consistent: true, reason: f.consistency })) });
     }
     if (system.startsWith("You are a persona reviewer")) {
-      const data = input(); const draft = data.draft as PostContent; const persona = data.persona as { name: string };
+      const data = input(); const draft = data.draft as PostContent;
       const version = Math.max(0, Math.min(2, f.titles.indexOf(draft.headline)));
-      const index = f.personas.findIndex(item => item.name === persona.name) === 1 ? 1 : 0;
-      return JSON.stringify({ approve: version === 2 || version === 1 && index === 0, opinion: f.opinions[version]![index], scores: { clarity: [3, 4, 4][version], relevance: index ? [2, 3, 4][version] : [3, 4, 4][version], trust: [4, 3, 4][version] } });
+      return JSON.stringify((data.personas as { name: string; simulation?: { archetype: string } }[]).map(persona => {
+        const index = f.personas.findIndex(item => item.name === (persona.simulation?.archetype ?? persona.name)) === 1 ? 1 : 0;
+        return { persona: persona.name, approve: version === 2 || version === 1 && index === 0, opinion: f.opinions[version]![index], scores: { clarity: [3, 4, 4][version], relevance: index ? [2, 3, 4][version] : [3, 4, 4][version], trust: [4, 3, 4][version] } };
+      }));
     }
     if (system.startsWith("You are a combination editor")) {
       const previous = input().previousDraft as PostContent | undefined;

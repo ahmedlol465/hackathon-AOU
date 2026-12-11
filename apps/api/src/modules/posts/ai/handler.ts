@@ -20,7 +20,9 @@ export function brandContext(b: Business, p: BrandProfile, s: Strategy) {
     i.tone ? `Says their brand should sound: ${i.tone}` : "",
     i.notes ? `Other notes in their words: ${i.notes}` : "",
   ].filter(Boolean).join("\n");
-  return `Business: ${b.name} (${b.industry})\nDescription: ${b.description ?? "Not provided"}${own ? `\nIn the owner's own words:\n${own}` : ""}\nBrand: ${JSON.stringify(p)}\nStrategy: ${JSON.stringify(s)}`;
+  const { research, ...strategy } = s;
+  const researchSummary = research ? { status: research.status, market: research.market, culture: research.culture, competitors: research.competitors, claims: research.claims, missing: research.missing } : null;
+  return `Business: ${b.name} (${b.industry})\nDescription: ${b.description ?? "Not provided"}${own ? `\nIn the owner's own words:\n${own}` : ""}\nBrand: ${JSON.stringify(p)}\nStrategy: ${JSON.stringify(strategy)}\nPrior research, preserve uncertainty: ${JSON.stringify(researchSummary)}`;
 }
 
 /** Leased across workers, with a durable checkpoint after each stage. */
@@ -64,13 +66,15 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
             if (topics) context += `\nSimilar past posts (do not repeat the same angle): ${topics}`;
           } catch (e) { console.error("similarity lookup failed (post unaffected)", (e as Error).message); }
         }
-        return { ...r, language, context, country: b.country ?? "unknown", request: post.request, channel: post.channel ?? st.strategy.channels[0]!, next: "evidence" as const };
+        const sources = [...r.evidence];
+        for (const source of st.strategy.research?.sources ?? []) if (sources.length < 20 && !sources.some(existing => existing.id === source.id || existing.url === source.url)) sources.push(source);
+        return { ...r, evidence: sources, requiresHumanReview: st.strategy.research?.status === "provisional", language, context, country: b.country ?? "unknown", request: post.request, channel: post.channel ?? st.strategy.channels[0]!, next: "evidence" as const };
       }, collector);
       const out = (await withBusiness(post.businessId, () => graph.invoke({ run: run! }, { recursionLimit: 40 }))).run!;
       const content = out.drafts.at(-1)!.content;
       const first = out.drafts[0]!.content;
       // The owner's switch decides: leave the draft in review, or approve it so the publisher sends it.
-      const autoPublish = b.autoPublish;
+      const autoPublish = b.autoPublish && !out.requiresHumanReview;
       const scheduled = post.publishAt ? {} : { publishAt: new Date().toISOString() };
       await save({ ...out, status: "completed", error: null }, {
         status: autoPublish ? "approved" : "draft_ready", content, error: null, ...(autoPublish ? scheduled : {}),

@@ -24,6 +24,7 @@ export const sourceInput = z.object({
 });
 export type SourceInput = z.infer<typeof sourceInput>;
 export const evidencePersona = z.object({
+  simulation: z.object({ id: z.string(), archetype: z.string(), situation: z.string(), decisionStyle: z.string() }).optional(),
   name: z.string().min(1).max(80),
   segment: z.string().min(1).max(300),
   goal: z.string().min(1).max(500),
@@ -66,6 +67,8 @@ export interface RoundDiagnostics {
 export interface ReviewRound { round: number; draftVersion: number; reviews: AudienceReview[]; culturalAudit?: CulturalAudit; diagnostics?: RoundDiagnostics }
 export type GenerationStep = "context" | "evidence" | "market" | "culture" | "creative" | "audience" | "personaAudit" | "combine" | "review" | "reviewAudit" | "done";
 export interface GenerationRun {
+  agentActions?: { round: number; action: "accept" | "revise" | "human_review"; reason: string }[];
+  requiresHumanReview?: boolean;
   id: string;
   postId: string;
   createdAt: string;

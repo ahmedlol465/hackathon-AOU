@@ -54,6 +54,23 @@ describe("auth rate limits", () => {
     expect((await login(second)).status).toBe(429);
   });
 
+  it("counts the client address, not the proxy, when the deployment trusts one proxy", async () => {
+    const store = new MemoryStore();
+    const app = createApp({
+      store,
+      config: { ...cfg, trustProxy: 1, rateLimits: { login: { limit: 1, windowMs: 60_000 } } },
+      llm: new MockProvider(["x"]),
+      queue: new InlineQueue(),
+      images: new MockImageProvider(),
+    });
+    await register(app, "a@b.com");
+    const attempt = (ip: string) => request(app).post("/auth/login").send({ email: "a@b.com", password: "wrong-password" }).set("x-forwarded-for", ip);
+    expect((await attempt("203.0.113.9")).status).toBe(401);
+    expect((await attempt("203.0.113.9")).status).toBe(429);
+    // A different client behind the same proxy is a different budget.
+    expect((await attempt("198.51.100.7")).status).toBe(401);
+  });
+
   it("leaves normal use alone with the defaults", async () => {
     const app = appWith();
     await register(app, "a@b.com");
@@ -80,7 +97,11 @@ describe("rate limiter", () => {
   });
 
   it("lets a request through when the counter store itself fails", async () => {
-    const broken = { async hitRateLimit() { throw new Error("database is down"); } };
+    const broken = {
+      async hitRateLimit() { throw new Error("database is down"); },
+      async peekRateLimit() { throw new Error("database is down"); },
+      async resetRateLimit() { throw new Error("database is down"); },
+    };
     const limiter = createRateLimiter({ limit: 1, windowMs: 1_000 }, broken, { name: "login" });
     expect((await limiter.check("ip-a")).allowed).toBe(true);
     expect((await limiter.check("ip-a")).allowed).toBe(true);

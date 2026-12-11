@@ -59,6 +59,21 @@ Edit `src`, not `dist`. JavaScript, source maps and `.d.ts` files inside `dist` 
 | `npm run start:worker` | Run its compiled production entry point |
 | `npm run clean` | Remove only verified generated outputs/cache; preserve source and `.env` |
 | `npm run evaluate:audience -- ratings.json` | Analyze a real human evaluation dataset |
+| `npx tsx scripts/serve-local.mjs` | A throwaway copy of the API over an in-process Postgres, with a mock model, for measuring and poking at |
+| `node scripts/loadtest.mjs --url …` | Load a copy you own and print throughput and latency percentiles |
+
+### How much traffic it takes
+
+Measure a copy, never the live site: the point of a load test is to find the breaking point, and that is the one thing you do not want to find in front of users.
+
+```bash
+npx tsx scripts/serve-local.mjs &                  # http://127.0.0.1:3100
+node scripts/loadtest.mjs --url http://127.0.0.1:3100 --duration 20 --concurrency 50 --scenario read
+```
+
+`--scenario` is `public` (no account, the pages anyone can open), `read`, `login`, `wrong-login` or `mixed`. Each run registers one throwaway account, drives a fixed number of workers for the duration, and prints requests per second and p50/p95/p99 per endpoint. Sign-in is limited per address, so measuring it with `WIDE_LIMITS=1 npx tsx scripts/serve-local.mjs` measures the key derivation rather than the limiter.
+
+Sign-in is the expensive request: each one derives a key, so it costs tens of milliseconds of CPU where a read costs a millisecond. Reads scale with the process; sign-ins are bounded by CPU.
 
 ## Current scope
 

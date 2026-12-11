@@ -227,6 +227,16 @@ export class PgStore implements Store {
       }).returning({ count: rateLimitCounters.count, resetAt: rateLimitCounters.resetAt });
     return { count: row!.count, resetAt: row!.resetAt.toISOString() };
   }
+  async peekRateLimit(key: string, now: string) {
+    const rows = await this.db.select({ count: rateLimitCounters.count, resetAt: rateLimitCounters.resetAt })
+      .from(rateLimitCounters).where(eq(rateLimitCounters.key, key)).limit(1);
+    const row = rows[0];
+    if (!row || row.resetAt.getTime() <= Date.parse(now)) return null;
+    return { count: row.count, resetAt: row.resetAt.toISOString() };
+  }
+  async resetRateLimit(key: string) {
+    await this.db.delete(rateLimitCounters).where(eq(rateLimitCounters.key, key));
+  }
   async markEmailVerified(userId: string, at: string) {
     await this.db.update(users).set({ emailVerifiedAt: new Date(at) }).where(eq(users.id, userId));
   }

@@ -2,11 +2,12 @@ import jwt from "jsonwebtoken";
 import type { RequestHandler } from "express";
 import type { AppContext } from "../../http/context.js";
 import type { AuthedRequest } from "../../http/route.js";
-import { DEFAULT_RATE_LIMITS } from "../../lib/config.js";
+import { DEFAULT_ACCOUNT_LOCK, DEFAULT_RATE_LIMITS } from "../../lib/config.js";
 import { createRateLimiter, rateLimit } from "../../http/rate-limit.js";
 import { createAuthRepository } from "./auth.repository.js";
 import { createAccountRouter, createAuthRouter } from "./auth.router.js";
 import { createAuthService } from "./auth.service.js";
+import { createLoginGuard } from "./login-guard.js";
 
 export function createAuthModule({ store, config, mailer }: Pick<AppContext, "store" | "config" | "mailer">) {
   const sign = (id: string) => jwt.sign({ sub: id }, config.jwtSecret, { expiresIn: "7d" });
@@ -22,7 +23,13 @@ export function createAuthModule({ store, config, mailer }: Pick<AppContext, "st
   };
   const loginRule = config.rateLimits?.login ?? DEFAULT_RATE_LIMITS.login;
   const registerRule = config.rateLimits?.register ?? DEFAULT_RATE_LIMITS.register;
-  const service = createAuthService(createAuthRepository(store), sign, { mailer, webBaseUrl: config.webBaseUrl });
+  const accountRule = config.rateLimits?.account ?? DEFAULT_ACCOUNT_LOCK;
+  const pairRule = config.rateLimits?.pair ?? DEFAULT_RATE_LIMITS.pair;
+  const service = createAuthService(createAuthRepository(store), sign, {
+    mailer,
+    webBaseUrl: config.webBaseUrl,
+    guard: createLoginGuard(store, accountRule, { pair: pairRule }),
+  });
   const router = createAuthRouter(service, {
     login: rateLimit(createRateLimiter(loginRule, store, { name: "login" })),
     register: rateLimit(createRateLimiter(registerRule, store, { name: "register" })),

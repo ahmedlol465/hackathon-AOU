@@ -13,6 +13,47 @@ import type { Page } from "../shared/model/workspace";
  */
 export interface Route { page: Page; businessId: string | null; postId: string | null }
 
+/**
+ * Which door a visitor without a session gets at this address.
+ *
+ * The root is the public front page now, and the sign-in screen lives at /login, so a link to the
+ * app and a link to the product are two different addresses. Every other path belongs to the
+ * workspace: someone opening a shared link while signed out gets the sign-in screen for it, the
+ * way it worked before there was a front page.
+ */
+export type EntryView = "landing" | "login" | "app";
+export function entryView(pathname: string): EntryView {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (path === "/" || path === "/welcome") return "landing";
+  if (path === "/login") return "login";
+  return "app";
+}
+
+/** Moves the address and tells the app to re-read it; `replace` keeps a redirect out of history. */
+export function goToPath(path: string, options: { replace?: boolean } = {}): void {
+  const current = `${window.location.pathname}${window.location.search}`;
+  if (path !== current) {
+    if (options.replace) window.history.replaceState({}, "", path);
+    else window.history.pushState({}, "", path);
+  }
+  window.dispatchEvent(new Event(NAVIGATED));
+}
+
+/** The current address, kept in step with back/forward and with `goToPath`. */
+export function usePathname(): string {
+  const [path, setPath] = useState(() => window.location.pathname);
+  useEffect(() => {
+    const sync = () => setPath(window.location.pathname);
+    window.addEventListener("popstate", sync);
+    window.addEventListener(NAVIGATED, sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener(NAVIGATED, sync);
+    };
+  }, []);
+  return path;
+}
+
 export const PAGES: Page[] = ["dashboard", "business", "creating", "plan", "studio", "media", "analytics", "settings"];
 const HOME: Route = { page: "dashboard", businessId: null, postId: null };
 const NAVIGATED = "aou:navigate";

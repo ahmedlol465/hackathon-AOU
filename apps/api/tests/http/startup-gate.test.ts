@@ -46,12 +46,29 @@ describe("the startup gate", () => {
     await close(gate.server);
   });
 
+  it("gives a visitor a page that reloads, not a JSON body", async () => {
+    const { gate, port } = await openGate();
+    const res = await get(port, "/");
+    expect(res.status).toBe(503);
+    expect(res.body).toContain("Sanad is getting ready.");
+    expect(res.body).toContain("http-equiv=\"refresh\"");
+    expect(res.body).toContain("بنجهّز الموقع");
+    expect(() => JSON.parse(res.body)).toThrow();
+
+    gate.fail("connect ECONNREFUSED 127.0.0.1:5432");
+    const failed = await get(port, "/login");
+    expect(failed.status).toBe(503);
+    expect(failed.body).toContain("The site could not start.");
+
+    await close(gate.server);
+  });
+
   it("reports a failed start instead of dropping the connection", async () => {
     const { gate, port } = await openGate();
     gate.fail("connect ECONNREFUSED 127.0.0.1:5432");
     expect(gate.failed()).toBe("connect ECONNREFUSED 127.0.0.1:5432");
 
-    const res = await get(port, "/");
+    const res = await get(port, "/api/internal/sweep");
     expect(res.status).toBe(503);
     expect(JSON.parse(res.body)).toEqual({ error: "startup_failed" });
 

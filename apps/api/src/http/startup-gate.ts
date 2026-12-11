@@ -8,6 +8,45 @@ import { createServer, type RequestListener } from "node:http";
  * start. This gate opens the port straight away, answers 503 "starting" while the app is being
  * composed, and hands every later request to it once it is ready.
  */
+const isApiPath = (url: string) => url.startsWith("/api") || url.startsWith("/internal");
+
+/** The same ink panel and wordmark as the app, so a waking site still looks like the product. */
+function shell(title: string, body: string) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="refresh" content="2" />
+<title>${title}</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: #141310; color: #F7F5F0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; }
+  main { max-width: 34rem; }
+  .wordmark { font-size: 26px; font-weight: 600; letter-spacing: -.06em; margin: 0 0 28px; }
+  .wordmark span { color: #FFC9B6; }
+  .eyebrow { display: block; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #FFC9B6; margin-bottom: 14px; }
+  h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.15; letter-spacing: -.03em; margin: 0 0 14px; font-weight: 500; }
+  p { margin: 0 0 10px; color: rgba(247,245,240,.66); font-size: 14px; line-height: 1.8; }
+  .ar { direction: rtl; margin-top: 22px; padding-top: 18px; border-top: 1px solid rgba(247,245,240,.14); }
+</style>
+</head>
+<body><main>
+  <p class="wordmark" dir="ltr">Sanad<span>.</span></p>
+  <span class="eyebrow">Creative Intelligence Studio</span>
+  ${body}
+</main></body>
+</html>`;
+}
+
+const startingPage = () => shell("Sanad is getting ready", `<h1>Sanad is getting ready.</h1>
+  <p>This page reloads itself in a couple of seconds.</p>
+  <div class="ar" lang="ar"><h1>بنجهّز الموقع.</h1><p>الصفحة هتعيد التحميل لوحدها بعد ثانيتين.</p></div>`);
+
+const failedPage = () => shell("The site could not start", `<h1>The site could not start.</h1>
+  <p>Something went wrong while starting. Please try again in a moment.</p>
+  <div class="ar" lang="ar"><h1>الموقع مقدرش يبدأ.</h1><p>حصلت مشكلة وقت التشغيل. جرّب تاني بعد شوية.</p></div>`);
+
 export function createStartupGate(port: number) {
   let app: RequestListener | undefined;
   let failure: string | undefined;
@@ -17,12 +56,23 @@ export function createStartupGate(port: number) {
       app(req, res);
       return;
     }
+    // A browser opening the site gets a page that reloads itself; the cron job and anything else
+    // calling the API still gets JSON, which is what they parse.
+    if (isApiPath(req.url ?? "/")) {
+      res.writeHead(503, {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "retry-after": "5",
+      });
+      res.end(JSON.stringify(failure ? { error: "startup_failed" } : { status: "starting" }));
+      return;
+    }
     res.writeHead(503, {
-      "content-type": "application/json; charset=utf-8",
+      "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
-      "retry-after": "5",
+      "retry-after": failure ? "30" : "2",
     });
-    res.end(JSON.stringify(failure ? { error: "startup_failed" } : { status: "starting" }));
+    res.end(failure ? failedPage() : startingPage());
   });
 
   return {

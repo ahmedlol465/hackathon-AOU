@@ -1,4 +1,7 @@
 import { Auth, TokenPage } from "../features/auth";
+import { Landing } from "../features/landing";
+import { entryView, goToPath, usePathname } from "./router";
+import { useDocumentMeta } from "./meta";
 import { BusinessList } from "../features/business";
 import { AppShell } from "./AppShell";
 import { WorkspaceRouter } from "./WorkspaceRouter";
@@ -12,9 +15,15 @@ function mailedLink(): "reset" | "verify" | null {
 
 export function App() {
   const workspace = useWorkspace();
+  const pathname = usePathname();
+  useDocumentMeta(entryView(pathname), pathname);
   const link = mailedLink();
   if (link) return <TokenPage kind={link} />;
-  if (!workspace.authed) return <Auth onDone={workspace.signIn} />;
+  // Without a session the address decides: the root is the public front page, /login is the
+  // sign-in screen, and a workspace link still lands on the sign-in screen.
+  if (!workspace.authed) return entryView(pathname) === "landing"
+    ? <Landing onStart={() => goToPath("/login")} />
+    : <Auth onDone={workspace.signIn} />;
   const { businesses, businessError, current, page, user, d, refresh, go, signOut } = workspace;
   return <AppShell businesses={businesses} current={current} page={page} user={user} posts={d.posts}
     review={d.posts.filter((p) => p.status === "draft_ready").length} onNavigate={go} onPickBusiness={workspace.pickBusiness}

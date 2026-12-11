@@ -89,7 +89,7 @@ describe("interview", () => {
     expect(r.status).toBe(200);
     expect(r.body.done).toBe(true);
     expect(r.body.source).toBe("scripted");
-    expect(r.body.profile.valueProps.join(" ")).toContain("specialty coffee and pastry");
+    expect(r.body.profile.summary).toContain("specialty coffee and pastry");
     expect((await request(ctx.app).get(`/businesses/${ctx.biz.id}/profile`).set(a)).body.audience).toBeTruthy();
     expect((await request(ctx.app).get(`/businesses/${ctx.biz.id}/graph`).set(a)).status).toBe(200);
   });
@@ -103,14 +103,14 @@ describe("interview", () => {
     expect(r.body.question).toBe(SCRIPTED_QUESTIONS[0]);
   });
 
-  it("hands the model the planned questions so the first one is not asked twice", async () => {
+  it("asks the model to adapt to all answers rather than follow a fixed question list", async () => {
     const seen: string[] = [];
     let n = 0;
     const p = new MockProvider((m) => { seen.push(m[0]!.content); return isProfileCall(m) ? profileJson : `question ${++n}`; });
     const { app, t1, biz } = await setup(p);
     await request(app).post(`/businesses/${biz.id}/interview`).set({ authorization: `Bearer ${t1}` });
-    expect(seen[0]).toContain("planned question order");
-    expect(seen[0]).toContain(SCRIPTED_QUESTIONS[0]);
+    expect(seen[0]).toContain("Read ALL answers");
+    expect(seen[0]).toContain("do not repeat an answered question");
   });
 });
 

@@ -18,14 +18,14 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
       try {
         return await withBusiness(businessId, () => aiOperation(async () => {
           const out = await interview.invoke({ business, transcript: [], nextQuestion: null, profile: null });
-          const session = await repository.createSession(businessId, [{ role: "assistant", content: out.nextQuestion! }]);
+          const session = await repository.createSession(businessId, [{ role: "assistant", content: out.nextQuestion!, source: "model" }]);
           return { sessionId: session.id, question: out.nextQuestion!, source: "model" as const };
         }));
       } catch {
         // The model is unavailable or out of quota: the scripted interview takes over, so the
         // owner is never stuck on a question that will not arrive.
         const question = scriptedQuestions(businessLanguage(business))[0];
-        const session = await repository.createSession(businessId, [{ role: "assistant", content: question }]);
+        const session = await repository.createSession(businessId, [{ role: "assistant", content: question, source: "scripted" }]);
         return { sessionId: session.id, question, source: "scripted" as const };
       }
     },
@@ -37,6 +37,7 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
       const interview = buildInterviewGraph(withOutputLanguage(llm, businessLanguage(business)));
       const transcript = [...session.transcript, { role: "user" as const, content: answer }];
       try {
+        if (session.transcript.at(-1)?.source === "scripted") throw new Error("Continue the saved guided interview");
         return await aiOperation(async () => {
           const out = await interview.invoke({ business, transcript, nextQuestion: null, profile: null });
           if (out.profile) {
@@ -45,7 +46,7 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
             await repository.saveSession(sessionId, transcript, "done");
             return { done: true as const, profile: out.profile, source: "model" as const };
           }
-          transcript.push({ role: "assistant", content: out.nextQuestion! });
+          transcript.push({ role: "assistant", content: out.nextQuestion!, source: "model" });
           await repository.saveSession(sessionId, transcript, "active");
           return { done: false as const, question: out.nextQuestion, source: "model" as const };
         });
@@ -53,7 +54,7 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
         // Same fallback as above, and the profile is built from what the owner actually said.
         const question = nextScriptedQuestion(transcript, businessLanguage(business));
         if (question) {
-          transcript.push({ role: "assistant", content: question });
+          transcript.push({ role: "assistant", content: question, source: "scripted" });
           await repository.saveSession(sessionId, transcript, "active");
           return { done: false as const, question, source: "scripted" as const };
         }

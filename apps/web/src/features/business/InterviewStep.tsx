@@ -6,6 +6,7 @@ import { brandProfile, type Business, type BrandProfile, type ChatTurn } from "@
 import { useAction } from "../../shared/hooks/useAction";
 import { Icon } from "../../shared/ui";
 import { AiText } from "../../shared/ui/AiText";
+import { VoiceAnswer } from "./VoiceAnswer";
 
 /** How long the "saving your answers" state stays up, so the finish is seen and not just a jump. */
 const FINISH_MS = 1600;
@@ -161,6 +162,7 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={tx("Type your answer")} aria-label={tx("Your answer")} disabled={busy} />
         <button disabled={busy || !text.trim()}>{tx("Send")}</button>
       </form>
+      <VoiceAnswer disabled={busy} language={business.intake?.language ?? "en"} onTranscript={value => setText(previous => `${previous}${previous ? " " : ""}${value}`.slice(0, 2000))} />
       {error && <p role="alert" className="error">{error}</p>}
     </div>
   );

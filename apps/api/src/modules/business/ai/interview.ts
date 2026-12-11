@@ -2,8 +2,13 @@ import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { brandProfile, type Business, type BrandProfile, type ChatTurn } from "@aou/shared";
 import type { LLMProvider } from "../../../providers/llm.js";
 import { completeJson } from "../../../providers/structured-output.js";
+import { extractJson } from "../../../lib/parse-json.js";
+import { z } from "zod";
+import { ADAPTIVE_INTERVIEW } from "../../intelligence/prompts.js";
 
 export const MAX_QUESTIONS = 6;
+export const MIN_ADAPTIVE_ANSWERS = 3;
+export const MAX_ADAPTIVE_ANSWERS = 10;
 
 /**
  * The interview that runs when the model cannot answer: an outage, an exhausted quota,
@@ -39,6 +44,7 @@ const State = Annotation.Root({
   transcript: Annotation<ChatTurn[]>(),
   nextQuestion: Annotation<string | null>(),
   profile: Annotation<BrandProfile | null>(),
+  finished: Annotation<boolean>({ reducer: (_, value) => value, default: () => false }),
 });
 
 /** The sign-up form, as text the model can use, so the interview does not re-ask what is known. */
@@ -66,8 +72,7 @@ const sys = (b: Business) => {
   return `You interview the owner of "${b.name}" (${b.industry}) to build a brand profile. ` +
     `Ask ONE short question at a time. Cover: what they sell, audience, tone of voice, what makes them different, competitors, goals, colors.` +
     (known ? `\nThe owner already filled in this form. Do NOT ask about anything it answers; ask for what is missing or for more depth:\n${known}` : "") +
-    `\nThis is the planned question order. The first question is already decided, so continue from it: build on the answers you have, ` +
-    `and never ask again anything this plan or the transcript already covers.\n${plannedQuestions()}`;
+    `\n${ADAPTIVE_INTERVIEW}`;
 };
 
 /** The next scripted question, or null when the plan is finished. */
@@ -86,7 +91,13 @@ const words = (text: string) => text.split(/[,،;\n]+/).map((part) => part.trim(
  */
 export function profileFromAnswers(b: Business, transcript: ChatTurn[], language?: string): BrandProfile {
   const answers = transcript.filter((t) => t.role === "user").map((t) => t.content.trim()).filter(Boolean);
-  const at = (index: number) => answers[index] ?? "";
+  const paired = new Map<number, string>();
+  for (let i = 1; i < transcript.length; i++) {
+    if (transcript[i]?.role !== "user" || transcript[i - 1]?.role !== "assistant") continue;
+    const index = [...SCRIPTED_QUESTIONS].findIndex((question, n) => question === transcript[i - 1]!.content || SCRIPTED_QUESTIONS_AR[n] === transcript[i - 1]!.content);
+    if (index >= 0) paired.set(index, transcript[i]!.content);
+  }
+  const at = (index: number) => paired.get(index) ?? "";
   const list = (index: number, fallback: string[]) => {
     const items = words(at(index));
     return items.length ? items : fallback;
@@ -118,7 +129,20 @@ export function buildInterviewGraph(llm: LLMProvider) {
       const history = s.transcript.map((t) => ({ role: t.role, content: t.content }));
       const q = await llm.complete([{ role: "system", content: sys(s.business) }, ...history,
         { role: "user", content: s.transcript.length ? "(Ask the next question.)" : "(Ask the first question.)" }]);
-      return { nextQuestion: q.trim() };
+      let decision: { done: boolean; question: string; reason: string };
+      try { decision = z.object({ done: z.boolean(), question: z.string().max(1000), reason: z.string().min(1).max(1000) }).parse(extractJson(q)); }
+      catch {
+        // Older/smaller providers may return a plain question. Preserve this representation,
+        // but never accept malformed JSON as a question or pretend it decided to finish.
+        if (q.trim().startsWith("[") || q.trim().startsWith("{") || !q.trim() || q.length > 1000) throw new Error("Invalid interview decision");
+        decision = { done: userTurns(s.transcript) >= MAX_QUESTIONS, question: q.trim(), reason: "Plain-question compatibility mode" };
+      }
+      if (decision.done && userTurns(s.transcript) >= MIN_ADAPTIVE_ANSWERS) return { finished: true, nextQuestion: null };
+      const normalize = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+      const duplicate = !decision.question.trim() || s.transcript.some(turn => turn.role === "assistant" && normalize(turn.content) === normalize(decision.question));
+      const next = duplicate ? nextScriptedQuestion(s.transcript, s.business.intake?.language) : decision.question.trim();
+      if (!next) return { finished: true, nextQuestion: null };
+      return { nextQuestion: next, finished: false };
     })
     .addNode("buildProfile", async (s) => {
       const convo = s.transcript.map((t) => `${t.role}: ${t.content}`).join("\n");
@@ -128,8 +152,8 @@ export function buildInterviewGraph(llm: LLMProvider) {
       ];
       return { profile: await completeJson(llm, prompt, brandProfile) };
     })
-    .addConditionalEdges(START, (s) => (userTurns(s.transcript) >= MAX_QUESTIONS ? "buildProfile" : "ask"))
-    .addEdge("ask", END)
+    .addConditionalEdges(START, (s) => (userTurns(s.transcript) >= MAX_ADAPTIVE_ANSWERS ? "buildProfile" : "ask"))
+    .addConditionalEdges("ask", (s) => s.finished ? "buildProfile" : END)
     .addEdge("buildProfile", END)
     .compile();
 }

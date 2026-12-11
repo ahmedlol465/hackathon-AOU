@@ -6,6 +6,8 @@ import { addDays, generateCalendar, generateStrategy } from "./ai/generate.js";
 import type { LLMProvider } from "../../providers/llm.js";
 import { businessLanguage, withOutputLanguage } from "../../providers/language.js";
 import type { PlanningRepository } from "./planning.repository.js";
+import type { EvidenceCollector } from "../posts/ai/generation/evidence.js";
+import { researchBrand } from "../intelligence/research.js";
 
 const validateDate = (date: string) => { try { addDays(date, 0); } catch { throw new AppError(400, "invalid_input"); } };
 /**
@@ -21,7 +23,7 @@ async function resultEvidence(repository: PlanningRepository, businessId: string
   }).join("\n");
 }
 
-export function createPlanningService(repository: PlanningRepository, llm: LLMProvider) {
+export function createPlanningService(repository: PlanningRepository, llm: LLMProvider, collector?: EvidenceCollector) {
   return {
     async makeStrategy(ownerId: string, businessId: string) {
       const business = await ownedBusiness(repository, ownerId, businessId);
@@ -29,7 +31,9 @@ export function createPlanningService(repository: PlanningRepository, llm: LLMPr
       if (!profile) throw new AppError(409, "interview_required");
       if ((await repository.getStrategy(businessId))?.status === "approved") throw new AppError(409, "strategy_approved");
       return withBusiness(businessId, () => aiOperation(async () => {
-        const strategy = await generateStrategy(withOutputLanguage(llm, businessLanguage(business)), business, profile);
+        const model = withOutputLanguage(llm, businessLanguage(business));
+        const research = await researchBrand(model, business, profile, collector);
+        const strategy = { ...await generateStrategy(model, business, profile, research), research };
         await repository.saveStrategy(businessId, strategy, "draft");
         return { strategy, status: "draft" };
       }));
@@ -46,7 +50,7 @@ export function createPlanningService(repository: PlanningRepository, llm: LLMPr
       const current = await repository.getStrategy(businessId);
       if (!current) throw new AppError(404, "no_strategy");
       if (current.status === "approved") throw new AppError(409, "strategy_approved");
-      await repository.saveStrategy(businessId, strategy, "draft");
+      await repository.saveStrategy(businessId, { ...strategy, research: current.strategy.research }, "draft");
       return { strategy, status: "draft" as const };
     },
     async approveStrategy(ownerId: string, businessId: string) {
@@ -63,7 +67,17 @@ export function createPlanningService(repository: PlanningRepository, llm: LLMPr
       if (strategy?.status !== "approved") throw new AppError(409, "strategy_not_approved");
       if ((await repository.listCalendar(businessId)).some((e) => e.status === "approved")) throw new AppError(409, "calendar_approved");
       const results = await resultEvidence(repository, businessId);
-      return withBusiness(businessId, () => aiOperation(async () => repository.replaceCalendar(businessId, await generateCalendar(withOutputLanguage(llm, businessLanguage(business)), business, strategy.strategy, options.startDate, options.weeks, results))));
+      const profile = strategy.strategy.research ? null : await repository.getProfile(businessId);
+      if (!strategy.strategy.research && !profile) throw new AppError(409, "interview_required");
+      return withBusiness(businessId, () => aiOperation(async () => {
+        const model = withOutputLanguage(llm, businessLanguage(business));
+        let researched = strategy.strategy;
+        if (!researched.research) {
+          researched = { ...researched, research: await researchBrand(model, business, profile!, collector) };
+          await repository.saveStrategy(businessId, researched, "approved");
+        }
+        return repository.replaceCalendar(businessId, await generateCalendar(model, business, researched, options.startDate, options.weeks, results));
+      }));
     },
     async calendar(ownerId: string, businessId: string) {
       await ownedBusiness(repository, ownerId, businessId);

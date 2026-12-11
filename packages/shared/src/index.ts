@@ -1,6 +1,7 @@
 export * from "./auth.js";
 export * from "./business.js";
 export * from "./planning.js";
+export * from "./intelligence.js";
 export * from "./posts.js";
 export * from "./post-policy.js";
 export * from "./media.js";

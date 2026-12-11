@@ -10,6 +10,7 @@ import { t } from "../../shared/i18n";
 import { CalendarCard, nextMonday } from "./CalendarGrid";
 import { StrategyEditor } from "./StrategyEditor";
 import { DayDrawer } from "./DayDrawer";
+import { ResearchReport } from "./ResearchReport";
 
 const mondayOf = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -150,6 +151,7 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
         </div>
       </div>
       {error && <p role="alert" className="error">{error}</p>}
+      {st.research && <ResearchReport report={st.research} />}
       <div className="plan-grid">
         <div className="plan-cal">
           {entries.length > 0 && <PaceStrip entries={entries} posts={d.posts} base={st.postsPerWeek} />}

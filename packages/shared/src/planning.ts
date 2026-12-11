@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { researchReport } from "./intelligence.js";
 
 export const strategy = z.object({
+  research: researchReport.optional(),
   positioning: z.string(),
   pillars: z.array(z.object({ name: z.string(), description: z.string() })).min(1).max(6),
   channels: z.array(z.string()).min(1).max(5),

@@ -152,6 +152,12 @@ export class MemoryStore implements Store {
     current.count += 1;
     return { ...current };
   }
+  async peekRateLimit(key: string, now: string) {
+    const current = this.rateLimits.get(key);
+    if (!current || Date.parse(current.resetAt) <= Date.parse(now)) return null;
+    return { ...current };
+  }
+  async resetRateLimit(key: string) { this.rateLimits.delete(key); }
   async markEmailVerified(userId: string, at: string) { this.emailVerified.set(userId, at); }
   async getEmailVerifiedAt(userId: string) { return this.emailVerified.get(userId) ?? null; }
   async createBusiness(ownerId: string, input: BusinessInput) {

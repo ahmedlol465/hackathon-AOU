@@ -4,6 +4,7 @@ import { AppError } from "../../core/errors.js";
 import { hashPassword, verifyPassword } from "../../lib/password.js";
 import type { Mailer } from "../../lib/mailer.js";
 import type { AuthRepository } from "./auth.repository.js";
+import type { LoginGuard } from "./login-guard.js";
 
 /** A reset link works once, for an hour. A verification link lasts a day. */
 export const RESET_TTL_MS = 60 * 60_000;
@@ -15,9 +16,15 @@ const hashToken = (raw: string) => createHash("sha256").update(raw).digest("hex"
 export function createAuthService(
   repository: AuthRepository,
   sign: (id: string) => string,
-  options: { mailer: Mailer; webBaseUrl?: string },
+  options: { mailer: Mailer; webBaseUrl?: string; guard?: LoginGuard; verify?: typeof verifyPassword },
 ) {
   const base = (options.webBaseUrl ?? DEFAULT_WEB_BASE_URL).replace(/\/+$/, "");
+  const verify = options.verify ?? verifyPassword;
+  // A throwaway hash to check a password against when the address has no account. Without it a
+  // sign-in for an unknown address returns in a millisecond while a known one pays for the key
+  // derivation, and that difference tells anyone which addresses are registered.
+  let decoy: Promise<string> | undefined;
+  const decoyHash = () => decoy ??= hashPassword(randomBytes(16).toString("hex"));
   const result = (user: { id: string; name: string; email: string }) => ({ token: sign(user.id), user: { id: user.id, name: user.name, email: user.email } });
 
   /** Issues a fresh one-time token, invalidating any earlier one of the same kind. */
@@ -59,9 +66,19 @@ export function createAuthService(
       await trySend(async () => sendVerification(user.email, await issue(user.id, "verify")));
       return result(user);
     },
-    async login(data: LoginInput) {
+    async login(data: LoginInput, context: { ip?: string } = {}) {
+      // Checked before the password is read: an account that is waiting costs the attacker a
+      // query, not a guess.
+      await options.guard?.check(data.email, context.ip);
       const user = await repository.findUserByEmail(data.email);
-      if (!user || !await verifyPassword(data.password, user.passwordHash)) throw new AppError(401, "invalid_credentials");
+      const matches = await (user
+        ? verify(data.password, user.passwordHash)
+        : decoyHash().then((hash) => verify(data.password, hash)).then(() => false));
+      if (!user || !matches) {
+        await options.guard?.recordFailure(data.email, context.ip);
+        throw new AppError(401, "invalid_credentials");
+      }
+      await options.guard?.clear(data.email, context.ip);
       return result(user);
     },
     /** Always the same answer: the caller learns nothing about which addresses have accounts. */

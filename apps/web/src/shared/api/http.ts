@@ -41,6 +41,26 @@ export function generationErrorMessage(error: string | null) {
   return translate("We could not complete this attempt. Your progress is saved; please try again.");
 }
 
+/**
+ * Reads the app asks for again as soon as you move between screens.
+ *
+ * Only the shape of the address decides, and only for a GET with no abort signal: a screen that
+ * polls (generation progress, the post list while a draft is being written) is never listed here,
+ * so it keeps seeing the server every time. A mutation anywhere drops what is held, and a rejected
+ * token drops it too, because the answers belonged to that session.
+ */
+const REUSABLE: RegExp[] = [
+  /^\/auth\/me$/,
+  /^\/businesses$/,
+  /^\/businesses\/[^/]+\/(profile|graph|strategy|calendar|insights|integrations)$/,
+];
+const REUSE_MS = 15_000;
+const held = new Map<string, { at: number; value: unknown }>();
+const inFlight = new Map<string, Promise<unknown>>();
+
+/** Forget what the app is holding; the next read asks the server again. */
+export function forgetHeld() { held.clear(); inFlight.clear(); }
+
 export async function raw(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   const token = getToken();
   const res = await fetch(`/api${path}`, {
@@ -50,9 +70,30 @@ export async function raw(method: string, path: string, body?: unknown, signal?:
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
   if (!res.ok) {
+    if (res.status === 401) forgetHeld();
     const j = (await res.json().catch(() => ({}))) as { error?: string };
     throw new ApiError(res.status, j.error ?? "error");
   }
+  // A write changes what this person reads next, so nothing held for them can be served again.
+  if (method !== "GET") forgetHeld();
   return res;
 }
-export const json = async <T,>(method: string, path: string, body?: unknown, signal?: AbortSignal) => (await raw(method, path, body, signal)).json() as Promise<T>;
+export async function json<T,>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const reusable = method === "GET" && !signal && body === undefined && REUSABLE.some((pattern) => pattern.test(path));
+  if (reusable) {
+    const hit = held.get(path);
+    if (hit && Date.now() - hit.at < REUSE_MS) return hit.value as T;
+    const running = inFlight.get(path);
+    if (running) return running as Promise<T>;
+  }
+  const pending = raw(method, path, body, signal).then((res) => res.json() as Promise<T>);
+  if (!reusable) return pending;
+  inFlight.set(path, pending);
+  try {
+    const value = await pending;
+    held.set(path, { at: Date.now(), value });
+    return value;
+  } finally {
+    inFlight.delete(path);
+  }
+}

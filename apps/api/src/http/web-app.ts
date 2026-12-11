@@ -14,7 +14,14 @@ export function createWebApp(api: Express, webDirectory: string) {
   app.use(["/api", "/internal"], (_req, res) => void res.status(404).json({ error: "not_found" }));
   app.use(express.static(webDirectory, {
     index: false,
-    setHeaders: (res, filePath) => { if (filePath.endsWith(".html")) res.setHeader("Cache-Control", "no-store"); },
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith(".html")) return void res.setHeader("Cache-Control", "no-store");
+      // The build writes a content hash into the name of every asset it emits, so the bytes at one
+      // of those names never change and a browser or the host's cache can keep them.
+      if (/[\\/]assets[\\/]/.test(filePath)) return void res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      // Anything copied in unchanged (icons, manifest) may be replaced under the same name.
+      res.setHeader("Cache-Control", "public, max-age=3600");
+    },
   }));
   app.get("*", (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store"); // the shell names the current build's hashed assets

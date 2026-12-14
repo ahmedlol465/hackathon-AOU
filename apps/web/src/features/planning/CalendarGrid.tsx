@@ -3,9 +3,10 @@ import type { CalendarEntry } from "@aou/shared";
 import { Icon } from "../../shared/ui";
 import { locale, t } from "../../shared/i18n";
 
+/** The plan starts on the next Monday, and today when today is Monday: a week's wait is a bug, not a pause. */
 export function nextMonday(from = new Date()): string {
   const d = new Date(Date.UTC(from.getFullYear(), from.getMonth(), from.getDate()));
-  d.setUTCDate(d.getUTCDate() + (((8 - d.getUTCDay()) % 7) || 7));
+  d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7));
   return d.toISOString().slice(0, 10);
 }
 

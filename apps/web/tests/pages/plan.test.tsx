@@ -141,7 +141,7 @@ describe("calendar views", () => {
   });
 
   it("computes the next Monday from any day", () => {
-    expect(nextMonday(new Date(2026, 11, 7))).toBe("2026-12-14");  // a Monday rolls to the next one
+    expect(nextMonday(new Date(2026, 11, 7))).toBe("2026-12-07");  // a Monday starts today, not a week later
     expect(nextMonday(new Date(2026, 11, 9))).toBe("2026-12-14");  // Wednesday
     expect(nextMonday(new Date(2026, 11, 13))).toBe("2026-12-14"); // Sunday
     expect(nextMonday(new Date(2026, 11, 31))).toBe("2027-01-04"); // across the year

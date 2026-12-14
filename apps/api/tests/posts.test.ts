@@ -10,6 +10,7 @@ import { postReply, testPersonas } from "./support/post-replies.js";
 import { recoverGenerations } from "../src/modules/posts/ai/generation/recovery.js";
 import { ATTEMPTS_ERROR, LEASE_MS, MAX_GENERATION_ATTEMPTS, STALLED_ERROR, STALLED_MS } from "../src/modules/posts/ai/generation/repository.js";
 import type { EvidenceCollector } from "../src/modules/posts/ai/generation/evidence.js";
+import { unsupportedNumbers } from "../src/modules/posts/ai/generation/numbers.js";
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
 const strat = { positioning: "p", pillars: [{ name: "Tips", description: "d" }], channels: ["instagram", "facebook"], postsPerWeek: 3, kpis: ["reach"] };
@@ -109,14 +110,14 @@ describe("post generation", () => {
     expect(valid.body).toMatchObject({ request: "New coffee menu", publishAt });
   });
   it("keeps the hook in the body and the label off it when the model writes the same line twice", async () => {
-    const duplicated = { ...content, headline: "٢ الفجر ولسه صاحي بتذاكر؟", body: "٢ الفجر ولسه صاحي بتذاكر؟\nإحنا فاتحين لحد ٣ الفجر.\nعدّي علينا الليلة وخد طبقك." };
+    const duplicated = { ...content, headline: "الفجر ولسه صاحي بتذاكر؟", body: "الفجر ولسه صاحي بتذاكر؟\nإحنا فاتحين لحد آخر الليل.\nعدّي علينا الليلة وخد طبقك." };
     const s = await setup((m) => (m[0]!.content.startsWith("You are a combination editor")
       ? JSON.stringify({ content: duplicated, rationale: "Kept the brief" }) : good(m)));
     const r = await s.create();
     await s.queue.drain();
     const post = (await s.store.getPost(r.body.id))!;
     // The hook stays the first line of the post; the card label becomes the brief.
-    expect(post.content!.body.split("\n")[0]).toBe("٢ الفجر ولسه صاحي بتذاكر؟");
+    expect(post.content!.body.split("\n")[0]).toBe("الفجر ولسه صاحي بتذاكر؟");
     expect(post.content!.headline).toBe("announce winter menu");
     const [run] = await s.store.listGenerations(post.id);
     expect(run!.drafts[0]!.content.headline).toBe("announce winter menu");
@@ -257,6 +258,37 @@ describe("post generation", () => {
     const [run] = await s.store.listGenerations(r.body.id);
     expect(run!.rounds.every((r) => r.reviews.every((x) => x.status === "incomplete" && x.approve === null))).toBe(true);
     expect(run!.drafts).toHaveLength(4);
+  });
+
+  it("counts a number the owner never gave as unsupported, in any digit script", () => {
+    const facts = "Delivers within 1 hour. Serves 20 tables.";
+    expect(unsupportedNumbers({ headline: "٢ ساعات فقط", body: "20 table" }, facts)).toEqual(["٢"]);
+    expect(unsupportedNumbers({ headline: "1 hour", body: "20 tables" }, facts)).toEqual([]);
+    expect(unsupportedNumbers({ headline: "2.0 hours", body: "x" }, "2 hours")).toEqual([]);
+  });
+
+  it("rewrites a post that states a number the business facts never mention", async () => {
+    const invented = { headline: "Delivery in 47 minutes", body: "Order now", hashtags: ["#a"], imagePrompt: "a cup" };
+    const s = await setup((m) => {
+      if (m[0]!.content.startsWith("You are the fact checker")) return JSON.stringify({ headline: "Delivery, fast", body: "Order now", hashtags: ["#a"], imagePrompt: "a cup" });
+      return postReply(m, m[0]!.content.startsWith("You are a combination editor") || m[0]!.content.startsWith("You are the writer") ? invented : content);
+    });
+    const r = await s.create(); await s.queue.drain();
+    const post = (await s.store.getPost(r.body.id))!;
+    expect(post.status).toBe("draft_ready");
+    expect(post.content!.body).not.toContain("47");
+    const check = s.llm.calls.find((c) => c[0]!.content.startsWith("You are the fact checker"));
+    expect(check![0]!.content).toContain("47");
+  });
+
+  it("fails the run rather than ship a number the business facts do not support", async () => {
+    const invented = { headline: "Delivery in 47 minutes", body: "Order now", hashtags: ["#a"], imagePrompt: "a cup" };
+    const s = await setup((m) => m[0]!.content.startsWith("You are the fact checker") ? JSON.stringify(invented) : postReply(m, m[0]!.content.startsWith("You are a combination editor") || m[0]!.content.startsWith("You are the writer") ? invented : content));
+    const r = await s.create();
+    await expect(s.queue.drain()).rejects.toThrow("not in the business facts");
+    const post = (await s.store.getPost(r.body.id))!;
+    expect(post.status).toBe("failed");
+    expect(post.error).toContain("47");
   });
 
   it("throws out an objection that quotes no line, and top marks handed out with nothing to fix", async () => {

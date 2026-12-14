@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { postAllows, type Business, type BrandProfile, type GenerationRun, type Strategy } from "@aou/shared";
+import { postAllows, postContent, type Business, type BrandProfile, type GenerationRun, type Strategy } from "@aou/shared";
 import type { EmbeddingProvider } from "../../../providers/embeddings.js";
 import type { LLMProvider } from "../../../providers/llm.js";
 import { businessLanguage, withOutputLanguage } from "../../../providers/language.js";
@@ -8,6 +8,8 @@ import { buildPostGraph } from "./generation/graph.js";
 import { withBusiness } from "../../../lib/usage-context.js";
 import type { GenerationRepository, PostPatch } from "./generation/repository.js";
 import type { EvidenceCollector } from "./generation/evidence.js";
+import { unsupportedNumbers } from "./generation/numbers.js";
+import { completeJson } from "../../../providers/structured-output.js";
 export { buildPostGraph } from "./generation/graph.js";
 
 export function brandContext(b: Business, p: BrandProfile, s: Strategy) {
@@ -45,10 +47,13 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
       const b = await store.getBusiness(post.businessId);
       if (!b) throw new Error("missing business context");
       const language = run.language ?? businessLanguage(b);
+      /** The owner's own words, the only source a number in a post may come from. */
+      let facts = "";
       const graph = buildPostGraph(withOutputLanguage(llm, language), save, async (r) => {
         const p = await store.getProfile(post.businessId);
         const st = await store.getStrategy(post.businessId);
         if (!b || !p || !st) throw new Error("missing business context");
+        facts = [b.name, b.industry, b.description ?? "", ...Object.values(b.intake ?? {}), JSON.stringify(p), JSON.stringify(st.strategy)].join("\n");
         let context = brandContext(b, p, st.strategy);
         const top = await store.topPosts(post.businessId, 5);
         if (top.length) {
@@ -67,6 +72,18 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
         return { ...r, language, context, country: b.country ?? "unknown", request: post.request, channel: post.channel ?? st.strategy.channels[0]!, next: "evidence" as const };
       }, collector);
       const out = (await withBusiness(post.businessId, () => graph.invoke({ run: run! }, { recursionLimit: 40 }))).run!;
+      const last = out.drafts.at(-1)!;
+      // A number the owner never gave is a claim about their business, so it cannot ship: one repair, then stop.
+      const invented = unsupportedNumbers(last.content, facts);
+      if (invented.length) {
+        const fixed = await completeJson(withOutputLanguage(llm, language), [
+          { role: "system", content: `You are the fact checker for one business. The post below states numbers the owner's own facts never mention: ${invented.join(", ")}. Rewrite the post so it makes the same point without those numbers, or using only numbers the facts support. Do not invent a replacement number and do not add a new claim. Keep the headline, the hook and the single call to action. Return ONLY JSON: headline, body, hashtags (string[]), imagePrompt.\nOwner's facts:\n${facts}` },
+          { role: "user", content: JSON.stringify({ headline: last.content.headline, body: last.content.body, hashtags: last.content.hashtags, unsupported: invented }) },
+        ], postContent);
+        const left = unsupportedNumbers(fixed, facts);
+        if (left.length) throw new Error(`A number in this post is not in the business facts: ${left.join(", ")}. Add the fact to the business profile, or retry the post.`);
+        last.content = fixed;
+      }
       const content = out.drafts.at(-1)!.content;
       const first = out.drafts[0]!.content;
       // The owner's switch decides: leave the draft in review, or approve it so the publisher sends it.

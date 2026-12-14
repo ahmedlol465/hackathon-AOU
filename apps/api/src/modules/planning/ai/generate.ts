@@ -5,7 +5,8 @@ import type { LLMProvider } from "../../../providers/llm.js";
 
 export async function generateStrategy(llm: LLMProvider, b: Business, p: BrandProfile): Promise<Strategy> {
   const parsed = await completeJson(llm, [
-    { role: "system", content: `You are a marketing strategist. Return ONLY JSON with keys: positioning (string), pillars ([{name, description}], max 6), channels (string[], max 5, from: ${KNOWN_CHANNELS.join(", ")}), postsPerWeek (integer 1-14), kpis (string[]).` },
+    { role: "system", content: `You are a marketing strategist. Return ONLY JSON with keys: positioning (string), pillars ([{name, description}], max 6), channels (string[], max 5, from: ${KNOWN_CHANNELS.join(", ")}), postsPerWeek (integer 1-14), cadenceReason (one sentence), kpis (string[]).
+There is no default number of posts a week. Decide it for this business from what it sells, where it sells it, how often its customers buy, how much it has to say, and who is there to answer comments; then say why in cadenceReason. A neighbourhood food place and a B2B software shop must not land on the same number.` },
     { role: "user", content: `Business: ${b.name} (${b.industry})\nCountry: ${b.country ?? "unknown"}\nDescription: ${b.description ?? "Not provided"}\nBrand profile: ${JSON.stringify(p)}` },
   ], strategySchema);
   // LLMs return free-form channel names; normalize to canonical ids, dedupe, never trust unknowns.

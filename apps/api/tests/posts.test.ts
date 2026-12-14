@@ -108,6 +108,31 @@ describe("post generation", () => {
     expect(valid.status).toBe(202);
     expect(valid.body).toMatchObject({ request: "New coffee menu", publishAt });
   });
+  it("keeps the hook in the body and the label off it when the model writes the same line twice", async () => {
+    const duplicated = { ...content, headline: "٢ الفجر ولسه صاحي بتذاكر؟", body: "٢ الفجر ولسه صاحي بتذاكر؟\nإحنا فاتحين لحد ٣ الفجر.\nعدّي علينا الليلة وخد طبقك." };
+    const s = await setup((m) => (m[0]!.content.startsWith("You are a combination editor")
+      ? JSON.stringify({ content: duplicated, rationale: "Kept the brief" }) : good(m)));
+    const r = await s.create();
+    await s.queue.drain();
+    const post = (await s.store.getPost(r.body.id))!;
+    // The hook stays the first line of the post; the card label becomes the brief.
+    expect(post.content!.body.split("\n")[0]).toBe("٢ الفجر ولسه صاحي بتذاكر؟");
+    expect(post.content!.headline).toBe("announce winter menu");
+    const [run] = await s.store.listGenerations(post.id);
+    expect(run!.drafts[0]!.content.headline).toBe("announce winter menu");
+  });
+
+  it("tells the writer the approved rules: hook first, one call to action, a length cap", async () => {
+    const s = await setup();
+    const r = await s.create();
+    await s.queue.drain();
+    const creative = s.llm.calls.find((c) => c[0]!.content.startsWith("You are a copywriter"))!;
+    for (const rule of ["first line is the whole ad", "Exactly one call to action", "at most 6 lines on Facebook", "Proof beats claims"]) {
+      expect(creative[0]!.content).toContain(rule);
+    }
+    expect((await s.store.getPost(r.body.id))!.status).toBe("draft_ready");
+  });
+
   it("normalizes a model's single assumption into a list and preserves all three review rounds", async () => {
     const s = await setup((messages) => messages[0]!.content.startsWith("You are an audience strategist")
       ? JSON.stringify(testPersonas.map((persona) => ({ ...persona, assumptions: persona.assumptions[0] }))) : good(messages));

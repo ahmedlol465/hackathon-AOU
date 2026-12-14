@@ -124,6 +124,7 @@ export function Plan({ business, d, refresh, go }: { business: Business; d: BizD
     [t("Key objectives"), st.kpis.join(", ")],
     [t("Target audience"), d.profile.audience],
     [t("Content pillars"), st.pillars.map((p) => p.name).join(", ")],
+    ...(st.cadenceReason ? [[t("Pace"), `${st.postsPerWeek} / ${t("week")} - ${st.cadenceReason}`] as [string, string]] : []),
   ];
 
   const approveCalendar = async () => { if (await run(() => planningApi.approveCalendar(business.id))) { await refresh(); go("studio"); } };

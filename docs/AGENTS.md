@@ -23,7 +23,7 @@ during onboarding; two run in planning.
 
 | # | Code name | Where | Model | Job | Input | Output | Who it is for |
 |---|---|---|---|---|---|---|---|
-| 1 | Interview questioner (`ask`) | `ai/interview.ts:117` | yes | Ask the owner one short question at a time until the brand profile is answerable | Business record (name, industry, description, sign-up intake, country, website) + the transcript so far; the prompt also carries the six-question plan so the model continues it instead of re-asking | One question, plain text | **Universal.** Every business that has no brand profile yet. Its value drops when the sign-up form is already full: the prompt tells the model to ask only what the form did not answer |
+| 1 | Interview questioner (`ask`) | `ai/interview.ts` (`interviewPrompt`, `nextTurn`) | yes | Each turn: choose the weakest of the seven profile fields for this business, then ask one question that fills it, anchored in something the owner said | Business record (name, industry, description, sign-up intake, country, website) + every previous answer | JSON turn `{done, field, anchor, question}`. The anchor is checked against the owner's own words; a question that is not anchored is repaired once, then the scripted question takes that turn. The interview ends when the model says the profile is answerable, with a floor of 2 answers and a cap of 9 | **Universal.** Every business that has no brand profile yet. The number of questions now follows the business: a full sign-up form needs a couple, a one-line description needs more |
 | 2 | Brand profile builder (`buildProfile`) | `ai/interview.ts:123` | yes | Turn the interview into the profile every later stage reads | Business + sign-up facts + full transcript | `BrandProfile` JSON: summary, audience, tone[], valueProps[], competitors[], goals[], colors[] (validated by zod) | **Universal.** Nothing downstream works without it |
 | 3 | Scripted interview (fallback) | `ai/interview.ts:13-30, 87-111` | no | The same six questions, fixed, in Arabic or English, and a profile assembled from the owner's own words when the model is unavailable | Transcript | Question, or `BrandProfile` | **Universal fallback.** Only runs when the model fails, and it never invents a tone or a competitor |
 | 4 | Knowledge graph builder | `knowledge-graph.ts:14` | no | Turn the business and profile into nodes and edges | Business + profile | `BusinessGraph` (products, audience, competitors, goals, tone, values, location) | **Universal.** Deterministic, free, cannot fail |
@@ -64,6 +64,7 @@ The stage names below are the ones the UI shows in the workflow rail
 - **Learning / insights** (`modules/learning`) — arithmetic over the numbers the owner types in. No model, no predictions.
 - **Evaluation CLI** (`modules/evaluation/compare.ts`) — analyses human-pilot ratings offline. No model.
 - **`buildGraph`** (knowledge graph) is frequently called an agent in conversation. It is a pure function.
+- **`scripts/interview-demo.ts`** runs the real interview against three different businesses and prints the question sequences side by side. It needs `LLM_API_KEY` and costs real calls; it is a harness, not part of the app.
 
 ## E. Where the same thing has two names
 
@@ -112,5 +113,7 @@ business context (7), copywriter (11), combination editor (14), persona reviewer
 
 **What the code cannot do yet, and an orchestrator would need:** a per-business switch on any stage,
 a per-stage model choice, a prompt registry instead of literals, a variable number of review rounds
-(today it is exactly three), and a record of why a stage was skipped. All four are additions, not
+(today it is exactly three), and a record of why a stage was skipped. The interview is the one place
+that already adapts: it picks the field to ask about per business and stops when the profile is
+answerable, between 2 and 9 questions. All four are additions, not
 refactors: the graph already reads `run.next`, so conditional edges are the natural seam.

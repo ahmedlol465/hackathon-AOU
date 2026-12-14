@@ -30,7 +30,8 @@ const llm = new MockProvider((m: LlmMessage[]) => {
   if (s.startsWith("You are a copywriter")) return JSON.stringify(post);
   if (s.startsWith("You are an audience strategist") || s.startsWith("You are a persona reviewer") || s.startsWith("You are a combination editor") || s.startsWith("You are a cultural auditor")) return postReply(m, post);
   if (s.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: false, issue: "" });
-  return `Question ${++n}?`;
+  const asked = ++n;
+  return JSON.stringify(asked > 6 ? { done: true, field: "none", anchor: "", question: "" } : { done: false, field: "audience", anchor: "", question: `Question ${asked}?` });
 });
 
 let server: Server;

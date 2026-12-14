@@ -113,7 +113,9 @@ const llm = new MockProvider((m: LlmMessage[]) => {
   if (system.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: false, issue: "" });
   if (system.startsWith("You are a marketing researcher") || system.startsWith("You are a local culture advisor") || system.startsWith("You are a copywriter")) return postReply(m, content);
   if (system.startsWith("You are an audience strategist") || system.startsWith("You are a persona reviewer") || system.startsWith("You are a combination editor") || system.startsWith("You are a cultural auditor")) return postReply(m, content);
-  return `Question ${++questions}?`;
+  // The adaptive interview: one turn at a time, finished when the profile is answerable.
+  const asked = ++questions;
+  return JSON.stringify(asked > 6 ? { done: true, field: "none", anchor: "", question: "" } : { done: false, field: "audience", anchor: "", question: `Question ${asked}?` });
 });
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };

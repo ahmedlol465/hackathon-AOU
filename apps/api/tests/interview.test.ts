@@ -2,7 +2,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { OpenAICompatibleProvider, MockProvider, type LlmMessage } from "../src/providers/llm.js";
-import { MAX_QUESTIONS, SCRIPTED_QUESTIONS } from "../src/modules/business/ai/interview.js";
+import { MAX_QUESTIONS, MIN_ANSWERS, SCRIPTED_QUESTIONS } from "../src/modules/business/ai/interview.js";
 import { extractJson } from "../src/lib/parse-json.js";
 import { MockImageProvider } from "../src/providers/images.js";
 import { InlineQueue } from "../src/jobs/post-queue.js";
@@ -11,9 +11,12 @@ import { MemoryStore } from "../src/storage/index.js";
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
 const profileJson = JSON.stringify({ summary: "s", audience: "a", tone: ["warm"], valueProps: ["v"], competitors: [], goals: ["g"], colors: ["red"] });
 const isProfileCall = (m: LlmMessage[]) => m[0]?.content.startsWith("Return ONLY");
-const llm = () => { let n = 0; return new MockProvider((m) => (isProfileCall(m) ? `Here: ${profileJson}` : `question ${++n}`)); };
 
-async function setup(provider = llm()) {
+/** One interview turn, as the model now returns it. */
+const turn = (field: string, question: string, anchor = "", done = false) => JSON.stringify({ done, field, anchor, question });
+const finished = () => turn("none", "", "", true);
+
+async function setup(provider = new MockProvider((m) => (isProfileCall(m) ? profileJson : turn("audience", "Who do you serve?")))) {
   const app = createApp({ store: new MemoryStore(), config: cfg, llm: provider, queue: new InlineQueue(), images: new MockImageProvider() });
   const reg = (e: string) => request(app).post("/auth/register").send({ email: e, password: "password123", name: "N" });
   const t1 = (await reg("a@x.com")).body.token as string;
@@ -23,35 +26,93 @@ async function setup(provider = llm()) {
 }
 
 describe("interview", () => {
-  it("runs MAX_QUESTIONS answers then returns and stores the profile", async () => {
-    const { app, t1, biz } = await setup();
+  it("stops when the model says the profile is answerable, not after a fixed count", async () => {
+    let asked = 0;
+    const p = new MockProvider((m) => {
+      if (isProfileCall(m)) return profileJson;
+      asked += 1;
+      return asked >= 3 ? finished() : turn("audience", `Question ${asked}?`);
+    });
+    const { app, t1, biz } = await setup(p);
     const auth = { authorization: `Bearer ${t1}` };
     const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
-    expect(start.status).toBe(201);
-    expect(start.body.question).toBe("question 1");
-    for (let i = 1; i < MAX_QUESTIONS; i++) {
-      const r = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: `a${i}` });
-      expect(r.body).toMatchObject({ done: false, question: `question ${i + 1}`, source: "model" });
-    }
-    const last = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "last" });
-    expect(last.body.done).toBe(true);
-    expect(last.body.profile.colors).toEqual(["red"]);
-    expect((await request(app).get(`/businesses/${biz.id}/profile`).set(auth)).body.summary).toBe("s");
+    expect(start.body.question).toBe("Question 1?");
+    let r = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "a1" });
+    expect(r.body).toMatchObject({ done: false, question: "Question 2?", source: "model" });
+    r = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "a2" });
+    expect(r.body.done).toBe(true);
+    expect(r.body.profile.colors).toEqual(["red"]);
+    expect(asked).toBe(3);
     expect((await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "more" })).status).toBe(409);
   });
 
-  it("uses the sign-up form in the interview prompt and builds the graph when done", async () => {
+  it("never gives the model the fixed question list, and gives it the form and the conversation", async () => {
     const seen: string[] = [];
-    let n = 0;
-    const p = new MockProvider((m) => { seen.push(m[0]!.content); return isProfileCall(m) ? profileJson : `question ${++n}`; });
+    const p = new MockProvider((m) => {
+      if (isProfileCall(m)) return profileJson;
+      seen.push(m[0]!.content);
+      return turn("tone", "You said latte and croissant - how would you describe the voice?", "latte");
+    });
+    const { app, t1 } = await setup(p);
+    const auth = { authorization: `Bearer ${t1}` };
+    const biz = (await request(app).post("/businesses").set(auth).send({ description: "A neighbourhood business serving local customers.", name: "Luna", industry: "coffee", country: "EG", intake: { offerings: "latte, croissant", audience: "students" } })).body;
+    const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
+    expect(start.body.question).toBe("You said latte and croissant - how would you describe the voice?");
+    expect(seen[0]).toContain("Sells: latte, croissant");
+    expect(seen[0]).toContain("Do NOT ask");
+    expect(seen[0]).toContain("weakest");
+    expect(seen[0]).not.toContain(SCRIPTED_QUESTIONS[0]);
+    await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "I serve flat whites to teachers nearby" });
+    expect(seen[1]).toContain("They answered: I serve flat whites to teachers nearby");
+  });
+
+  it("refuses a question that is not anchored in the owner's words and falls back to the scripted one", async () => {
+    const p = new MockProvider((m) => (isProfileCall(m) ? profileJson : turn("audience", "Who is your audience?", "we sell to dentists")));
+    const { app, t1, biz } = await setup(p);
+    const start = await request(app).post(`/businesses/${biz.id}/interview`).set({ authorization: `Bearer ${t1}` });
+    expect(start.body.source).toBe("scripted");
+    expect(start.body.question).toBe(SCRIPTED_QUESTIONS[0]);
+  });
+
+  it("accepts a question anchored in a phrase the owner used", async () => {
+    const p = new MockProvider((m) => (isProfileCall(m) ? profileJson : turn("goals", "You mentioned students - what should they do first?", "students")));
+    const { app, t1 } = await setup(p);
+    const auth = { authorization: `Bearer ${t1}` };
+    const biz = (await request(app).post("/businesses").set(auth).send({ description: "A cafe for students.", name: "Luna", industry: "coffee", country: "EG", intake: { audience: "students" } })).body;
+    const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
+    expect(start.body).toMatchObject({ source: "model", question: "You mentioned students - what should they do first?" });
+  });
+
+  it("finishes early only after the floor, and asks a scripted question in the meantime", async () => {
+    const p = new MockProvider((m) => (isProfileCall(m) ? profileJson : finished()));
+    const { app, t1, biz } = await setup(p);
+    const auth = { authorization: `Bearer ${t1}` };
+    const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
+    expect(start.body.question).toBe(SCRIPTED_QUESTIONS[0]);
+    await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "a1" });
+    const r = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "a2" });
+    expect(r.body.done).toBe(true);
+  });
+
+  it("caps a model that never finishes at MAX_QUESTIONS", async () => {
+    const p = new MockProvider((m) => (isProfileCall(m) ? profileJson : turn("audience", "Another question?")));
+    const { app, t1, biz } = await setup(p);
+    const auth = { authorization: `Bearer ${t1}` };
+    const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
+    let r: request.Response = start;
+    for (let i = 0; i < MAX_QUESTIONS; i++) r = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: `a${i}` });
+    expect(r.body.done).toBe(true);
+    expect(MIN_ANSWERS).toBeLessThan(MAX_QUESTIONS);
+  });
+
+  it("builds the knowledge graph from the profile when done", async () => {
+    const p = new MockProvider((m) => (isProfileCall(m) ? profileJson : finished()));
     const { app, t1 } = await setup(p);
     const auth = { authorization: `Bearer ${t1}` };
     const biz = (await request(app).post("/businesses").set(auth).send({ description: "A neighbourhood business serving local customers.", name: "Luna", industry: "coffee", country: "EG", intake: { offerings: "latte, croissant", audience: "students" } })).body;
     expect((await request(app).get(`/businesses/${biz.id}/graph`).set(auth)).status).toBe(404);
     const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
-    expect(seen[0]).toContain("Sells: latte, croissant");
-    expect(seen[0]).toContain("Do NOT ask about anything it answers");
-    for (let i = 0; i < MAX_QUESTIONS; i++) await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "a" });
+    for (let i = 0; i < MIN_ANSWERS; i++) await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "a" });
     const g = (await request(app).get(`/businesses/${biz.id}/graph`).set(auth)).body;
     expect(g.nodes.map((x: { label: string }) => x.label)).toEqual(expect.arrayContaining(["Luna", "latte", "croissant", "students", "Egypt"]));
     expect((await request(app).get(`/businesses/${biz.id}/graph`).set({ authorization: "Bearer bad" })).status).toBe(401);
@@ -69,12 +130,12 @@ describe("interview", () => {
 
   it("retries bad profile JSON once before giving up", async () => {
     let profileCalls = 0;
-    const p = new MockProvider((m) => (isProfileCall(m) ? (profileCalls++ === 0 ? "not json" : profileJson) : "q"));
+    const p = new MockProvider((m) => (isProfileCall(m) ? (profileCalls++ === 0 ? "not json" : profileJson) : finished()));
     const { app, t1, biz } = await setup(p);
     const auth = { authorization: `Bearer ${t1}` };
     const s = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
     let r: request.Response = s;
-    for (let i = 0; i < MAX_QUESTIONS; i++) r = await request(app).post(`/interviews/${s.body.sessionId}/answer`).set(auth).send({ answer: "a" });
+    for (let i = 0; i < MIN_ANSWERS; i++) r = await request(app).post(`/interviews/${s.body.sessionId}/answer`).set(auth).send({ answer: "a" });
     expect(r.body.done).toBe(true);
     expect(r.body.source).toBe("model");
   });
@@ -85,7 +146,7 @@ describe("interview", () => {
     const a = { authorization: `Bearer ${ctx.t1}` };
     const s = await request(ctx.app).post(`/businesses/${ctx.biz.id}/interview`).set(a);
     let r: request.Response = await request(ctx.app).post(`/interviews/${s.body.sessionId}/answer`).set(a).send({ answer: "specialty coffee and pastry" });
-    for (let i = 1; i < MAX_QUESTIONS; i++) r = await request(ctx.app).post(`/interviews/${s.body.sessionId}/answer`).set(a).send({ answer: "a" });
+    for (let i = 1; i < SCRIPTED_QUESTIONS.length; i++) r = await request(ctx.app).post(`/interviews/${s.body.sessionId}/answer`).set(a).send({ answer: "a" });
     expect(r.status).toBe(200);
     expect(r.body.done).toBe(true);
     expect(r.body.source).toBe("scripted");
@@ -101,16 +162,6 @@ describe("interview", () => {
     expect(r.status).toBe(201);
     expect(r.body.source).toBe("scripted");
     expect(r.body.question).toBe(SCRIPTED_QUESTIONS[0]);
-  });
-
-  it("hands the model the planned questions so the first one is not asked twice", async () => {
-    const seen: string[] = [];
-    let n = 0;
-    const p = new MockProvider((m) => { seen.push(m[0]!.content); return isProfileCall(m) ? profileJson : `question ${++n}`; });
-    const { app, t1, biz } = await setup(p);
-    await request(app).post(`/businesses/${biz.id}/interview`).set({ authorization: `Bearer ${t1}` });
-    expect(seen[0]).toContain("planned question order");
-    expect(seen[0]).toContain(SCRIPTED_QUESTIONS[0]);
   });
 });
 

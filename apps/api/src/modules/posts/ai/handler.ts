@@ -89,8 +89,15 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
       // The owner's switch decides: leave the draft in review, or approve it so the publisher sends it.
       const autoPublish = b.autoPublish;
       const scheduled = post.publishAt ? {} : { publishAt: new Date().toISOString() };
-      await save({ ...out, status: "completed", error: null }, {
-        status: autoPublish ? "approved" : "draft_ready", content, error: null, ...(autoPublish ? scheduled : {}),
+      // A review that can never stop a post is theatre: if the last round still objects, the post is held.
+      const objections = (out.rounds.at(-1)?.reviews ?? [])
+        .filter((r) => r.status === "complete" && r.approve === false)
+        .map((r) => ({ persona: r.persona, quote: r.quote ?? "", problem: r.problem ?? r.opinion }));
+      const held = objections.length
+        ? { reason: `The last review round still objects, from ${objections.map((o) => o.persona).join(" and ")}. The post is held until the objection is answered or you approve it yourself.`, objections }
+        : undefined;
+      await save({ ...out, status: "completed", error: null, ...(held ? { held } : {}) }, {
+        status: held ? "draft_ready" : autoPublish ? "approved" : "draft_ready", content, error: null, ...(autoPublish && !held ? scheduled : {}),
         firstDraft: JSON.stringify(first) !== JSON.stringify(content) ? first : null,
         personaNotes: out.rounds.flatMap((round) => round.reviews.map((n) => ({ persona: `${n.persona} (round ${round.round})`, opinion: n.opinion }))),
       });

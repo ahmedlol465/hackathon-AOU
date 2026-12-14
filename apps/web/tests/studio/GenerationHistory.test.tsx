@@ -41,3 +41,17 @@ it("shows unavailable cultural audits and missing consistency as unavailable, no
   fireEvent.keyDown(screen.getByRole("tab", { name: "نسخ المنشور" }), { key: "Home" });
   expect(screen.getByRole("tab", { name: "شخصيات الجمهور" })).toHaveAttribute("aria-selected", "true");
 });
+
+it("shows a held post with the objection that stopped it", async () => {
+  const run: GenerationRun = {
+    id: "run", postId: "post", createdAt: "2026-12-07T00:00:00.000Z", status: "completed", feedback: "", evidence: [],
+    next: "done", context: "", country: "EG", request: "A post", channel: "instagram", market: "", culture: "", creative: null,
+    audience: null, drafts: [], rounds: [], error: null,
+    held: { reason: "The last review round still objects, from Sara.", objections: [{ persona: "Sara", quote: "Fresh coffee, every morning", problem: "It never says what it costs." }] },
+  };
+  vi.spyOn(postsApi, "generations").mockResolvedValue([run]);
+  render(<GenerationHistory postId="post" />);
+  expect(await screen.findByText(/Held: the final round still objects/)).toBeInTheDocument();
+  expect(screen.getByText(/It never says what it costs/)).toBeInTheDocument();
+  expect(screen.getByText("Fresh coffee, every morning")).toBeInTheDocument();
+});

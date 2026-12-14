@@ -260,6 +260,26 @@ describe("post generation", () => {
     expect(run!.drafts).toHaveLength(4);
   });
 
+  it("holds the post when the final round still objects instead of calling it ready", async () => {
+    const s = await setup((m) => m[0]!.content.startsWith("You are a persona reviewer")
+      ? JSON.stringify({ approve: false, opinion: "Not convinced", quote: "Hello", problem: "The promise never says what the coffee costs.", scores: { clarity: 2, relevance: 3, trust: 2 } })
+      : good(m));
+    const r = await s.create(); await s.queue.drain();
+    const post = (await s.store.getPost(r.body.id))!;
+    const [run] = await s.store.listGenerations(post.id);
+    expect(run!.held?.objections).toHaveLength(2);
+    expect(run!.held!.objections[0]).toMatchObject({ quote: "Hello" });
+    expect(run!.held!.reason).toContain("still objects");
+    expect(post.status).toBe("draft_ready");
+  });
+
+  it("does not hold a post the final round approved", async () => {
+    const s = await setup();
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.held).toBeUndefined();
+  });
+
   it("counts a number the owner never gave as unsupported, in any digit script", () => {
     const facts = "Delivers within 1 hour. Serves 20 tables.";
     expect(unsupportedNumbers({ headline: "٢ ساعات فقط", body: "20 table" }, facts)).toEqual(["٢"]);

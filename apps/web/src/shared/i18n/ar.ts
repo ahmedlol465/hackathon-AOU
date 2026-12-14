@@ -221,6 +221,7 @@ export const AR: Record<string, string> = {
   "Awaiting this review. No opinion has been recorded yet.": "بانتظار هذه المراجعة. لم يُسجّل رأي بعد.",
   "Review unavailable; no approval inferred.": "المراجعة غير متاحة؛ لا تُحسب موافقة.",
   "Pace": "الإيقاع",
+  "Held: the final round still objects": "موقوف: الجولة الأخيرة لسه عندها اعتراض",
   "Line judged": "السطر موضع الحكم",
   "What could still fail": "ما قد يفشل بعد",
   "The problem": "المشكلة",

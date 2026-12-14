@@ -92,5 +92,7 @@ export interface GenerationRun {
   rounds: ReviewRound[];
   error: string | null;
   language?: "ar" | "en";
+  /** The last round still objected, so the post is held for the owner instead of going out as ready. */
+  held?: { reason: string; objections: { persona: string; quote: string; problem: string }[] };
 }
 export const regenerateInput = z.object({ feedback: z.string().trim().min(3).max(4000) });

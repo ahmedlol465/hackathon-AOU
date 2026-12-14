@@ -10,7 +10,7 @@ import { postReply, testPersonas } from "./support/post-replies.js";
 import { recoverGenerations } from "../src/modules/posts/ai/generation/recovery.js";
 import { ATTEMPTS_ERROR, LEASE_MS, MAX_GENERATION_ATTEMPTS, STALLED_ERROR, STALLED_MS } from "../src/modules/posts/ai/generation/repository.js";
 import type { EvidenceCollector } from "../src/modules/posts/ai/generation/evidence.js";
-import { unsupportedNumbers } from "../src/modules/posts/ai/generation/numbers.js";
+import { unsupportedNumbers, unsupportedQuantities } from "../src/modules/posts/ai/generation/numbers.js";
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
 const strat = { positioning: "p", pillars: [{ name: "Tips", description: "d" }], channels: ["instagram", "facebook"], postsPerWeek: 3, kpis: ["reach"] };
@@ -265,6 +265,15 @@ describe("post generation", () => {
     expect(unsupportedNumbers({ headline: "٢ ساعات فقط", body: "20 table" }, facts)).toEqual(["٢"]);
     expect(unsupportedNumbers({ headline: "1 hour", body: "20 tables" }, facts)).toEqual([]);
     expect(unsupportedNumbers({ headline: "2.0 hours", body: "x" }, "2 hours")).toEqual([]);
+  });
+
+  it("catches a quantity written in words, which no digit check can see", () => {
+    // The defect this exists for: a two-hour video promised against a one-hour ceiling.
+    expect(unsupportedQuantities({ headline: "لو الفيديو بتاعك ساعتين", body: "خليها ساعة واحدة" }, "الفيديو لازم يبقى ساعة واحدة")).toEqual(["ساعتين"]);
+    expect(unsupportedQuantities({ headline: "two hours of work", body: "" }, "the video must be 1 hour")).toEqual(["two hours"]);
+    expect(unsupportedQuantities({ headline: "ساعتين", body: "" }, "الفيديو ساعتين بالكتير")).toEqual([]);
+    expect(unsupportedQuantities({ headline: "خمسة", body: "" }, "no facts")).toEqual([]);
+    expect(unsupportedQuantities({ headline: "تلات أيام", body: "" }, "بنشتغل 3 أيام")).toEqual([]);
   });
 
   it("rewrites a post that states a number the business facts never mention", async () => {

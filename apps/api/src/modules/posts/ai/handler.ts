@@ -8,7 +8,7 @@ import { buildPostGraph } from "./generation/graph.js";
 import { withBusiness } from "../../../lib/usage-context.js";
 import type { GenerationRepository, PostPatch } from "./generation/repository.js";
 import type { EvidenceCollector } from "./generation/evidence.js";
-import { unsupportedNumbers } from "./generation/numbers.js";
+import { unsupportedNumbers, unsupportedQuantities } from "./generation/numbers.js";
 import { completeJson } from "../../../providers/structured-output.js";
 export { buildPostGraph } from "./generation/graph.js";
 
@@ -74,7 +74,7 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
       const out = (await withBusiness(post.businessId, () => graph.invoke({ run: run! }, { recursionLimit: 40 }))).run!;
       const last = out.drafts.at(-1)!;
       // A number the owner never gave is a claim about their business, so it cannot ship: one repair, then stop.
-      const invented = unsupportedNumbers(last.content, facts);
+      const invented = [...unsupportedNumbers(last.content, facts), ...unsupportedQuantities(last.content, facts)];
       if (invented.length) {
         const fixed = await completeJson(withOutputLanguage(llm, language), [
           { role: "system", content: `You are the fact checker for one business. The post below states numbers the owner's own facts never mention: ${invented.join(", ")}. Rewrite the post so it makes the same point without those numbers, or using only numbers the facts support. Do not invent a replacement number and do not add a new claim. Keep the headline, the hook and the single call to action. Return ONLY JSON: headline, body, hashtags (string[]), imagePrompt.\nOwner's facts:\n${facts}` },

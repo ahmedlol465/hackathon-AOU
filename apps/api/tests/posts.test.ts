@@ -134,6 +134,16 @@ describe("post generation", () => {
     expect((await s.store.getPost(r.body.id))!.status).toBe("draft_ready");
   });
 
+  it("asks the researcher who exactly, what they do instead, what would make them switch, and what cannot be claimed", async () => {
+    const s = await setup();
+    await s.create();
+    await s.queue.drain();
+    const research = s.llm.calls.find((c) => c[0]!.content.startsWith("You are a marketing researcher"))!;
+    for (const requirement of ["who exactly the buyer is", "what those buyers do today instead", "what would make one of them switch", "what this business cannot claim", "no adoption or market size that was not supplied", "not as a reason to narrow everything to one country"]) {
+      expect(research[0]!.content).toContain(requirement);
+    }
+  });
+
   it("normalizes a model's single assumption into a list and preserves all three review rounds", async () => {
     const s = await setup((messages) => messages[0]!.content.startsWith("You are an audience strategist")
       ? JSON.stringify(testPersonas.map((persona) => ({ ...persona, assumptions: persona.assumptions[0] }))) : good(messages));

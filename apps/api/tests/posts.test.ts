@@ -192,7 +192,7 @@ describe("post generation", () => {
 
   it("handles an objection from the last persona without advancing past the audience", async () => {
     const s = await setup((m) => m[0]!.content.startsWith("You are a persona reviewer")
-      ? JSON.stringify({ approve: false, opinion: "Clarify the benefit", scores: { clarity: 2, relevance: 3, trust: 3 } }) : good(m));
+      ? JSON.stringify({ approve: false, opinion: "Clarify the benefit", quote: "Hello", problem: "The headline names the product but not the benefit, so nothing here makes me stop.", scores: { clarity: 2, relevance: 3, trust: 3 } }) : good(m));
     const r = await s.create(); await s.queue.drain();
     const [run] = await s.store.listGenerations(r.body.id);
     expect(run!.status).toBe("completed");
@@ -257,6 +257,30 @@ describe("post generation", () => {
     const [run] = await s.store.listGenerations(r.body.id);
     expect(run!.rounds.every((r) => r.reviews.every((x) => x.status === "incomplete" && x.approve === null))).toBe(true);
     expect(run!.drafts).toHaveLength(4);
+  });
+
+  it("throws out an objection that quotes no line, and top marks handed out with nothing to fix", async () => {
+    const s = await setup((m) => {
+      if (!m[0]!.content.startsWith("You are a persona reviewer")) return good(m);
+      const persona = JSON.parse(m[1]!.content).persona.name as string;
+      // Sara objects to a line she does not quote; Omar gives three perfect scores and says nothing about what could fail.
+      return persona === "Sara"
+        ? JSON.stringify({ approve: false, opinion: "It does not land for me", quote: "a line that is not in the post", problem: "The promise is vague.", scores: { clarity: 2, relevance: 2, trust: 2 } })
+        : JSON.stringify({ approve: true, opinion: "Good", quote: "Hello", problem: "", scores: { clarity: 5, relevance: 5, trust: 5 } });
+    });
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.rounds.every((r) => r.reviews.every((x) => x.status === "incomplete" && x.approve === null))).toBe(true);
+    expect(run!.rounds.every((r) => r.reviews.every((x) => !x.quote))).toBe(true);
+  });
+
+  it("counts the rounds where every reviewer gave the top mark in all three scores", async () => {
+    const s = await setup((m) => m[0]!.content.startsWith("You are a persona reviewer")
+      ? JSON.stringify({ approve: true, opinion: "Fine", quote: "Hello", problem: "Nothing would make this fail for me.", scores: { clarity: 5, relevance: 5, trust: 5 } })
+      : good(m));
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.rounds.every((r) => r.diagnostics!.topMarkReviews === 2)).toBe(true);
   });
 
   it("audits persona cards and each round, forwards findings and retains exactly three rounds", async () => {

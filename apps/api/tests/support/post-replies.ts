@@ -13,7 +13,11 @@ export function postReply(messages: LlmMessage[], content: PostContent): string 
     const input = JSON.parse(messages[1]!.content);
     return JSON.stringify({ findings: [], consistency: (input.reviews ?? []).filter((r: { status: string }) => r.status === "complete").map((r: { persona: string }) => ({ persona: r.persona, consistent: true, reason: "Response matches the fixed goal and barrier" })) });
   }
-  if (system.startsWith("You are a persona reviewer")) return JSON.stringify({ approve: true, opinion: "The benefit is clear", scores: { clarity: 4, relevance: 4, trust: 4 } });
+  if (system.startsWith("You are a persona reviewer")) {
+    // A review has to quote the line it judged, so the reply quotes the draft it was given.
+    const draft = JSON.parse(messages[1]?.content ?? "{}").draft ?? content;
+    return JSON.stringify({ approve: true, opinion: "The benefit is clear", quote: draft.headline, problem: "The closing line could carry more proof.", scores: { clarity: 4, relevance: 4, trust: 4 } });
+  }
   if (system.startsWith("You are a combination editor")) return JSON.stringify({ content, rationale: "Preserved the brief and considered the audience's objections." });
   return JSON.stringify(content);
 }

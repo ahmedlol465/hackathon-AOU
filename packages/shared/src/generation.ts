@@ -51,9 +51,15 @@ export interface AudienceReview {
   status: "complete" | "incomplete";
   approve: boolean | null;
   opinion: string;
+  /** The line from the draft this reviewer judged. Empty on an incomplete review. */
+  quote?: string;
+  /** What is wrong with that line, or what could still make the post fail. */
+  problem?: string;
   scores?: AudienceScores;
 }
 export interface RoundDiagnostics {
+  /** Reviews that gave the top mark in all three scores; a whole round of them is a broken reviewer. */
+  topMarkReviews: number;
   scoredReviewers: number;
   totalReviewers: number;
   meanPairwiseDistance: number | null;

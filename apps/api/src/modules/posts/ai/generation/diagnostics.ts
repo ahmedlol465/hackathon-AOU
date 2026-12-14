@@ -20,6 +20,7 @@ export function roundDiagnostics(round: ReviewRound, totalReviewers: number): Ro
   const consistency = round.culturalAudit?.status === "complete" ? round.culturalAudit.consistency : [];
   const consistent = consistency.filter((c) => c.consistent).length;
   return {
+    topMarkReviews: scored.filter((r) => r.scores.clarity === 5 && r.scores.relevance === 5 && r.scores.trust === 5).length,
     scoredReviewers: scored.length, totalReviewers,
     meanPairwiseDistance: pairs ? distance / pairs : null,
     scoreSpread: scored.length >= 2 ? Object.fromEntries(dimensions.map((k) => [k, Math.max(...scored.map((r) => r.scores[k])) - Math.min(...scored.map((r) => r.scores[k]))])) as unknown as AudienceScores : null,

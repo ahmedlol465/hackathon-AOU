@@ -120,3 +120,8 @@ label{display:block;font-size:12px;font-weight:600;margin-block:12px 5px}input,t
 @keyframes confirm-in{from{opacity:0;clip-path:inset(0 0 100% 0);transform:translateY(-4px)}to{opacity:1;clip-path:inset(0 0 0 0);transform:none}}
 @keyframes channel-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(max-width:560px){.auto-publish .confirm .actions{flex-direction:column;align-items:stretch}.auto-publish .confirm .actions button{width:100%}.channel-row-action{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"icon main badge" "action action action";align-items:start;row-gap:10px}.channel-row-action .channel-icon{grid-area:icon;margin-top:2px}.channel-row-action .channel-main{grid-area:main}.channel-row-action .badge{grid-area:badge;margin-top:2px}.channel-row-action .channel-action{grid-area:action;width:100%}}
+
+/* A review has to name the line it judged, so the quote sits with the verdict. */
+.review-quote { margin: 10px 0 0; padding: 8px 12px; border-inline-start: 2px solid var(--accent-ink); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
+.review-quote q { display: block; margin-top: 4px; font-size: 14px; }
+.review-problem { margin: 8px 0 0; font-size: 13px; display: grid; gap: 2px; }

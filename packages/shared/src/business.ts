@@ -50,7 +50,8 @@ export const brandProfile = z.object({
 });
 export type BrandProfile = z.infer<typeof brandProfile>;
 
-export interface ChatTurn { role: "assistant" | "user"; content: string }
+/** One turn of the onboarding interview. A question carries the profile field it was asked for. */
+export interface ChatTurn { role: "assistant" | "user"; content: string; field?: string }
 /** Who produced the question: the model, or the scripted interview that runs when it cannot. */
 export type InterviewSource = "model" | "scripted";
 export interface InterviewQuestion { done: false; question: string; source?: InterviewSource }

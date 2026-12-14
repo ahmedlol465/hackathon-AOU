@@ -53,6 +53,8 @@ const State = Annotation.Root({
   business: Annotation<Business>(),
   transcript: Annotation<ChatTurn[]>(),
   nextQuestion: Annotation<string | null>(),
+  /** The profile field the question just asked fills, so the next turn knows what is spent. */
+  nextField: Annotation<string | null>(),
   profile: Annotation<BrandProfile | null>(),
 });
 
@@ -80,11 +82,14 @@ export function plannedQuestions(): string {
 const interviewTurn = z.object({
   done: z.boolean(),
   field: z.enum([...PROFILE_FIELDS, "none"]),
+  /** Fields the answers so far already cover; the question must not ask about one of them. */
+  covered: z.array(z.enum(PROFILE_FIELDS)).max(PROFILE_FIELDS.length).default([]),
   /** The owner's own phrase this question builds on, copied from their words. */
   anchor: z.string().max(160).default(""),
   question: z.string().max(240).default(""),
 }).refine((t) => (t.done ? t.field === "none" && !t.question.trim() : t.field !== "none" && t.question.trim().length > 3),
-  "A question must name the field it fills; a finished interview has no question");
+  "A question must name the field it fills; a finished interview has no question")
+  .refine((t) => t.done || !t.covered.includes(t.field as ProfileField), "A covered field cannot be the one the question asks about");
 export type InterviewTurn = z.infer<typeof interviewTurn>;
 
 /** Everything the owner has written, in one searchable string, for the anchor check. */
@@ -96,10 +101,22 @@ export function ownerWords(b: Business, transcript: ChatTurn[]): string {
 
 const flat = (text: string) => text.toLowerCase().replace(/[\u00a0\s]+/g, " ").replace(/[.,،;:!?؟"'«»()\-–—]/g, "").trim();
 
-/** A question is anchored when the phrase it quotes is really in what the owner wrote. */
+/**
+ * A question is anchored when the phrase it quotes is really in what the owner wrote.
+ *
+ * An exact substring is the strongest case, but a model quoting an Arabic answer while the form was
+ * filled in English can never match on the raw text, so a phrase whose words are mostly present
+ * counts too. What this rejects is an anchor that is not there at all: an invented "we sell to
+ * dentists". An empty anchor claims nothing to check.
+ */
 export function anchoredInOwner(turn: InterviewTurn, words: string): boolean {
   const anchor = flat(turn.anchor);
-  return !anchor || flat(words).includes(anchor);
+  if (!anchor) return true;
+  const haystack = flat(words);
+  if (haystack.includes(anchor)) return true;
+  const tokens = anchor.split(" ").filter((token) => token.length >= 3);
+  if (!tokens.length) return true;
+  return tokens.filter((token) => haystack.includes(token)).length / tokens.length >= 0.6;
 }
 
 /**
@@ -113,31 +130,51 @@ export function anchoredInOwner(turn: InterviewTurn, words: string): boolean {
 export function interviewPrompt(b: Business, transcript: ChatTurn[]): string {
   const known = knownFacts(b);
   const said = transcript.map((turn) => `${turn.role === "assistant" ? "You asked" : "They answered"}: ${turn.content}`).join("\n");
+  // Without this the model keeps asking about tone three times: the answers alone do not show what
+  // it has already asked.
+  const asked = transcript.filter((turn) => turn.role === "assistant" && turn.field).map((turn) => turn.field!);
+  const spent = asked.length ? `\nFields you have already asked about, in order: ${asked.join(", ")}. A field you have asked about is spent unless the answer to it was unusable; do not ask it again.` : "";
   return `You interview the owner of "${b.name}" (${b.industry}) to build the brand profile every draft is written from.
 Before writing a question, decide which single profile field is weakest for THIS business: ${PROFILE_FIELDS.join(", ")}. Then write one question that fills that field.
 Rules:
-- Never ask for anything the sign-up form or an earlier answer already covers. Do NOT ask about anything it answers; if a field is answered, it is not the weakest one.
+- First list, in covered, every field the form and the answers already cover, even partly. Do NOT ask about anything it answers; a covered field cannot be the weakest one.
+- Ask about each field at most once. If an answer already gave the tone, the audience or a goal, that field is covered and the next question moves on.
+- Never assert a detail the owner has not said - decor, colours, competitors, prices, a customer type. If you need one, ask for it plainly instead of stating it as something they want.
 - Anchor the question in something the owner actually said: quote or refer to their words ("You said you sell to teachers - how do you reach them today?"). A generic question such as "Who is your audience?" is a failure.
 - One question, one sentence, short enough to answer in a sentence. No preamble, no numbered list, no advice.
-- Write in the language and the register the owner writes in. If they write Egyptian Arabic, ask in Egyptian Arabic, not formal MSA.
+- Write in the language and the register the owner writes in. If they write Egyptian Arabic, ask in Egyptian Arabic, not formal MSA; if they write English, ask in English. The country does not decide the language - their own words do - and do not mix two languages in one question.
 - Finish only when every field is answered or genuinely does not apply to this business, and never before ${MIN_ANSWERS} answers. Then set done true and leave the question empty.
-Return ONLY JSON: {done, field, anchor, question}. field is the profile field the question fills, or "none" when done. anchor is the exact phrase of the owner's you are building on, copied from their words, or "" only when they have said nothing yet.${known ? `\nThe owner already filled in this form:\n${known}` : ""}
+Return ONLY JSON: {done, field, covered, anchor, question}. field is the profile field the question fills, or "none" when done. anchor is the exact phrase of the owner's you are building on, copied from their words. Leave the anchor empty only on the very first question, when the form is all you have.${known ? `\nThe owner already filled in this form:\n${known}` : ""}
 The conversation so far:
-${said || "(nothing yet)"}`;
+${said || "(nothing yet)"}${spent}`;
+}
+
+/**
+ * Whether the question asks about a field the owner has already answered.
+ *
+ * The model reports what it thinks is covered; this catches the case where it reports a field as
+ * covered and then asks about it anyway, which is the repetition the interview had before.
+ */
+function asksCoveredGround(turn: InterviewTurn, transcript: ChatTurn[]): boolean {
+  if (turn.done) return false;
+  const answered = transcript.filter((entry) => entry.role === "user" && entry.content.trim().length > 0).length;
+  // Nothing has been answered yet: the form is all there is, and the model decides what it covers.
+  return answered > 0 && turn.covered.includes(turn.field as ProfileField);
 }
 
 /** One interview turn, with the anchor verified against the owner's words before it is used. */
 export async function nextTurn(llm: LLMProvider, b: Business, transcript: ChatTurn[]): Promise<InterviewTurn> {
-  const prompt = [{ role: "system" as const, content: interviewPrompt(b, transcript) }];
+  // A user turn is required: Google's OpenAI-compatible endpoint rejects a system-only request.
+  const prompt = [{ role: "system" as const, content: interviewPrompt(b, transcript) }, { role: "user" as const, content: "(Ask the next question.)" }];
   const words = ownerWords(b, transcript);
   const turn = await completeJson(llm, prompt, interviewTurn);
-  if (anchoredInOwner(turn, words)) return turn;
+  if (anchoredInOwner(turn, words) && !asksCoveredGround(turn, transcript)) return turn;
   // One repair attempt, with the owner's words in front of the model, before the scripted fallback.
   const repaired = await completeJson(llm, [...prompt, {
     role: "user" as const,
-    content: `The anchor "${turn.anchor}" does not appear in what the owner wrote. Copy a phrase they actually used, or leave the anchor empty only if they have said nothing yet. Their words:\n${words.slice(0, 4000)}`,
+    content: `That question is not usable. Either its anchor "${turn.anchor}" does not appear in what the owner wrote, or it asks about ${turn.field} after the answer already covered it. Copy a phrase they actually used, and choose a field that is still open. Their words:\n${words.slice(0, 4000)}`,
   }], interviewTurn);
-  if (!anchoredInOwner(repaired, words)) throw new Error("The question was not anchored in the owner's own words");
+  if (!anchoredInOwner(repaired, words) || asksCoveredGround(repaired, transcript)) throw new Error("The question was not anchored in the owner's own words, or it asked again about something already answered");
   return repaired;
 }
 
@@ -204,7 +241,7 @@ export function buildInterviewGraph(llm: LLMProvider) {
       if (turn.done && answered >= MIN_ANSWERS) return { profile: await buildProfile(llm, s.business, s.transcript) };
       const question = turn.done ? scriptedQuestions(businessLanguage(s.business))[answered] ?? null : turn.question.trim();
       if (!question) return { profile: await buildProfile(llm, s.business, s.transcript) };
-      return { nextQuestion: question };
+      return { nextQuestion: question, nextField: turn.done ? null : turn.field };
     })
     .addNode("buildProfile", async (s) => ({ profile: await buildProfile(llm, s.business, s.transcript) }))
     .addConditionalEdges(START, (s) => (userTurns(s.transcript) >= MAX_QUESTIONS ? "buildProfile" : "ask"))

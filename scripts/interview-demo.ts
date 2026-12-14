@@ -66,16 +66,16 @@ async function sequence(llm: ReturnType<typeof withOutputLanguage>, business: Bu
   const graph = buildInterviewGraph(llm);
   const transcript: ChatTurn[] = [];
   const questions: string[] = [];
-  const started = await graph.invoke({ business, transcript, nextQuestion: null, profile: null });
-  if (started.nextQuestion) { questions.push(started.nextQuestion); transcript.push({ role: "assistant", content: started.nextQuestion }); }
+  const started = await graph.invoke({ business, transcript, nextQuestion: null, nextField: null, profile: null });
+  if (started.nextQuestion) { questions.push(started.nextQuestion); transcript.push({ role: "assistant", content: started.nextQuestion, ...(started.nextField ? { field: started.nextField } : {}) }); }
   let profile = started.profile;
   let answerIndex = 0;
   while (!profile && questions.length < MAX_QUESTIONS && answerIndex < answers.length) {
     const answer = answers[answerIndex++]!;
     transcript.push({ role: "user", content: answer });
-    const out = await graph.invoke({ business, transcript, nextQuestion: null, profile: null });
+    const out = await graph.invoke({ business, transcript, nextQuestion: null, nextField: null, profile: null });
     if (out.profile) { profile = out.profile; break; }
-    if (out.nextQuestion) { questions.push(out.nextQuestion); transcript.push({ role: "assistant", content: out.nextQuestion }); }
+    if (out.nextQuestion) { questions.push(out.nextQuestion); transcript.push({ role: "assistant", content: out.nextQuestion, ...(out.nextField ? { field: out.nextField } : {}) }); }
   }
   return { questions, profile, answersUsed: answerIndex };
 }
@@ -91,8 +91,12 @@ async function main() {
   const results = [];
   for (const { label, business, answers } of BUSINESSES) {
     const llm = withOutputLanguage(provider, businessLanguage(business));
-    const { questions, profile, answersUsed } = await sequence(llm, business, answers);
-    results.push({ label, questions, answersUsed, profile });
+    try {
+      const { questions, profile, answersUsed } = await sequence(llm, business, answers);
+      results.push({ label, questions, answersUsed, profile });
+    } catch (error) {
+      results.push({ label, questions: [`(stopped: ${error instanceof Error ? error.message : String(error)})`], answersUsed: 0, profile: null });
+    }
   }
   if (process.argv.includes("--json")) {
     console.log(JSON.stringify(results, null, 2));

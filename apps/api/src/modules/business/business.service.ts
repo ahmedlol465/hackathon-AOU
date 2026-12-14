@@ -17,8 +17,8 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
       const interview = buildInterviewGraph(withOutputLanguage(llm, businessLanguage(business)));
       try {
         return await withBusiness(businessId, () => aiOperation(async () => {
-          const out = await interview.invoke({ business, transcript: [], nextQuestion: null, profile: null });
-          const session = await repository.createSession(businessId, [{ role: "assistant", content: out.nextQuestion! }]);
+          const out = await interview.invoke({ business, transcript: [], nextQuestion: null, nextField: null, profile: null });
+          const session = await repository.createSession(businessId, [{ role: "assistant", content: out.nextQuestion!, ...(out.nextField ? { field: out.nextField } : {}) }]);
           return { sessionId: session.id, question: out.nextQuestion!, source: "model" as const };
         }));
       } catch {
@@ -38,14 +38,14 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
       const transcript = [...session.transcript, { role: "user" as const, content: answer }];
       try {
         return await aiOperation(async () => {
-          const out = await interview.invoke({ business, transcript, nextQuestion: null, profile: null });
+          const out = await interview.invoke({ business, transcript, nextQuestion: null, nextField: null, profile: null });
           if (out.profile) {
             await repository.saveProfile(business.id, out.profile);
             await repository.saveGraph(business.id, buildGraph(business, out.profile));
             await repository.saveSession(sessionId, transcript, "done");
             return { done: true as const, profile: out.profile, source: "model" as const };
           }
-          transcript.push({ role: "assistant", content: out.nextQuestion! });
+          transcript.push({ role: "assistant", content: out.nextQuestion!, ...(out.nextField ? { field: out.nextField } : {}) });
           await repository.saveSession(sessionId, transcript, "active");
           return { done: false as const, question: out.nextQuestion, source: "model" as const };
         });

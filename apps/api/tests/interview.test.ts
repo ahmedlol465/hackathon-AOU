@@ -31,7 +31,7 @@ describe("interview", () => {
     const p = new MockProvider((m) => {
       if (isProfileCall(m)) return profileJson;
       asked += 1;
-      return asked >= 3 ? finished() : turn("audience", `Question ${asked}?`);
+      return asked >= 3 ? finished() : turn(asked === 1 ? "audience" : "tone", `Question ${asked}?`);
     });
     const { app, t1, biz } = await setup(p);
     const auth = { authorization: `Bearer ${t1}` };
@@ -94,15 +94,51 @@ describe("interview", () => {
     expect(r.body.done).toBe(true);
   });
 
-  it("caps a model that never finishes at MAX_QUESTIONS", async () => {
-    const p = new MockProvider((m) => (isProfileCall(m) ? profileJson : turn("audience", "Another question?")));
+  it("ends at the cap or on the scripted set when the model never finishes", async () => {
+    const fields = ["tone", "competitors", "goals", "colors"];
+    let asked = 0;
+    const p = new MockProvider((m) => (isProfileCall(m) ? profileJson : turn(fields[asked++ % fields.length]!, "Another question?")));
     const { app, t1, biz } = await setup(p);
     const auth = { authorization: `Bearer ${t1}` };
     const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
     let r: request.Response = start;
-    for (let i = 0; i < MAX_QUESTIONS; i++) r = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: `a${i}` });
+    for (let i = 0; i < MAX_QUESTIONS && r.body.done !== true; i++) {
+      r = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: `a${i}` });
+    }
     expect(r.body.done).toBe(true);
     expect(MIN_ANSWERS).toBeLessThan(MAX_QUESTIONS);
+  });
+
+  it("refuses a question the sign-up form already answers, whatever the model claims", async () => {
+    // The form says what they sell; asking "what do you do" is the bug he reported.
+    const p = new MockProvider((m) => (isProfileCall(m) ? profileJson : turn("valueProps", "What does Luna do day to day?", "latte")));
+    const { app, t1 } = await setup(p);
+    const auth = { authorization: `Bearer ${t1}` };
+    const biz = (await request(app).post("/businesses").set(auth).send({ description: "A neighbourhood coffee shop serving students.", name: "Luna", industry: "coffee", country: "EG", intake: { offerings: "latte, croissant" } })).body;
+    const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
+    expect(start.body.source).toBe("scripted");
+    expect(start.body.question).toBe(SCRIPTED_QUESTIONS[0]);
+  });
+
+  it("refuses a question written in a foreign script", async () => {
+    const p = new MockProvider((m) => (isProfileCall(m) ? profileJson : turn("tone", "تحب نكلم الزباين وעל السوشيال إزاي؟", "زباين")));
+    const { app, t1 } = await setup(p);
+    const auth = { authorization: `Bearer ${t1}` };
+    const biz = (await request(app).post("/businesses").set(auth).send({ description: "مطعم كشري في وسط البلد.", name: "كشري التحرير", industry: "food", country: "EG" })).body;
+    const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
+    expect(start.body.source).toBe("scripted");
+  });
+
+  it("refuses to ask the same field twice", async () => {
+    const p = new MockProvider((m) => (isProfileCall(m) ? profileJson : turn("tone", "How should it sound?", "")));
+    const { app, t1, biz } = await setup(p);
+    const auth = { authorization: `Bearer ${t1}` };
+    const start = await request(app).post(`/businesses/${biz.id}/interview`).set(auth);
+    expect(start.body.source).toBe("model");
+    const next = await request(app).post(`/interviews/${start.body.sessionId}/answer`).set(auth).send({ answer: "warm and plain" });
+    // The second tone question is refused, so the scripted set takes that turn instead of repeating it.
+    expect(next.body.source).toBe("scripted");
+    expect(next.body.question).not.toBe("How should it sound?");
   });
 
   it("builds the knowledge graph from the profile when done", async () => {

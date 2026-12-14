@@ -31,7 +31,8 @@ const llm = new MockProvider((m: LlmMessage[]) => {
   if (s.startsWith("You are an audience strategist") || s.startsWith("You are a persona reviewer") || s.startsWith("You are a combination editor") || s.startsWith("You are a cultural auditor")) return postReply(m, post);
   if (s.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: false, issue: "" });
   const asked = ++n;
-  return JSON.stringify(asked > 6 ? { done: true, field: "none", anchor: "", question: "" } : { done: false, field: "audience", anchor: "", question: `Question ${asked}?` });
+  const fields = ["tone", "competitors", "goals", "colors"];
+  return JSON.stringify(asked > 3 ? { done: true, field: "none", anchor: "", question: "" } : { done: false, field: fields[asked - 1]!, anchor: "", question: `Question ${asked}?` });
 });
 
 let server: Server;
@@ -79,7 +80,7 @@ describe("web app, end to end against the real API", () => {
     await u.click(screen.getByRole("button", { name: "Register business" }));
 
     // interview: 6 answers
-    for (let i = 1; i <= 6; i++) {
+    for (let i = 1; i <= 3; i++) {
       await screen.findByText(`Question ${i}?`);
       await u.type(screen.getByLabelText("Your answer"), `answer ${i}`);
       await u.click(screen.getByRole("button", { name: "Send" }));

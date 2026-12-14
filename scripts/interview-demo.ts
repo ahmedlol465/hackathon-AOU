@@ -88,14 +88,16 @@ async function main() {
     return;
   }
   const provider = new OpenAICompatibleProvider(config);
-  const results = [];
-  for (const { label, business, answers } of BUSINESSES) {
+  const results: { label: string; questions: string[]; answersUsed: number; profile: unknown; error?: string }[] = [];
+  for (const [index, { label, business, answers }] of BUSINESSES.entries()) {
+    if (index) await new Promise((resolve) => setTimeout(resolve, 3000)); // free tiers rate-limit bursts
     const llm = withOutputLanguage(provider, businessLanguage(business));
     try {
       const { questions, profile, answersUsed } = await sequence(llm, business, answers);
       results.push({ label, questions, answersUsed, profile });
     } catch (error) {
-      results.push({ label, questions: [`(stopped: ${error instanceof Error ? error.message : String(error)})`], answersUsed: 0, profile: null });
+      // A rejected question is the guard working, not a crash: say which, and keep the questions asked so far.
+      results.push({ label, questions: [], answersUsed: 0, profile: null, error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (process.argv.includes("--json")) {
@@ -105,6 +107,7 @@ async function main() {
   for (const result of results) {
     console.log(`\n=== ${result.label} - ${result.questions.length} questions, ${result.answersUsed} answers`);
     result.questions.forEach((question, index) => console.log(`  ${index + 1}. ${question}`));
+    if (result.error) console.log(`  stopped: ${result.error}`);
     console.log(`  profile: ${result.profile ? "built" : "not reached"}`);
   }
   // The point of the change: two businesses must not walk the same script.

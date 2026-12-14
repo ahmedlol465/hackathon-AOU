@@ -139,6 +139,8 @@ Before writing a question, decide which single profile field is weakest for THIS
 Rules:
 - First list, in covered, every field the form and the answers already cover, even partly. Do NOT ask about anything it answers; a covered field cannot be the weakest one.
 - Ask about each field at most once. If an answer already gave the tone, the audience or a goal, that field is covered and the next question moves on.
+- Never ask about a field the sign-up form already answers (what they sell, who their customers are, the tone they typed in). Those are spent before the interview starts.
+- Write the question in one script only: Arabic letters for an Arabic question (Latin brand names are fine), Latin letters for an English one. No other alphabet, ever.
 - Never assert a detail the owner has not said - decor, colours, competitors, prices, a customer type. If you need one, ask for it plainly instead of stating it as something they want.
 - Anchor the question in something the owner actually said: quote or refer to their words ("You said you sell to teachers - how do you reach them today?"). A generic question such as "Who is your audience?" is a failure.
 - One question, one sentence, short enough to answer in a sentence. No preamble, no numbered list, no advice.
@@ -147,6 +149,31 @@ Rules:
 Return ONLY JSON: {done, field, covered, anchor, question}. field is the profile field the question fills, or "none" when done. anchor is the exact phrase of the owner's you are building on, copied from their words. Leave the anchor empty only on the very first question, when the form is all you have.${known ? `\nThe owner already filled in this form:\n${known}` : ""}
 The conversation so far:
 ${said || "(nothing yet)"}${spent}`;
+}
+
+/**
+ * Fields the sign-up form already answers.
+ *
+ * The form is the owner's own words about the business, so a question whose answer is sitting in it
+ * is the bug he reported: "what does the shop do day-to-day" when the description says exactly that.
+ * The model is told this, and the code refuses the field anyway rather than trusting the claim.
+ */
+export function formAnswers(b: Business): ProfileField[] {
+  const i = b.intake ?? {};
+  const fields: ProfileField[] = [];
+  if ((b.description ?? "").trim().length >= 10) fields.push("summary");
+  if ((i.offerings ?? "").trim().length > 0) fields.push("valueProps");
+  if ((i.audience ?? "").trim().length > 0) fields.push("audience");
+  if ((i.tone ?? "").trim().length > 0) fields.push("tone");
+  return fields;
+}
+
+/** Scripts that must never appear in a question: a Hebrew letter in an Arabic question is a screenshot. */
+const FOREIGN_SCRIPTS = /[\p{Script=Hebrew}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Devanagari}\p{Script=Thai}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** True when the question carries a character from a script this product never writes in. */
+export function foreignScript(question: string): boolean {
+  return FOREIGN_SCRIPTS.test(question);
 }
 
 /**
@@ -163,18 +190,42 @@ function asksCoveredGround(turn: InterviewTurn, transcript: ChatTurn[]): boolean
 }
 
 /** One interview turn, with the anchor verified against the owner's words before it is used. */
+/** Fields already asked about in this conversation. */
+export function askedFields(transcript: ChatTurn[]): string[] {
+  return transcript.filter((turn) => turn.role === "assistant" && turn.field).map((turn) => turn.field!);
+}
+
+/** Why a turn cannot be shown to the owner, or null when it can. */
+function rejection(turn: InterviewTurn, b: Business, transcript: ChatTurn[]): string | null {
+  if (turn.done) return null;
+  const words = ownerWords(b, transcript);
+  if (foreignScript(turn.question)) return "the question contains characters from another script";
+  if (formAnswers(b).includes(turn.field as ProfileField)) return `the sign-up form already answers ${turn.field}`;
+  if (askedFields(transcript).includes(turn.field)) return `${turn.field} has already been asked about`;
+  if (asksCoveredGround(turn, transcript)) return `the answer already covered ${turn.field}`;
+  if (!anchoredInOwner(turn, words)) return "the question is not anchored in the owner's own words";
+  return null;
+}
+
 export async function nextTurn(llm: LLMProvider, b: Business, transcript: ChatTurn[]): Promise<InterviewTurn> {
   // A user turn is required: Google's OpenAI-compatible endpoint rejects a system-only request.
   const prompt = [{ role: "system" as const, content: interviewPrompt(b, transcript) }, { role: "user" as const, content: "(Ask the next question.)" }];
   const words = ownerWords(b, transcript);
   const turn = await completeJson(llm, prompt, interviewTurn);
-  if (anchoredInOwner(turn, words) && !asksCoveredGround(turn, transcript)) return turn;
-  // One repair attempt, with the owner's words in front of the model, before the scripted fallback.
+  const first = rejection(turn, b, transcript);
+  if (!first) return turn;
+  // Name the fields that are actually open: a model told "not that one" tends to pick the next
+  // forbidden one, which is how the first question got rejected twice and the interview stopped.
+  const spent = new Set([...formAnswers(b), ...askedFields(transcript)]);
+  const open = PROFILE_FIELDS.filter((field) => !spent.has(field));
+  if (!open.length) return { done: true, field: "none", covered: PROFILE_FIELDS.filter((field) => spent.has(field)), anchor: "", question: "" };
+  // One repair attempt, with the owner's words, the reason, and the open fields in front of the model.
   const repaired = await completeJson(llm, [...prompt, {
     role: "user" as const,
-    content: `That question is not usable. Either its anchor "${turn.anchor}" does not appear in what the owner wrote, or it asks about ${turn.field} after the answer already covered it. Copy a phrase they actually used, and choose a field that is still open. Their words:\n${words.slice(0, 4000)}`,
+    content: `That question cannot be asked because ${first}. Ask about one of these fields only: ${open.join(", ")}. Anchor it in a phrase the owner actually used, in their own script. Their words:\n${words.slice(0, 4000)}`,
   }], interviewTurn);
-  if (!anchoredInOwner(repaired, words) || asksCoveredGround(repaired, transcript)) throw new Error("The question was not anchored in the owner's own words, or it asked again about something already answered");
+  const second = rejection(repaired, b, transcript);
+  if (second) throw new Error(`The interview question was rejected: ${second}`);
   return repaired;
 }
 
@@ -236,6 +287,10 @@ export function buildInterviewGraph(llm: LLMProvider) {
   return new StateGraph(State)
     .addNode("ask", async (s) => {
       const answered = userTurns(s.transcript);
+      // Every field asked or already in the form: there is nothing left to interview about.
+      if (answered >= MIN_ANSWERS && [...formAnswers(s.business), ...askedFields(s.transcript)].length >= PROFILE_FIELDS.length) {
+        return { profile: await buildProfile(llm, s.business, s.transcript) };
+      }
       const turn = await nextTurn(llm, s.business, s.transcript);
       // The model decides when the profile is answerable; the floor and the cap are ours.
       if (turn.done && answered >= MIN_ANSWERS) return { profile: await buildProfile(llm, s.business, s.transcript) };

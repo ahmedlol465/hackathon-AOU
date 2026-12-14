@@ -113,9 +113,11 @@ const llm = new MockProvider((m: LlmMessage[]) => {
   if (system.startsWith("You are a strict marketing editor")) return JSON.stringify({ conflict: false, issue: "" });
   if (system.startsWith("You are a marketing researcher") || system.startsWith("You are a local culture advisor") || system.startsWith("You are a copywriter")) return postReply(m, content);
   if (system.startsWith("You are an audience strategist") || system.startsWith("You are a persona reviewer") || system.startsWith("You are a combination editor") || system.startsWith("You are a cultural auditor")) return postReply(m, content);
-  // The adaptive interview: one turn at a time, finished when the profile is answerable.
+  // The adaptive interview: one turn at a time, a different field each time, finished when the
+  // profile is answerable. Three questions is enough for this scripted business.
   const asked = ++questions;
-  return JSON.stringify(asked > 6 ? { done: true, field: "none", anchor: "", question: "" } : { done: false, field: "audience", anchor: "", question: `Question ${asked}?` });
+  const fields = ["tone", "competitors", "goals", "colors"];
+  return JSON.stringify(asked > 3 ? { done: true, field: "none", anchor: "", question: "" } : { done: false, field: fields[asked - 1]!, anchor: "", question: `Question ${asked}?` });
 });
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
@@ -171,7 +173,7 @@ describe("http surface", () => {
     const sessionId = interview.body.sessionId as string;
     expect(interview.body.question).toBe("Question 1?");
     let answer = await call.post(`/interviews/${sessionId}/answer`).set(auth(token)).send({ answer: "first" });
-    for (let i = 2; i <= 6; i++) answer = await call.post(`/interviews/${sessionId}/answer`).set(auth(token)).send({ answer: `answer ${i}` });
+    for (let i = 2; i <= 3; i++) answer = await call.post(`/interviews/${sessionId}/answer`).set(auth(token)).send({ answer: `answer ${i}` });
     expect(answer.status).toBe(200);
     expect(answer.body.done).toBe(true);
     expect(answer.body.profile.summary).toBe("Cozy cafe");

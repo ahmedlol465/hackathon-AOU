@@ -41,8 +41,8 @@ const AUDIENCE = {
 };
 
 const READY = {
-  ar: "جاهز النهارده: المقابلة، والبحث بمصادره، والاستراتيجية والتقويم، والكتابة، والصور، والمراجعة، وتصدير البوست كملف. ربط حساب فيسبوك أو إنستجرام مبني لكنه مش متشغّل، والنتايج بتتكتب بإيدك: مفيش حاجة بتتقري من المنصات.",
-  en: "Ready today: the interview, research with its sources, the strategy and calendar, drafting, images, review and exporting a post as a file. Connecting a Facebook or Instagram account is built but not switched on, and results are entered by hand: nothing is read back from a platform.",
+  ar: "جاهز النهارده: المقابلة، والكتابة من المصادر اللي إنت بتمدّها، والاستراتيجية والتقويم، والصور، والمراجعة، وتصدير البوست كملف. البحث التلقائي بيشتغل بس لما يكون مفعّل. ربط حساب فيسبوك أو إنستجرام مبني لكنه مش متشغّل، والنتايج بتتكتب بإيدك: مفيش حاجة بتتقري من المنصات.",
+  en: "Ready today: the interview, drafting from the sources you supply, the strategy and calendar, images, review and exporting a post as a file. Automatic search runs only when it is switched on. Connecting a Facebook or Instagram account is built but not switched on, and results are entered by hand: nothing is read back from a platform.",
 };
 
 const PRICE = {

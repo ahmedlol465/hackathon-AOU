@@ -294,6 +294,8 @@ describe("post generation", () => {
     expect(unsupportedQuantities({ headline: "ساعتين", body: "" }, "الفيديو ساعتين بالكتير")).toEqual([]);
     expect(unsupportedQuantities({ headline: "خمسة", body: "" }, "no facts")).toEqual([]);
     expect(unsupportedQuantities({ headline: "تلات أيام", body: "" }, "بنشتغل 3 أيام")).toEqual([]);
+    // A number of something else in the facts does not license the claim.
+    expect(unsupportedQuantities({ headline: "ساعتين", body: "" }, "عندنا 2 طرابيزات")).toEqual(["ساعتين"]);
   });
 
   it("rewrites a post that states a number the business facts never mention", async () => {
@@ -310,14 +312,16 @@ describe("post generation", () => {
     expect(check![0]!.content).toContain("47");
   });
 
-  it("fails the run rather than ship a number the business facts do not support", async () => {
-    const invented = { headline: "Delivery in 47 minutes", body: "Order now", hashtags: ["#a"], imagePrompt: "a cup" };
+  it("drops the claim instead of failing when the rewrite keeps the number", async () => {
+    const invented = { headline: "Delivery in 47 minutes", body: "Order now.\nWe are open late.", hashtags: ["#a"], imagePrompt: "a cup" };
     const s = await setup((m) => m[0]!.content.startsWith("You are the fact checker") ? JSON.stringify(invented) : postReply(m, m[0]!.content.startsWith("You are a combination editor") || m[0]!.content.startsWith("You are the writer") ? invented : content));
-    const r = await s.create();
-    await expect(s.queue.drain()).rejects.toThrow("not in the business facts");
+    const r = await s.create(); await s.queue.drain();
     const post = (await s.store.getPost(r.body.id))!;
-    expect(post.status).toBe("failed");
-    expect(post.error).toContain("47");
+    // The post is never blocked and never promises something the business cannot do.
+    expect(post.status).toBe("draft_ready");
+    expect(post.content!.body).toBe("Order now.\nWe are open late.");
+    expect(post.content!.headline).not.toContain("47");
+    expect(post.content!.headline).toBe("announce winter menu");
   });
 
   it("throws out an objection that quotes no line, and top marks handed out with nothing to fix", async () => {

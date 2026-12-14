@@ -8,7 +8,7 @@ import { buildPostGraph } from "./generation/graph.js";
 import { withBusiness } from "../../../lib/usage-context.js";
 import type { GenerationRepository, PostPatch } from "./generation/repository.js";
 import type { EvidenceCollector } from "./generation/evidence.js";
-import { unsupportedNumbers, unsupportedQuantities } from "./generation/numbers.js";
+import { dropClaims, unsupportedNumbers, unsupportedQuantities } from "./generation/numbers.js";
 import { completeJson } from "../../../providers/structured-output.js";
 export { buildPostGraph } from "./generation/graph.js";
 
@@ -80,9 +80,14 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
           { role: "system", content: `You are the fact checker for one business. The post below states numbers the owner's own facts never mention: ${invented.join(", ")}. Rewrite the post so it makes the same point without those numbers, or using only numbers the facts support. Do not invent a replacement number and do not add a new claim. Keep the headline, the hook and the single call to action. Return ONLY JSON: headline, body, hashtags (string[]), imagePrompt.\nOwner's facts:\n${facts}` },
           { role: "user", content: JSON.stringify({ headline: last.content.headline, body: last.content.body, hashtags: last.content.hashtags, unsupported: invented }) },
         ], postContent);
-        const left = unsupportedNumbers(fixed, facts);
-        if (left.length) throw new Error(`A number in this post is not in the business facts: ${left.join(", ")}. Add the fact to the business profile, or retry the post.`);
         last.content = fixed;
+      }
+      const left = [...unsupportedNumbers(last.content, facts), ...unsupportedQuantities(last.content, facts)];
+      if (left.length) {
+        // Still there after the rewrite: drop the claim rather than ship it or block the post.
+        const trimmed = dropClaims(last.content, left, post.request);
+        if (!trimmed.body.trim()) throw new Error(`A number in this post is not in the business facts: ${left.join(", ")}. Add the fact to the business profile, or retry the post.`);
+        last.content = trimmed;
       }
       const content = out.drafts.at(-1)!.content;
       const first = out.drafts[0]!.content;

@@ -87,9 +87,23 @@ export function quantitiesIn(text: string): Quantity[] {
  * "ساعتين" against a one-hour ceiling is the error this exists for: no digit, still a claim.
  */
 export function unsupportedQuantities(content: Pick<PostContent, "headline" | "body">, facts: string): string[] {
+  // Value and unit together: a fact mentioning 2 of something else does not license "ساعتين".
   const allowed = new Set(quantitiesIn(facts).map((q) => `${q.value}:${q.unit}`));
-  const digits = new Set(numbersIn(facts).map(same));
-  const bad = quantitiesIn(`${content.headline}\n${content.body}`)
-    .filter((q) => !allowed.has(`${q.value}:${q.unit}`) && !digits.has(String(q.value)));
+  const bad = quantitiesIn(`${content.headline}\n${content.body}`).filter((q) => !allowed.has(`${q.value}:${q.unit}`));
   return [...new Set(bad.map((q) => q.phrase))];
+}
+
+/**
+ * The last resort before a post would be blocked: take out the sentences that make a claim
+ * the business cannot support. A false hold then costs a rewrite, not a lost post.
+ */
+export function dropClaims(content: PostContent, claims: string[], fallbackLabel: string): PostContent {
+  const bad = claims.map((c) => c.toLowerCase()).filter(Boolean);
+  const hit = (line: string) => bad.some((claim) => line.toLowerCase().includes(claim));
+  const body = content.body.split("\n")
+    .map((line) => (hit(line) ? line.split(/(?<=[.!?؟])\s+/u).filter((sentence) => !hit(sentence)).join(" ").trim() : line))
+    .filter((line) => line.trim())
+    .join("\n")
+    .trim();
+  return { ...content, headline: hit(content.headline) ? fallbackLabel.trim().slice(0, 300) || content.headline : content.headline, body };
 }

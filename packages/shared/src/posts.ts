@@ -13,7 +13,8 @@ export type PersonaNote = z.infer<typeof personaNote>;
 export const postContent = z.object({
   headline: z.string().trim().min(1).max(300),
   body: z.string().trim().min(1).max(12000),
-  hashtags: modelTextList(30, 100).default([]),
+  // A tag is stored the way it is written in a post: a model that answers "coffee" still means "#coffee".
+  hashtags: modelTextList(30, 100).transform((list) => list.map((tag) => tag.replace(/^#*\s*/, "")).filter(Boolean).map((tag) => `#${tag}`)).default([]),
   imagePrompt: z.string().trim().min(1).max(4000),
 });
 export type PostContent = z.infer<typeof postContent>;

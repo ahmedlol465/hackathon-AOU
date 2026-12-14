@@ -68,6 +68,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
             <button className="block" disabled={busy}>{busy ? tx("Please wait...") : mode === "forgot" ? tx("Send reset link") : mode === "login" ? tx("Sign in") : tx("Create account")}</button>
           </form>
           <p className="auth-note">{tx("Content shaped by context. Always reviewed by you.")}</p>
+          <p className="auth-note"><a href="/about">{tx("What is Sanad?")}</a></p>
           <p className="auth-switch">
             <button className="link" disabled={busy} onClick={() => { clear(); setValidation(""); setShowPassword(false); setRequested(false); setMode(mode === "login" ? "register" : "login"); }}>
               {mode === "login" ? tx("Don't have an account? Create an account") : tx("Have an account? Sign in")}

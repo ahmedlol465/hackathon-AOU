@@ -193,6 +193,7 @@ export function Landing({ onStart }: { onStart: () => void }) {
           <a href="#what">{tx("What it does")}</a>
           <a href="#how">{tx("How it works")}</a>
           <a href="#ready">{tx("What is ready today")}</a>
+          <a href="/about">{tx("What is Sanad?")}</a>
         </div>
         <div className="landing-footer-col">
           <h3>{tx("Account")}</h3>

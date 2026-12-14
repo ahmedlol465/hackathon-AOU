@@ -56,3 +56,39 @@ describe("the production web app", () => {
     expect(res.headers["cache-control"]).toBe("no-store");
   });
 });
+
+describe("the pages a stranger can read without signing in", () => {
+  it("answers /about with real HTML, no bundle needed", async () => {
+    const res = await request(app).get("/about");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/html");
+    // The content a search engine reads is in the response, not assembled by JavaScript later.
+    expect(res.text).toContain("<h1");
+    expect(res.text).toContain("سند");
+    expect(res.text).toContain("مجاني");
+    expect(res.text).toContain('<link rel="canonical" href="https://sanad.tedora.net/about"');
+    expect(res.text).toContain('"@type":"SoftwareApplication"');
+    expect(res.text).not.toContain('<div id="root">');
+  });
+
+  it("serves /about with and without the trailing slash, and lets a crawler keep it for an hour", async () => {
+    const res = await request(app).get("/about/");
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("public, max-age=3600");
+  });
+
+  it("puts the landing's own words inside the mount point at the root, where React replaces them", async () => {
+    const res = await request(app).get("/");
+    expect(res.text).toContain('<div id="root"><style>');
+    expect(res.text).toContain("Content that starts from understanding your business");
+    expect(res.text).toContain("مجاني");
+    expect(res.text).toContain('href="/about"');
+  });
+
+  it("leaves every other route with the bare shell", async () => {
+    for (const path of ["/b/abc/studio", "/login", "/dashboard"]) {
+      const res = await request(app).get(path);
+      expect({ path, body: res.text.includes("Content that starts from understanding your business") }).toEqual({ path, body: false });
+    }
+  });
+});

@@ -15,6 +15,9 @@ export interface LlmConfig {
 
 export function llmConfigFromEnv(env: NodeJS.ProcessEnv = process.env): LlmConfig | null {
   if (!env.LLM_API_KEY) return null;
+  // Only the first key is used: a quota belongs to the project, so a second key adds nothing and
+  // switching projects to pool free quota needs Google's consent. Say so rather than ignore it silently.
+  if (/[\s,]/.test(env.LLM_API_KEY.trim())) console.warn("LLM_API_KEY holds more than one key; only the first is used, and rate limits are answered by waiting.");
   return {
     baseUrl: env.LLM_BASE_URL ?? "https://openrouter.ai/api/v1",
     apiKey: env.LLM_API_KEY,
@@ -53,22 +56,12 @@ export class OpenAICompatibleProvider implements LLMProvider {
     private fetchFn: typeof fetch = fetch,
     private sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   ) {}
-  /** More than one key may be supplied, separated by commas or spaces, so one can rest while another works. */
-  private keys() { return this.cfg.apiKey.split(/[\s,]+/).map((k) => k.trim()).filter(Boolean); }
-  private cursor = 0;
-  /** A key that hit a rate limit rests for a minute instead of failing the post. */
-  private cooling = new Map<string, number>();
-  private pickKey(): string {
-    const keys = this.keys();
-    const now = Date.now();
-    const ready = keys.filter((k) => (this.cooling.get(k) ?? 0) <= now);
-    if (ready.length) return ready[this.cursor++ % ready.length]!;
-    // Every key is resting: use the one that has rested longest rather than refusing to try.
-    const soonest = keys.reduce((best, k) => ((this.cooling.get(k) ?? 0) < (this.cooling.get(best) ?? 0) ? k : best), keys[0]!);
-    return soonest;
-  }
-  /** How long a key that hit a rate limit stays out of rotation, when the provider does not say. */
-  static COOLDOWN_MS = 60_000;
+  /**
+   * One key. Gemini's quota is per project, not per key, so a second key in the same project adds
+   * no capacity, and switching projects to pool free quota needs Google's consent - so rotation on a
+   * rate limit is deliberately not done here. A rate limit is answered by waiting, not by changing keys.
+   */
+  private key() { return this.cfg.apiKey.trim().split(/[\s,]+/)[0] ?? ""; }
   /** The earliest time the next call may start. */
   private nextCallAt = 0;
   /** How long the provider asked us to wait after a refusal, in ms, so the retry honours it. */
@@ -102,7 +95,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     for (let attempt = 0; attempt <= retries; attempt++) {
       const started = Date.now();
       await this.pace();
-      const key = this.pickKey();
+      const key = this.key();
       try {
         const res = await this.fetchFn(url, {
           method: "POST",
@@ -116,10 +109,10 @@ export class OpenAICompatibleProvider implements LLMProvider {
           // Keep the provider's own reason, redacted: it names the quota that was hit, which the status does not.
           const body = await res.text().catch(() => "");
           const rest = this.restUntil(body, res.headers);
-          if (res.status === 429) {
-            this.cooling.set(key, Date.now() + (rest ?? OpenAICompatibleProvider.COOLDOWN_MS / 1000) * 1000);
-            // Hold every key back for as long as the provider asked, not a guess.
-            if (rest) { this.nextCallAt = Date.now() + rest * 1000; this.restMs = rest * 1000; }
+          if (res.status === 429 && rest) {
+            // Hold back for as long as the provider asked, not a guess, and retry after that.
+            this.nextCallAt = Date.now() + rest * 1000;
+            this.restMs = rest * 1000;
           }
           const detail = redactDetail(body, key);
           const base = res.status === 429 ? `LLM request failed: 429 (provider rate limit)` : `LLM request failed: ${res.status}`;

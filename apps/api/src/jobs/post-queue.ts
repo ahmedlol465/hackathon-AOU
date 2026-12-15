@@ -37,7 +37,10 @@ export class BullPostQueue implements PostQueue {
   }
   startWorker(handler: (postId: string) => Promise<void>) {
     if (this.worker) throw new Error("Post worker already started");
-    this.worker = new Worker(QUEUE, async (job) => handler(String(job.data.postId)), { connection: connectionFromUrl(this.redisUrl), concurrency: 2 });
+    // One generation at a time: a post costs about eighteen model calls, so two at once is what
+    // exhausts a free tier's per-minute limit. Waiting is cheaper than failing, and the queue is
+    // the place to wait. Raise this only with a paid tier behind it.
+    this.worker = new Worker(QUEUE, async (job) => handler(String(job.data.postId)), { connection: connectionFromUrl(this.redisUrl), concurrency: 1 });
     this.worker.on("error", (e) => console.error("Post worker error", e.message));
     return this.worker;
   }

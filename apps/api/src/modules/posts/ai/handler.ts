@@ -8,7 +8,7 @@ import { buildPostGraph } from "./generation/graph.js";
 import { withBusiness } from "../../../lib/usage-context.js";
 import type { GenerationRepository, PostPatch } from "./generation/repository.js";
 import type { EvidenceCollector } from "./generation/evidence.js";
-import { dropClaims, unsupportedNumbers, unsupportedQuantities } from "./generation/numbers.js";
+import { dropClaims, dropUnsupportedCitations, unsupportedCitations, unsupportedNumbers, unsupportedQuantities } from "./generation/numbers.js";
 import { completeJson } from "../../../providers/structured-output.js";
 export { buildPostGraph } from "./generation/graph.js";
 
@@ -89,6 +89,10 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
         if (!trimmed.body.trim()) throw new Error(`A number in this post is not in the business facts: ${left.join(", ")}. Add the fact to the business profile, or retry the post.`);
         last.content = trimmed;
       }
+      // A citation must point at a source this run actually searched: a made-up one is worse than none.
+      const searched = [...(out.evidenceDomains?.floor ?? []), ...(out.evidenceDomains?.chosen ?? []), ...out.evidence.map((e) => { try { return new URL(e.url).hostname.toLowerCase(); } catch { return ""; } })].filter(Boolean);
+      const inventedCitations = unsupportedCitations(out.drafts.at(-1)!.content, searched);
+      if (inventedCitations.length) out.drafts[out.drafts.length - 1]!.content = dropUnsupportedCitations(out.drafts.at(-1)!.content, inventedCitations);
       // A post the channel will not accept is a post the owner cannot publish, so it is made to fit.
       const fitted = fitToChannel(out.drafts.at(-1)!.content, post.channel);
       if (JSON.stringify(fitted) !== JSON.stringify(out.drafts.at(-1)!.content)) out.drafts[out.drafts.length - 1]!.content = fitted;

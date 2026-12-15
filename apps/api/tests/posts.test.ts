@@ -10,7 +10,7 @@ import { postReply, testPersonas } from "./support/post-replies.js";
 import { recoverGenerations } from "../src/modules/posts/ai/generation/recovery.js";
 import { ATTEMPTS_ERROR, LEASE_MS, MAX_GENERATION_ATTEMPTS, STALLED_ERROR, STALLED_MS } from "../src/modules/posts/ai/generation/repository.js";
 import type { EvidenceCollector } from "../src/modules/posts/ai/generation/evidence.js";
-import { unsupportedNumbers, unsupportedQuantities } from "../src/modules/posts/ai/generation/numbers.js";
+import { dropUnsupportedCitations, unsupportedCitations, unsupportedNumbers, unsupportedQuantities } from "../src/modules/posts/ai/generation/numbers.js";
 import { mergeDomains, validDomain } from "../src/modules/posts/ai/generation/evidence.js";
 import { hookIntoBody } from "../src/modules/posts/ai/generation/graph.js";
 import { fitToChannel, postLength } from "@aou/shared";
@@ -224,6 +224,16 @@ describe("post generation", () => {
     expect(history.body[0].audience.basis).toBe("provided_evidence");
     expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are an audience strategist"))).toHaveLength(1);
     expect((await request(s.app).get(`/posts/${r.body.id}/generations`).set(s.b)).status).toBe(404);
+  });
+
+  it("keeps a citation to a source the run searched and removes one it invented", () => {
+    const content = { headline: "h", body: "قهوة بـ 15 جنيه [statista.com]\nالطلب من 7 الصبح [madeupnews.com]", hashtags: [], imagePrompt: "i" };
+    const bad = unsupportedCitations(content, ["statista.com", "example.com"]);
+    expect(bad).toEqual(["madeupnews.com"]);
+    const cleaned = dropUnsupportedCitations(content, bad);
+    expect(cleaned.body).toContain("[statista.com]");
+    expect(cleaned.body).not.toContain("madeupnews.com");
+    expect(cleaned.body.split("\n")[0]).toBe("قهوة بـ 15 جنيه [statista.com]");
   });
 
   it("lets the researcher name this market's sources while the trusted floor stays underneath", async () => {

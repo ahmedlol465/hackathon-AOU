@@ -107,3 +107,21 @@ export function dropClaims(content: PostContent, claims: string[], fallbackLabel
     .trim();
   return { ...content, headline: hit(content.headline) ? fallbackLabel.trim().slice(0, 300) || content.headline : content.headline, body };
 }
+
+/**
+ * A citation the run cannot stand behind. A bracketed domain is kept only when it is a domain this
+ * run actually searched or a source it actually holds; anything else is a citation the model made up,
+ * and a made-up source is worse than no source.
+ */
+export function unsupportedCitations(content: Pick<PostContent, "headline" | "body">, allowed: string[]): string[] {
+  const known = new Set(allowed.map((d) => d.trim().toLowerCase()));
+  const brackets = [...`${content.headline}\n${content.body}`.matchAll(/\[([^\]\n]{3,60})\]/g)].map((m) => m[1]!.trim().toLowerCase());
+  return [...new Set(brackets.filter((value) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(value) && !known.has(value) && !known.has(value.replace(/^www\./, ""))))];
+}
+
+/** Remove the brackets that cite a domain this run never searched, leaving the claim itself alone. */
+export function dropUnsupportedCitations(content: PostContent, unsupported: string[]): PostContent {
+  const bad = new Set(unsupported);
+  const clean = (text: string) => text.replace(/[ \t]*\[([^\]\n]{3,60})\]/g, (whole, value: string) => (bad.has(value.trim().toLowerCase()) ? "" : whole));
+  return { ...content, headline: clean(content.headline).trim(), body: clean(content.body).replace(/[ \t]+$/gm, "").trim() };
+}

@@ -3,7 +3,15 @@ export interface LlmMessage { role: "system" | "user" | "assistant"; content: st
 /** Provider-agnostic. Any OpenAI-compatible API (OpenRouter, Groq, Gemini free tier...) fits. */
 export interface LLMProvider { complete(messages: LlmMessage[]): Promise<string> }
 
-export interface LlmConfig { baseUrl: string; apiKey: string; model: string; timeoutMs?: number; retries?: number }
+export interface LlmConfig {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  timeoutMs?: number;
+  retries?: number;
+  /** Minimum gap between two calls, so one run does not spend a free tier's minute in its first few prompts. */
+  paceMs?: number;
+}
 
 export function llmConfigFromEnv(env: NodeJS.ProcessEnv = process.env): LlmConfig | null {
   if (!env.LLM_API_KEY) return null;
@@ -13,6 +21,7 @@ export function llmConfigFromEnv(env: NodeJS.ProcessEnv = process.env): LlmConfi
     model: env.LLM_MODEL ?? "baidu/ernie-5.5-flash-preview:free",
     timeoutMs: Number(env.LLM_TIMEOUT_MS ?? 30_000),
     retries: Number(env.LLM_RETRIES ?? 3),
+    paceMs: Number(env.LLM_PACING_MS ?? 1500),
   };
 }
 
@@ -58,8 +67,32 @@ export class OpenAICompatibleProvider implements LLMProvider {
     const soonest = keys.reduce((best, k) => ((this.cooling.get(k) ?? 0) < (this.cooling.get(best) ?? 0) ? k : best), keys[0]!);
     return soonest;
   }
-  /** How long a key that hit a rate limit stays out of rotation. */
+  /** How long a key that hit a rate limit stays out of rotation, when the provider does not say. */
   static COOLDOWN_MS = 60_000;
+  /** The earliest time the next call may start. */
+  private nextCallAt = 0;
+  /** How long the provider asked us to wait after a refusal, in ms, so the retry honours it. */
+  private restMs = 0;
+
+  /**
+   * Wait before the next call. A free tier limits input tokens per minute as well as requests per
+   * minute, so a run that fires eighteen prompts back to back can be refused from its second call.
+   * A run that takes a little longer and completes beats one that fails fast.
+   */
+  private async pace() {
+    const wait = this.nextCallAt - Date.now();
+    if (wait > 0) await this.sleep(wait);
+    this.nextCallAt = Date.now() + (this.cfg.paceMs ?? 0);
+  }
+
+  /** How long the provider asked us to wait, from the body or the Retry-After header. */
+  private restUntil(body: string, headers?: Headers): number | null {
+    const fromHeader = Number(headers?.get("retry-after") ?? NaN);
+    if (Number.isFinite(fromHeader) && fromHeader > 0) return Math.min(300, fromHeader);
+    const match = body.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/) ?? body.match(/quota_reset["'\s:]+"?(\d+)s/);
+    const seconds = match ? Math.ceil(Number(match[1])) : NaN;
+    return Number.isFinite(seconds) && seconds > 0 ? Math.min(300, seconds) : null;
+  }
 
   async complete(messages: LlmMessage[]) {
     const retries = this.cfg.retries ?? 2;
@@ -68,6 +101,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     let err: unknown;
     for (let attempt = 0; attempt <= retries; attempt++) {
       const started = Date.now();
+      await this.pace();
       const key = this.pickKey();
       try {
         const res = await this.fetchFn(url, {
@@ -80,8 +114,14 @@ export class OpenAICompatibleProvider implements LLMProvider {
           const retryable = res.status === 429 || res.status >= 500;
           // 429 is the provider refusing for now, not a defect in the app; say so where the user reads it.
           // Keep the provider's own reason, redacted: it names the quota that was hit, which the status does not.
-          if (res.status === 429) this.cooling.set(key, Date.now() + OpenAICompatibleProvider.COOLDOWN_MS);
-          const detail = redactDetail(await res.text().catch(() => ""), key);
+          const body = await res.text().catch(() => "");
+          const rest = this.restUntil(body, res.headers);
+          if (res.status === 429) {
+            this.cooling.set(key, Date.now() + (rest ?? OpenAICompatibleProvider.COOLDOWN_MS / 1000) * 1000);
+            // Hold every key back for as long as the provider asked, not a guess.
+            if (rest) { this.nextCallAt = Date.now() + rest * 1000; this.restMs = rest * 1000; }
+          }
+          const detail = redactDetail(body, key);
           const base = res.status === 429 ? `LLM request failed: 429 (provider rate limit)` : `LLM request failed: ${res.status}`;
           throw Object.assign(new Error(detail ? `${base}: ${detail}` : base), { retryable, status: res.status });
         }
@@ -101,7 +141,10 @@ export class OpenAICompatibleProvider implements LLMProvider {
         err = e;
         const retryable = (e as { retryable?: boolean }).retryable ?? !(e instanceof Error && e.message.startsWith("LLM request failed: 4"));
         if (attempt >= retries || !retryable) break;
-        await this.sleep(1000 * 4 ** attempt); // 1s, 4s, 16s - upstream rate limits need real seconds
+        // Wait as long as the provider asked when it said so; otherwise 1s, 4s, 16s.
+        const wait = this.restMs || 1000 * 4 ** attempt;
+        this.restMs = 0;
+        await this.sleep(wait);
       }
     }
     this.onUsage?.({

@@ -92,4 +92,32 @@ describe("OpenAICompatibleProvider", () => {
     await p.complete([{ role: "user", content: "again" }]);
     expect(used[2]).toBe("Bearer key-two");
   });
+
+  it("keeps a gap between calls so one run cannot spend a free tier's minute at once", async () => {
+    const sleeps: number[] = [];
+    const p = new OpenAICompatibleProvider({ baseUrl: "https://x", apiKey: "k", model: "m", paceMs: 1500 },
+      async () => new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 }),
+      async (ms) => { sleeps.push(ms); });
+    await p.complete([{ role: "user", content: "one" }]);
+    expect(sleeps).toEqual([]); // the first call has nothing to wait behind
+    await p.complete([{ role: "user", content: "two" }]);
+    expect(sleeps).toHaveLength(1);
+    expect(sleeps[0]!).toBeGreaterThan(1000);
+    expect(sleeps[0]!).toBeLessThanOrEqual(1500);
+  });
+
+  it("waits as long as the provider asks after a refusal, not a fixed backoff", async () => {
+    const sleeps: number[] = [];
+    let call = 0;
+    const p = new OpenAICompatibleProvider({ baseUrl: "https://x", apiKey: "k", model: "m", retries: 1 },
+      async () => {
+        call++;
+        return call === 1
+          ? new Response(JSON.stringify({ error: { message: "Quota exceeded", details: [{ retryDelay: "7s" }] } }), { status: 429 })
+          : new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+      },
+      async (ms) => { sleeps.push(ms); });
+    expect(await p.complete([{ role: "user", content: "hi" }])).toBe("ok");
+    expect(sleeps.some((ms) => ms >= 6900 && ms <= 7100)).toBe(true);
+  });
 });

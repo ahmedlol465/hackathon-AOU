@@ -131,3 +131,7 @@ label{display:block;font-size:12px;font-weight:600;margin-block:12px 5px}input,t
 .held-note ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; }
 .held-note li { display: grid; gap: 2px; font-size: 13px; }
 .held-note q { font-style: italic; }
+
+/* A channel that refuses a long post gives no error, so the count sits with the text. */
+.char-count { margin: 6px 0 0; font-size: 12px; color: var(--ink-soft); }
+.char-count.over { color: var(--danger, #b3261e); font-weight: 600; }

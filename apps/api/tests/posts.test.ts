@@ -11,6 +11,8 @@ import { recoverGenerations } from "../src/modules/posts/ai/generation/recovery.
 import { ATTEMPTS_ERROR, LEASE_MS, MAX_GENERATION_ATTEMPTS, STALLED_ERROR, STALLED_MS } from "../src/modules/posts/ai/generation/repository.js";
 import type { EvidenceCollector } from "../src/modules/posts/ai/generation/evidence.js";
 import { unsupportedNumbers, unsupportedQuantities } from "../src/modules/posts/ai/generation/numbers.js";
+import { hookIntoBody } from "../src/modules/posts/ai/generation/graph.js";
+import { fitToChannel, postLength } from "@aou/shared";
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
 const strat = { positioning: "p", pillars: [{ name: "Tips", description: "d" }], channels: ["instagram", "facebook"], postsPerWeek: 3, kpis: ["reach"] };
@@ -128,7 +130,7 @@ describe("post generation", () => {
     const r = await s.create();
     await s.queue.drain();
     const creative = s.llm.calls.find((c) => c[0]!.content.startsWith("You are a copywriter"))!;
-    for (const rule of ["first line is the whole ad", "Exactly one call to action", "at most 6 lines on Facebook", "Proof beats claims"]) {
+    for (const rule of ["first line is the whole ad", "Exactly one call to action", "at most 6 on Facebook", "Proof beats claims"]) {
       expect(creative[0]!.content).toContain(rule);
     }
     expect((await s.store.getPost(r.body.id))!.status).toBe("draft_ready");
@@ -288,6 +290,35 @@ describe("post generation", () => {
     const r = await s.create(); await s.queue.drain();
     const [run] = await s.store.listGenerations(r.body.id);
     expect(run!.held).toBeUndefined();
+  });
+
+  it("stores a tag with its hash, whether the model or the owner typed it", async () => {
+    const s = await setup();
+    const r = await s.create(); await s.queue.drain();
+    const saved = await request(s.app).put(`/posts/${r.body.id}/content`).set(s.a)
+      .send({ headline: "Morning coffee", body: "Come by", hashtags: ["coffee", "#cairo"], imagePrompt: "a cup" });
+    expect(saved.status).toBe(200);
+    expect(saved.body.content.hashtags).toEqual(["#coffee", "#cairo"]);
+  });
+
+  it("moves a hook stranded in the label into the first line of the body", () => {
+    const stranded = { headline: "قهوة على مزاجك في 3 دقايق بس وانت ماشي", body: "بنعمل قهوة حلوة\nتعالى الصبح", hashtags: [], imagePrompt: "a cup" };
+    const fixed = hookIntoBody(stranded, "announce the morning coffee");
+    expect(fixed.body.split("\n")[0]).toBe("قهوة على مزاجك في 3 دقايق بس وانت ماشي");
+    expect(fixed.headline).toBe("announce the morning coffee");
+    // A label that is not the hook, and a body that already opens on it, are left alone.
+    const fine = { headline: "morning coffee", body: "قهوة في 3 دقايق\nتعالى الصبح", hashtags: [], imagePrompt: "a cup" };
+    expect(hookIntoBody(fine, "announce the morning coffee")).toEqual(fine);
+  });
+
+  it("counts a link as 23 characters on X and makes an over-long post fit", () => {
+    const content = { headline: "h", body: `See https://example.com/a/very/long/path/that/goes/on\n${"word ".repeat(60)}`, hashtags: ["#coffee", "#cairo"], imagePrompt: "i" };
+    expect(postLength({ body: "https://example.com/anything", hashtags: [] }, "x")).toBe(23);
+    const fitted = fitToChannel(content, "x");
+    expect(postLength(fitted, "x")).toBeLessThanOrEqual(280);
+    expect(fitted.hashtags).toEqual([]);
+    // Another channel keeps the tags it can afford.
+    expect(fitToChannel(content, "linkedin").hashtags).toEqual(["#coffee", "#cairo"]);
   });
 
   it("counts a number the owner never gave as unsupported, in any digit script", () => {

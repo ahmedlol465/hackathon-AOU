@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { postAllows, postContent, type Business, type BrandProfile, type GenerationRun, type Strategy } from "@aou/shared";
+import { fitToChannel, postAllows, postContent, type Business, type BrandProfile, type GenerationRun, type Strategy } from "@aou/shared";
 import type { EmbeddingProvider } from "../../../providers/embeddings.js";
 import type { LLMProvider } from "../../../providers/llm.js";
 import { businessLanguage, withOutputLanguage } from "../../../providers/language.js";
@@ -89,6 +89,9 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
         if (!trimmed.body.trim()) throw new Error(`A number in this post is not in the business facts: ${left.join(", ")}. Add the fact to the business profile, or retry the post.`);
         last.content = trimmed;
       }
+      // A post the channel will not accept is a post the owner cannot publish, so it is made to fit.
+      const fitted = fitToChannel(out.drafts.at(-1)!.content, post.channel);
+      if (JSON.stringify(fitted) !== JSON.stringify(out.drafts.at(-1)!.content)) out.drafts[out.drafts.length - 1]!.content = fitted;
       const content = out.drafts.at(-1)!.content;
       const first = out.drafts[0]!.content;
       // The owner's switch decides: leave the draft in review, or approve it so the publisher sends it.

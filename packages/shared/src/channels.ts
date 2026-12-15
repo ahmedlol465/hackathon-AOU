@@ -41,19 +41,36 @@ export function overLimit(content: Pick<PostContent, "body" | "hashtags">, chann
 }
 
 /**
- * Make the post fit. Tags go first, because they are the least load-bearing part, then whole
- * lines from the end of the body. A post that cannot fit is cut rather than handed over broken.
+ * Make the post fit without losing what it exists for. Tags go first, then the middle of the
+ * body: whole lines, then sentences, then an ellipsis. The first line (the hook) and the last
+ * line (the ask) are never touched, and if those two alone are too long the post stays over the
+ * limit rather than losing one of them.
  */
 export function fitToChannel(content: PostContent, channel?: string | null): PostContent {
   const limit = channelLimit(channel);
   let next = { ...content };
   while (next.hashtags.length && postLength(next, channel) > limit.chars) next = { ...next, hashtags: next.hashtags.slice(0, -1) };
-  while (postLength(next, channel) > limit.chars) {
-    const lines = next.body.split("\n");
-    if (lines.length <= 1) break;
-    next = { ...next, body: lines.slice(0, -1).join("\n").trim() };
+  const lines = (body: string) => body.split("\n").filter((line, index, all) => line.trim() || index === 0 || index === all.length - 1);
+  const withBody = (body: string) => ({ ...next, body });
+
+  // Whole middle lines, longest first.
+  while (postLength(next, channel) > limit.chars && lines(next.body).length > 2) {
+    const all = lines(next.body);
+    let longest = 1;
+    for (let i = 1; i < all.length - 1; i++) if (all[i]!.length > all[longest]!.length) longest = i;
+    next = withBody(all.filter((_, i) => i !== longest).join("\n"));
   }
-  const length = postLength(next, channel);
-  if (length > limit.chars) next = { ...next, body: [...next.body].slice(0, limit.chars - (next.hashtags.length ? postLength({ body: "", hashtags: next.hashtags }, channel) + 1 : 0)).join("").trim() };
+  // Then sentences in the middle.
+  while (postLength(next, channel) > limit.chars && lines(next.body).length > 2) {
+    const all = lines(next.body);
+    const sentences = all.slice(1, -1).join(" ").split(/(?<=[.!?؟])\s+/u).filter(Boolean);
+    if (sentences.length <= 1) break;
+    next = withBody([all[0]!, sentences.slice(0, -1).join(" "), all[all.length - 1]!].join("\n"));
+  }
+  // Then an ellipsis, so the hook still leads into the ask.
+  if (postLength(next, channel) > limit.chars && lines(next.body).length > 2) {
+    const all = lines(next.body);
+    next = withBody([all[0]!, "…", all[all.length - 1]!].join("\n"));
+  }
   return next;
 }

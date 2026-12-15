@@ -338,12 +338,15 @@ describe("post generation", () => {
     expect(hookIntoBody(fine, "announce the morning coffee")).toEqual(fine);
   });
 
-  it("counts a link as 23 characters on X and makes an over-long post fit", () => {
-    const content = { headline: "h", body: `See https://example.com/a/very/long/path/that/goes/on\n${"word ".repeat(60)}`, hashtags: ["#coffee", "#cairo"], imagePrompt: "i" };
+  it("counts a link as 23 characters on X and makes an over-long post fit without losing the hook or the ask", () => {
+    const body = ["قهوة في 3 دقايق بس", "سطر تاني طويل ".repeat(8).trim(), "سطر تالت طويل ".repeat(8).trim(), "تعالى الصبح واطلب واحدة"];
+    const content = { headline: "h", body: body.join("\n"), hashtags: ["#coffee", "#cairo"], imagePrompt: "i" };
     expect(postLength({ body: "https://example.com/anything", hashtags: [] }, "x")).toBe(23);
     const fitted = fitToChannel(content, "x");
     expect(postLength(fitted, "x")).toBeLessThanOrEqual(280);
-    expect(fitted.hashtags).toEqual([]);
+    expect(fitted.hashtags.length).toBeLessThan(2);
+    expect(fitted.body.split("\n")[0]).toBe(body[0]);
+    expect(fitted.body.split("\n").at(-1)).toBe(body[3]);
     // Another channel keeps the tags it can afford.
     expect(fitToChannel(content, "linkedin").hashtags).toEqual(["#coffee", "#cairo"]);
   });

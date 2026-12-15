@@ -292,6 +292,33 @@ describe("post generation", () => {
     expect(run!.held).toBeUndefined();
   });
 
+  it("leaves a rate-limited run recoverable instead of a dead row", async () => {
+    let limited = true;
+    const s = await setup((m) => {
+      if (limited) throw Object.assign(new Error("LLM request failed: 429 (provider rate limit)"), { retryable: true });
+      return good(m);
+    });
+    const r = await s.create();
+    await expect(s.queue.drain()).rejects.toThrow("429");
+    const post = (await s.store.getPost(r.body.id))!;
+    const [run] = await s.store.listGenerations(post.id);
+    // Not failed: the run waits as queued, so the queue and the recovery sweep can pick it up again.
+    expect(post.status).not.toBe("failed");
+    expect(run!.status).toBe("queued");
+    expect(run!.error).toContain("429");
+    limited = false;
+    await s.queue.enqueue(post.id);
+    await s.queue.drain();
+    expect((await s.store.getPost(r.body.id))!.status).toBe("draft_ready");
+  });
+
+  it("still fails a run that is broken rather than rate limited", async () => {
+    const s = await setup(() => { throw new Error("LLM request failed: 400 (bad request)"); });
+    const r = await s.create();
+    await expect(s.queue.drain()).rejects.toThrow("400");
+    expect((await s.store.getPost(r.body.id))!.status).toBe("failed");
+  });
+
   it("stores a tag with its hash, whether the model or the owner typed it", async () => {
     const s = await setup();
     const r = await s.create(); await s.queue.drain();

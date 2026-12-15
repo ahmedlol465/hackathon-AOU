@@ -114,7 +114,14 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
         catch (e) { console.error("embedding failed (post unaffected)", (e as Error).message); }
       }
     } catch (e) {
-      if (!lost) await store.saveGeneration({ ...run, status: "failed", error: (e as Error).message.slice(0, 300) }, owner, { status: "failed", error: (e as Error).message.slice(0, 300) });
+      const message = (e as Error).message.slice(0, 300);
+      // A provider rate limit is not a defect in this post: leave the run queued so the recovery
+      // sweep and the queue retry it, instead of leaving a dead row that only a person can revive.
+      const retryable = (e as { retryable?: boolean }).retryable === true;
+      if (!lost) {
+        if (retryable) await store.saveGeneration({ ...run, status: "queued", error: message }, owner);
+        else await store.saveGeneration({ ...run, status: "failed", error: message }, owner, { status: "failed", error: message });
+      }
       throw e;
     } finally { clearInterval(heartbeat); }
   };

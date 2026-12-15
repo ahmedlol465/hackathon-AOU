@@ -32,7 +32,8 @@ export class BullPostQueue implements PostQueue {
   private worker?: Worker;
   constructor(private redisUrl: string) { this.q = new Queue(QUEUE, { connection: connectionFromUrl(redisUrl) }); }
   async enqueue(postId: string) {
-    await this.q.add("generate", { postId }, { jobId: postId, attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: true, removeOnFail: true });
+    // Rate limits need real seconds: five attempts, 30s doubling, before the job is given up on.
+    await this.q.add("generate", { postId }, { jobId: postId, attempts: 5, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: true, removeOnFail: true });
   }
   startWorker(handler: (postId: string) => Promise<void>) {
     if (this.worker) throw new Error("Post worker already started");

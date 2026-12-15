@@ -74,4 +74,22 @@ describe("OpenAICompatibleProvider", () => {
     expect(error?.message).not.toContain("secret-key-value");
     expect(error?.retryable).toBe(true);
   });
+
+  it("rotates between supplied keys and rests one that hits a rate limit", async () => {
+    const used: string[] = [];
+    let call = 0;
+    const p = new OpenAICompatibleProvider({ baseUrl: "https://x", apiKey: "key-one,key-two", model: "m", retries: 1 }, async (_url, init) => {
+      used.push(String((init as RequestInit).headers && ((init as RequestInit).headers as Record<string, string>).authorization));
+      call++;
+      return call === 1
+        ? new Response(JSON.stringify({ error: { message: "Quota exceeded" } }), { status: 429 })
+        : new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+    });
+    expect(await p.complete([{ role: "user", content: "hi" }])).toBe("ok");
+    // The key that was refused rests, so the retry and the next request both go to the other one.
+    expect(used[0]).toBe("Bearer key-one");
+    expect(used[1]).toBe("Bearer key-two");
+    await p.complete([{ role: "user", content: "again" }]);
+    expect(used[2]).toBe("Bearer key-two");
+  });
 });

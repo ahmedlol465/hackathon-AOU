@@ -44,6 +44,23 @@ export class OpenAICompatibleProvider implements LLMProvider {
     private fetchFn: typeof fetch = fetch,
     private sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   ) {}
+  /** More than one key may be supplied, separated by commas or spaces, so one can rest while another works. */
+  private keys() { return this.cfg.apiKey.split(/[\s,]+/).map((k) => k.trim()).filter(Boolean); }
+  private cursor = 0;
+  /** A key that hit a rate limit rests for a minute instead of failing the post. */
+  private cooling = new Map<string, number>();
+  private pickKey(): string {
+    const keys = this.keys();
+    const now = Date.now();
+    const ready = keys.filter((k) => (this.cooling.get(k) ?? 0) <= now);
+    if (ready.length) return ready[this.cursor++ % ready.length]!;
+    // Every key is resting: use the one that has rested longest rather than refusing to try.
+    const soonest = keys.reduce((best, k) => ((this.cooling.get(k) ?? 0) < (this.cooling.get(best) ?? 0) ? k : best), keys[0]!);
+    return soonest;
+  }
+  /** How long a key that hit a rate limit stays out of rotation. */
+  static COOLDOWN_MS = 60_000;
+
   async complete(messages: LlmMessage[]) {
     const retries = this.cfg.retries ?? 2;
     const timeoutMs = this.cfg.timeoutMs ?? 30_000;
@@ -51,10 +68,11 @@ export class OpenAICompatibleProvider implements LLMProvider {
     let err: unknown;
     for (let attempt = 0; attempt <= retries; attempt++) {
       const started = Date.now();
+      const key = this.pickKey();
       try {
         const res = await this.fetchFn(url, {
           method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${this.cfg.apiKey}` },
+          headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
           body: JSON.stringify({ model: this.cfg.model, messages, temperature: 0.4 }),
           signal: AbortSignal.timeout(timeoutMs),
         });
@@ -62,7 +80,8 @@ export class OpenAICompatibleProvider implements LLMProvider {
           const retryable = res.status === 429 || res.status >= 500;
           // 429 is the provider refusing for now, not a defect in the app; say so where the user reads it.
           // Keep the provider's own reason, redacted: it names the quota that was hit, which the status does not.
-          const detail = redactDetail(await res.text().catch(() => ""), this.cfg.apiKey);
+          if (res.status === 429) this.cooling.set(key, Date.now() + OpenAICompatibleProvider.COOLDOWN_MS);
+          const detail = redactDetail(await res.text().catch(() => ""), key);
           const base = res.status === 429 ? `LLM request failed: 429 (provider rate limit)` : `LLM request failed: ${res.status}`;
           throw Object.assign(new Error(detail ? `${base}: ${detail}` : base), { retryable, status: res.status });
         }

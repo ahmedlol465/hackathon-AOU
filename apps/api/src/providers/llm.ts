@@ -29,6 +29,13 @@ export interface UsageRecord {
   businessId?: string | null;
 }
 
+/** The provider's reason for refusing, without the key and without a wall of JSON. */
+function redactDetail(body: string, apiKey: string): string {
+  const withoutKey = apiKey ? body.split(apiKey).join("[redacted]") : body;
+  const redacted = withoutKey.replace(/AIza[0-9A-Za-z_-]{10,}/g, "[redacted]").replace(/\s+/g, " ").trim();
+  return redacted.slice(0, 300);
+}
+
 export class OpenAICompatibleProvider implements LLMProvider {
   /** Called once per finished call (success or failure) with tokens and latency - the base for cost tracking. */
   onUsage?: (r: UsageRecord) => void;
@@ -54,8 +61,10 @@ export class OpenAICompatibleProvider implements LLMProvider {
         if (!res.ok) {
           const retryable = res.status === 429 || res.status >= 500;
           // 429 is the provider refusing for now, not a defect in the app; say so where the user reads it.
-          const message = res.status === 429 ? `LLM request failed: 429 (provider rate limit)` : `LLM request failed: ${res.status}`;
-          throw Object.assign(new Error(message), { retryable });
+          // Keep the provider's own reason, redacted: it names the quota that was hit, which the status does not.
+          const detail = redactDetail(await res.text().catch(() => ""), this.cfg.apiKey);
+          const base = res.status === 429 ? `LLM request failed: 429 (provider rate limit)` : `LLM request failed: ${res.status}`;
+          throw Object.assign(new Error(detail ? `${base}: ${detail}` : base), { retryable, status: res.status });
         }
         const data = (await res.json()) as {
           choices?: { message?: { content?: string } }[];

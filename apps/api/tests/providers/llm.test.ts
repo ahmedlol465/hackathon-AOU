@@ -67,11 +67,11 @@ describe("OpenAICompatibleProvider", () => {
   it("keeps the provider's own reason for a refusal, and never the key", async () => {
     const body = JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded for quota metric 'generate_content_free_tier_requests'", details: [{ metadata: { quota_limit_value: "15", quota_reset: "60s" } }] } });
     const p = new OpenAICompatibleProvider({ baseUrl: "https://x", apiKey: "secret-key-value", model: "m", retries: 0 }, async () => new Response(body, { status: 429 }));
-    const error = await p.complete([{ role: "user", content: "hi" }]).catch((e: Error) => e as Error & { retryable?: boolean });
-    expect(error.message).toContain("429 (provider rate limit)");
-    expect(error.message).toContain("generate_content_free_tier_requests");
-    expect(error.message).toContain("60s");
-    expect(error.message).not.toContain("secret-key-value");
-    expect(error.retryable).toBe(true);
+    const error = await p.complete([{ role: "user", content: "hi" }]).then(() => null, (e: Error & { retryable?: boolean }) => e);
+    expect(error?.message).toContain("429 (provider rate limit)");
+    expect(error?.message).toContain("generate_content_free_tier_requests");
+    expect(error?.message).toContain("60s");
+    expect(error?.message).not.toContain("secret-key-value");
+    expect(error?.retryable).toBe(true);
   });
 });

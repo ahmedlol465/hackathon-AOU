@@ -130,7 +130,7 @@ describe("post generation", () => {
     const r = await s.create();
     await s.queue.drain();
     const creative = s.llm.calls.find((c) => c[0]!.content.startsWith("You are a copywriter"))!;
-    for (const rule of ["first line is the whole ad", "Exactly one call to action", "at most 6 on Facebook", "Proof beats claims"]) {
+    for (const rule of ["first line is the whole ad", "Exactly one call to action", "at most 6 on Facebook", "Proof beats claims", "No flattery"]) {
       expect(creative[0]!.content).toContain(rule);
     }
     expect((await s.store.getPost(r.body.id))!.status).toBe("draft_ready");

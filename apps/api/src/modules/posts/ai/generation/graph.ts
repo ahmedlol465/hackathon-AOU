@@ -34,6 +34,7 @@ export const copywriterRules = `You are a copywriter writing one social post for
 3. Length is a hard limit, not a preference: X 280 characters with every link counted as 23, LinkedIn 3000, Instagram 2200, Facebook effectively unlimited. The count includes the hashtags and every line break, and a post over the limit cannot be published at all. Lines: at most 6 on Facebook, 5 on LinkedIn, 4 on Instagram and X. One idea in the post; cut any line that does not carry it.
 4. Proof beats claims: a real number, a reference to something visible, or an admission of a mistake. Never invent a statistic, a price, a discount or a customer quote.
 5. Write in the owner's register: their dialect, their bluntness. No marketing vocabulary, no emoji walls, no hashtag spam.
+6. No flattery, of the reader or of the business: cut "we are proud", "you deserve", "the best", "amazing", "حبيبي نورتنا", "أحسن حاجة في السوق". Say the thing that is true instead of praising it.
 The headline is a short label for the card (under 60 characters) that summarises the post, and the hook is the first line of the body: the number, tension or loss goes in the body, never only in the label, because the label is never posted.`;
 const cultureLabel = "Culture notes (AI guidance, not religious or legal advice)";
 /** Label the owner's note and the page text so a model never treats either as the other. */

@@ -225,6 +225,18 @@ describe("post generation", () => {
     expect((await request(s.app).get(`/posts/${r.body.id}/generations`).set(s.b)).status).toBe(404);
   });
 
+  it("gives the writer the evidence, with the citation rule and no URL in the post", async () => {
+    const s = await setup();
+    const r = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "quiet study corner", evidence });
+    expect(r.status).toBe(202);
+    await s.queue.drain();
+    const writer = s.llm.calls.find((call) => call[0]!.content.startsWith("You are a copywriter"))!;
+    expect(writer[0]!.content).toContain("[statista.com]");
+    expect(writer[0]!.content).toContain("never put a URL in the post");
+    const sent = JSON.parse(writer[1]!.content);
+    expect(sent.evidence[0]).toMatchObject({ ownerNote: "Several reviews ask about quiet seating for study." });
+  });
+
   it("labels owner notes and extracted page text in every model prompt that receives evidence", async () => {
     const s = await setup();
     const sources = [

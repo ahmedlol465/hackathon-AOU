@@ -35,6 +35,7 @@ export const copywriterRules = `You are a copywriter writing one social post for
 4. Proof beats claims: a real number, a reference to something visible, or an admission of a mistake. Never invent a statistic, a price, a discount or a customer quote.
 5. Write in the owner's register: their dialect, their bluntness. No marketing vocabulary, no emoji walls, no hashtag spam.
 6. No flattery, of the reader or of the business: cut "we are proud", "you deserve", "the best", "amazing", "حبيبي نورتنا", "أحسن حاجة في السوق". Say the thing that is true instead of praising it.
+7. A fact you take from the supplied evidence carries its source at the end of that line, as a short bracket with the domain only, like [statista.com]. Never cite a source you were not given, never put a URL in the post, and never state a number or a claim the evidence does not support. If the evidence says nothing, write without a citation rather than inventing one.
 The headline is a short label for the card (under 60 characters) that summarises the post, and the hook is the first line of the body: the number, tension or loss goes in the body, never only in the label, because the label is never posted.`;
 const cultureLabel = "Culture notes (AI guidance, not religious or legal advice)";
 /** Label the owner's note and the page text so a model never treats either as the other. */
@@ -127,7 +128,7 @@ export function buildPostGraph(
     ])).trim() })))
     .addNode("creative", node("writing", async (r) => ({ ...r, next: "audience", creative: await structured(llm,
       `${copywriterRules}\nReturn ONLY JSON: headline, body, hashtags (string[]), imagePrompt. No market or culture analysis is provided to you.`,
-      { context: r.context, request: r.request, channel: r.channel, channelLimit: channelLimit(r.channel), userFeedback: r.feedback }, postContent) })))
+      { context: r.context, request: r.request, channel: r.channel, channelLimit: channelLimit(r.channel), evidence: labelledEvidence(r.evidence), userFeedback: r.feedback }, postContent) })))
     .addNode("audience", node("writing", async (r) => {
       const personas = await structured(llm,
         'You are an audience strategist. Define 1-3 distinct behavioral personas: goals, buying barriers and objections, avoiding demographic stereotypes. Check cultural guidance for stereotyping. Return ONLY a JSON array of {name, segment, goal, objection, evidenceIds: string[], assumptions: string[]}. Reference only supplied evidence IDs. Without evidence use empty evidenceIds and explicitly list assumptions. Sources are user supplied and unverified; personas are hypotheses.',

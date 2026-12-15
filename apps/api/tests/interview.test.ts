@@ -2,7 +2,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { OpenAICompatibleProvider, MockProvider, type LlmMessage } from "../src/providers/llm.js";
-import { MAX_QUESTIONS, MIN_ANSWERS, SCRIPTED_QUESTIONS } from "../src/modules/business/ai/interview.js";
+import { MAX_QUESTIONS, MIN_ANSWERS, SCRIPTED_QUESTIONS, nextScriptedQuestion, scriptedField } from "../src/modules/business/ai/interview.js";
 import { extractJson } from "../src/lib/parse-json.js";
 import { MockImageProvider } from "../src/providers/images.js";
 import { InlineQueue } from "../src/jobs/post-queue.js";
@@ -176,13 +176,32 @@ describe("interview", () => {
     expect(r.body.source).toBe("model");
   });
 
+  it("never asks a scripted question the sign-up form already answered", () => {
+    const b = { id: "b", ownerId: "o", createdAt: "", name: "Cafe", industry: "food", autoPublish: false, description: "A small specialty coffee bar in Cairo.",
+      intake: { offerings: "single origin beans", audience: "students", tone: "warm and blunt" } } as never;
+    const first = nextScriptedQuestion([], "en", b)!;
+    // What they sell, who they serve and how they sound are answered, so the fallback starts at competitors.
+    expect(first).toBe(SCRIPTED_QUESTIONS[3]);
+    expect(scriptedField(first, "en")).toBe("competitors");
+    const asked = [{ role: "assistant" as const, content: first }];
+    expect(nextScriptedQuestion(asked, "en", b)).toBe(SCRIPTED_QUESTIONS[4]);
+    expect(nextScriptedQuestion([...asked, { role: "assistant", content: SCRIPTED_QUESTIONS[4] }], "en", b)).toBe(SCRIPTED_QUESTIONS[5]);
+    expect(nextScriptedQuestion([...asked, { role: "assistant", content: SCRIPTED_QUESTIONS[4] }, { role: "assistant", content: SCRIPTED_QUESTIONS[5] }], "en", b)).toBeNull();
+  });
+
+  it("still asks everything when the form was left empty", () => {
+    const b = { id: "b", ownerId: "o", createdAt: "", name: "Cafe", industry: "food", autoPublish: false } as never;
+    expect(nextScriptedQuestion([], "en", b)).toBe(SCRIPTED_QUESTIONS[0]);
+  });
+
   it("keeps the interview going on the scripted questions when the model fails", async () => {
     const bad = new MockProvider((m) => (isProfileCall(m) ? "nope" : "q"));
     const ctx = await setup(bad);
     const a = { authorization: `Bearer ${ctx.t1}` };
     const s = await request(ctx.app).post(`/businesses/${ctx.biz.id}/interview`).set(a);
     let r: request.Response = await request(ctx.app).post(`/interviews/${s.body.sessionId}/answer`).set(a).send({ answer: "specialty coffee and pastry" });
-    for (let i = 1; i < SCRIPTED_QUESTIONS.length; i++) r = await request(ctx.app).post(`/interviews/${s.body.sessionId}/answer`).set(a).send({ answer: "a" });
+    // The scripted set skips what the form already answered, so it can finish before six questions.
+    for (let i = 1; i < SCRIPTED_QUESTIONS.length && !r.body.done; i++) r = await request(ctx.app).post(`/interviews/${s.body.sessionId}/answer`).set(a).send({ answer: "a" });
     expect(r.status).toBe(200);
     expect(r.body.done).toBe(true);
     expect(r.body.source).toBe("scripted");

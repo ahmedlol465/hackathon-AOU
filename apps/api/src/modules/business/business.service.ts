@@ -4,7 +4,7 @@ import { aiOperation, AppError } from "../../core/errors.js";
 import { withBusiness } from "../../lib/usage-context.js";
 import type { LLMProvider } from "../../providers/llm.js";
 import { businessLanguage, withOutputLanguage } from "../../providers/language.js";
-import { buildInterviewGraph, nextScriptedQuestion, profileFromAnswers, scriptedQuestions } from "./ai/interview.js";
+import { buildInterviewGraph, nextScriptedQuestion, profileFromAnswers, scriptedField, scriptedQuestions } from "./ai/interview.js";
 import { buildGraph } from "./knowledge-graph.js";
 import type { BusinessRepository } from "./business.repository.js";
 
@@ -51,9 +51,9 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
         });
       } catch {
         // Same fallback as above, and the profile is built from what the owner actually said.
-        const question = nextScriptedQuestion(transcript, businessLanguage(business));
+        const question = nextScriptedQuestion(transcript, businessLanguage(business), business);
         if (question) {
-          transcript.push({ role: "assistant", content: question });
+          transcript.push({ role: "assistant", content: question, field: scriptedField(question, businessLanguage(business)) ?? undefined });
           await repository.saveSession(sessionId, transcript, "active");
           return { done: false as const, question, source: "scripted" as const };
         }

@@ -231,10 +231,31 @@ export async function nextTurn(llm: LLMProvider, b: Business, transcript: ChatTu
 
 
 
-/** The next scripted question, or null when the plan is finished. */
-export function nextScriptedQuestion(transcript: ChatTurn[], language?: string): string | null {
-  const asked = transcript.filter((t) => t.role === "assistant").length;
-  return scriptedQuestions(language)[asked] ?? null;
+/** Which profile field each scripted question fills, in the order they are asked. */
+const SCRIPTED_FIELDS: ProfileField[] = ["valueProps", "audience", "tone", "competitors", "goals", "colors"];
+
+/** The field a scripted question fills, so the fallback records what it asked about. */
+export function scriptedField(question: string, language?: string): ProfileField | null {
+  const index = scriptedQuestions(language).findIndex((q) => q.trim() === question.trim());
+  return index < 0 ? null : SCRIPTED_FIELDS[index] ?? null;
+}
+
+/**
+ * The next scripted question, or null when the plan is finished.
+ *
+ * It never asks what the sign-up form already answered: a fallback that opens with "what do you
+ * sell" after the owner typed exactly that is the pointless question that made the interview feel
+ * broken. Questions already in the transcript are skipped for the same reason.
+ */
+export function nextScriptedQuestion(transcript: ChatTurn[], language?: string, business?: Business): string | null {
+  const answered = new Set<string>(business ? formAnswers(business) : []);
+  const asked = new Set(transcript.filter((t) => t.role === "assistant").map((t) => t.content.trim()));
+  const questions = scriptedQuestions(language);
+  const open = SCRIPTED_FIELDS
+    .map((field, index) => ({ field, question: questions[index] }))
+    .filter((item): item is { field: ProfileField; question: string } => !!item.question && !answered.has(item.field) && !asked.has(item.question.trim()));
+  // The first open question that has not been asked: skipping ahead would leave a gap behind it.
+  return open[0]?.question ?? null;
 }
 
 const words = (text: string) => text.split(/[,،;\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 10);

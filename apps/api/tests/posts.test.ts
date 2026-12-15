@@ -11,6 +11,7 @@ import { recoverGenerations } from "../src/modules/posts/ai/generation/recovery.
 import { ATTEMPTS_ERROR, LEASE_MS, MAX_GENERATION_ATTEMPTS, STALLED_ERROR, STALLED_MS } from "../src/modules/posts/ai/generation/repository.js";
 import type { EvidenceCollector } from "../src/modules/posts/ai/generation/evidence.js";
 import { unsupportedNumbers, unsupportedQuantities } from "../src/modules/posts/ai/generation/numbers.js";
+import { mergeDomains, validDomain } from "../src/modules/posts/ai/generation/evidence.js";
 import { hookIntoBody } from "../src/modules/posts/ai/generation/graph.js";
 import { fitToChannel, postLength } from "@aou/shared";
 
@@ -223,6 +224,21 @@ describe("post generation", () => {
     expect(history.body[0].audience.basis).toBe("provided_evidence");
     expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are an audience strategist"))).toHaveLength(1);
     expect((await request(s.app).get(`/posts/${r.body.id}/generations`).set(s.b)).status).toBe(404);
+  });
+
+  it("lets the researcher name this market's sources while the trusted floor stays underneath", async () => {
+    const seen: (string[] | undefined)[] = [];
+    const collector = { floor: ["statista.com"], collect: async (_q: string, _e: unknown[], domains?: string[]) => { seen.push(domains); return []; } };
+    const s = await setup((m) => m[0]!.content.startsWith("You choose where to look")
+      ? JSON.stringify({ domains: ["dailynewsegypt.com", "not a domain", "localhost"] }) : good(m), true, collector);
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(seen[0]).toEqual(["dailynewsegypt.com"]);
+    expect(run!.evidenceDomains).toEqual({ floor: ["statista.com"], chosen: ["dailynewsegypt.com"] });
+    // The floor is never dropped, and a made-up or local name never reaches the collector.
+    expect(mergeDomains(["statista.com"], ["statista.com", "a..b", "10.0.0.1", "localhost"])).toEqual(["statista.com"]);
+    expect(validDomain("news.example.co.uk")).toBe(true);
+    expect(validDomain("https://example.com/path")).toBe(false);
   });
 
   it("gives the writer the evidence, with the citation rule and no URL in the post", async () => {
@@ -470,7 +486,9 @@ describe("post generation", () => {
     const [run] = await s.store.listGenerations(r.body.id);
     expect(run!.evidenceCollection).toMatchObject({ status: "collected", added: 1 });
     expect(run!.audience!.evidence).toEqual([automatic]);
-    expect(s.llm.calls[0]![1]!.content).toContain("auto-source");
+    // The domain question comes first now; the strategist is the prompt that must see the collected source.
+    const strategist = s.llm.calls.find((c) => c[0]!.content.startsWith("You are an audience strategist"))!;
+    expect(strategist[1]!.content).toContain("auto-source");
     await s.handler(r.body.id); expect(searches).toBe(1);
   });
 

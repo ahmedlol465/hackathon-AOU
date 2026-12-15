@@ -79,6 +79,8 @@ export interface GenerationRun {
   feedback: string;
   evidence: AudienceEvidence[];
   evidenceCollection?: { status: "collected" | "disabled" | "failed"; added: number; message: string };
+  /** Where the search looked: the deployment's trusted floor, and the domains chosen for this market. */
+  evidenceDomains?: { floor: string[]; chosen: string[] };
   next: GenerationStep;
   context: string;
   country: string;

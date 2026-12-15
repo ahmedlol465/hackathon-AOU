@@ -4,7 +4,7 @@ import { z } from "zod";
 import { completeJson } from "../../../../providers/structured-output.js";
 import type { LLMProvider } from "../../../../providers/llm.js";
 import type { PostPatch } from "./repository.js";
-import type { EvidenceCollector } from "./evidence.js";
+import { mergeDomains, validDomain, type EvidenceCollector } from "./evidence.js";
 import { roundDiagnostics } from "./diagnostics.js";
 
 const State = Annotation.Root({ run: Annotation<GenerationRun>() });
@@ -113,10 +113,22 @@ export function buildPostGraph(
     .addNode("context", node("researching", prepare))
     .addNode("evidence", node("researching", async (r) => {
       if (!collector) return { ...r, next: "market", evidenceCollection: { status: "disabled", added: 0, message: "Automatic source collection is not configured. Supplied sources remain available." } };
+      const floor = collector.floor ?? [];
+      // One fixed list of domains cannot serve a koshary place and a B2B shop, so the researcher
+      // names where this market is written about, and the deployment's floor stays underneath it.
+      let chosen: string[] = [];
       try {
-        const added = await collector.collect(`${r.request.slice(0, 300)} audience needs reviews ${r.country}`, r.evidence);
-        return { ...r, next: "market", evidence: [...r.evidence, ...added].slice(0, 20), evidenceCollection: { status: "collected", added: added.length, message: "Search excerpts collected from configured domains; not independently verified." } };
-      } catch { return { ...r, next: "market", evidenceCollection: { status: "failed", added: 0, message: "Automatic source collection failed. Continuing with supplied evidence or disclosed hypotheses." } }; }
+        const picked = await structured(llm,
+          'You choose where to look for evidence about one business and its market. Return ONLY JSON: {domains: string[]} with up to 3 public domain names - no scheme, no path - that publish data, prices, reviews or reporting about this business\'s market and customers. Prefer the country\'s own business press, industry bodies and platform data over global consultancies. Name a domain only if you are confident it exists and covers this market; return an empty list rather than guessing.',
+          { business: r.context.slice(0, 3000), country: r.country, request: r.request, alreadyTrusted: floor }, z.object({ domains: z.array(z.string()).max(5) }));
+        chosen = picked.domains.map((d) => d.trim().toLowerCase()).filter(validDomain).slice(0, 3);
+      } catch { chosen = []; }
+      const searched = mergeDomains(floor, chosen).filter((d) => !floor.includes(d));
+      const evidenceDomains = { floor, chosen: searched };
+      try {
+        const added = await collector.collect(`${r.request.slice(0, 300)} audience needs reviews ${r.country}`, r.evidence, searched);
+        return { ...r, next: "market", evidenceDomains, evidence: [...r.evidence, ...added].slice(0, 20), evidenceCollection: { status: "collected", added: added.length, message: searched.length ? `Search excerpts collected from ${mergeDomains(floor, searched).join(", ")}; not independently verified.` : "Search excerpts collected from configured domains; not independently verified." } };
+      } catch { return { ...r, next: "market", evidenceDomains, evidenceCollection: { status: "failed", added: 0, message: "Automatic source collection failed. Continuing with supplied evidence or disclosed hypotheses." } }; }
     }))
     .addNode("market", node("researching", async (r) => ({ ...r, next: "culture", market: (await llm.complete([
       { role: "system", content: `You are a marketing researcher for one business. Answer four questions in plain sentences, for this business and its own market, never for a country in general: who exactly the buyer is (the person, the occasion, what they are choosing between); what those buyers do today instead of this business, including doing nothing; what would make one of them switch, and what would stop them; and what this business cannot claim, because nothing supplied supports it. Do not inflate: no "growing demand", no "customers love us", no adoption or market size that was not supplied. Treat the owner's Arabic and any other language as the market's own mix, not as a reason to narrow everything to one country. Separate supplied evidence from hypotheses, and mark each as one or the other. Without evidence do not claim live market research.` + rules },

@@ -42,6 +42,10 @@ label{display:block;font-size:12px;font-weight:600;margin-block:12px 5px}input,t
 .finishing-card{display:flex;align-items:center;gap:18px}
 .finishing-card h3{margin:0 0 4px}
 .finishing-card p{margin:0}
+.interview-complete{padding:16px 18px;margin-block-end:18px;background:var(--accent-soft);border:1px solid var(--accent);border-radius:6px}
+.interview-complete h2{margin:0 0 6px;font-size:19px}
+.interview-complete h2:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.interview-complete p{margin:0;color:var(--ink-2);line-height:1.8}
 @keyframes toast-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 
 /* Creating the experience: a bar that moves while the model writes, so the wait is visible. */

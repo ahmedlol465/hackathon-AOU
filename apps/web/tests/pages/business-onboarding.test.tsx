@@ -120,6 +120,21 @@ describe("business onboarding page", () => {
     expect(screen.getByText(/guided questions ran instead/)).toBeInTheDocument();
   });
 
+  it("announces completion by focusing a live heading, not only with a toast", async () => {
+    vi.spyOn(businessApi, "startInterview").mockResolvedValue({ sessionId: "s1", question: "What do you sell?" });
+    vi.spyOn(businessApi, "answer").mockResolvedValue({ done: true, profile });
+    vi.spyOn(businessApi, "graph").mockResolvedValue(graph);
+    page({ profile: null, strategy: null, calendar: [] });
+
+    const u = userEvent.setup();
+    await u.type(await screen.findByLabelText("Your answer"), "specialty coffee");
+    await u.click(screen.getByRole("button", { name: "Send" }));
+
+    const heading = await screen.findByRole("heading", { name: "Interview complete" }, { timeout: 4000 });
+    expect(heading).toHaveFocus();
+    expect(heading.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
+  });
+
   it("keeps the saved profile when the workspace refresh fails, and retries without resending the answer", async () => {
     vi.spyOn(businessApi, "startInterview").mockResolvedValue({ sessionId: "s1", question: "What do you sell?" });
     const answer = vi.spyOn(businessApi, "answer").mockResolvedValue({ done: true, profile });

@@ -96,7 +96,7 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
   const [text, setText] = useState("");
   const [finishing, setFinishing] = useState(false);
   const [source, setSource] = useState<"model" | "scripted" | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [completed, setCompleted] = useState(false);
   const [profileLoadFailed, setProfileLoadFailed] = useState(false);
   const [profileRevision, setProfileRevision] = useState(0);
   const [refreshFailed, setRefreshFailed] = useState(false);
@@ -115,17 +115,16 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
     );
     return () => { active = false; };
   }, [hasProfile, business.id, profileRevision]);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 12000);
-    return () => clearTimeout(timer);
-  }, [toast]);
+  const completionHeading = useRef<HTMLHeadingElement>(null);
+  // The finish is a change of state, not a passing message: focus the heading so it is announced
+  // and stays on screen, instead of a toast that disappears on a timer.
+  useEffect(() => { if (completed) completionHeading.current?.focus(); }, [completed]);
 
   const started = useRef(false);
   const sending = useRef(false);
   const start = async () => {
     const r = await run(() => businessApi.startInterview(business.id));
-    if (r) { setSession(r.sessionId); setChat([{ role: "assistant", content: r.question }]); setSource(r.source ?? "model"); setProfile(null); setToast(null); setRefreshFailed(false); }
+    if (r) { setSession(r.sessionId); setChat([{ role: "assistant", content: r.question }]); setSource(r.source ?? "model"); setProfile(null); setCompleted(false); setRefreshFailed(false); }
   };
   // No profile yet: begin the interview straight away instead of asking for a click.
   useEffect(() => {
@@ -153,7 +152,7 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
           // retries from here instead of answering the interview again.
           setRefreshFailed(true);
         } finally {
-          setProfile(r.profile); setFinishing(false); setToast(tx("Interview complete. Your brand profile is ready - continue when you are ready."));
+          setProfile(r.profile); setFinishing(false); setCompleted(true);
         }
         return;
       }
@@ -181,7 +180,12 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
   if (profile && !session) {
     return (
       <>
-        {toast && <div className="toast" role="status" aria-live="polite"><Icon name="check" size={14} /><span>{toast}</span><button className="link" onClick={() => setToast(null)} aria-label={tx("Dismiss")}>{tx("Dismiss")}</button></div>}
+        {completed && (
+          <section className="interview-complete" role="status" aria-live="polite" aria-atomic="true">
+            <h2 ref={completionHeading} tabIndex={-1}>{tx("Interview complete")}</h2>
+            <p>{tx("Your brand profile is saved. Review it below, then continue when you are ready.")}</p>
+          </section>
+        )}
         {source === "scripted" && <p className="inline-notice" role="status">{tx("The AI service was unavailable, so the guided questions ran instead. Your profile was built from your answers; edit anything that is off.")}</p>}
         <ProfileView p={profile} businessId={business.id} onSaved={async () => { await businessApi.profile(business.id).then(setProfile, () => undefined); }} />
         {refreshFailed && <p role="alert" className="error">{tx("Your profile is saved, but the workspace could not refresh. Continue to retry without repeating the interview.")}</p>}

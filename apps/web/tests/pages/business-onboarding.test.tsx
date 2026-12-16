@@ -120,6 +120,26 @@ describe("business onboarding page", () => {
     expect(screen.getByText(/guided questions ran instead/)).toBeInTheDocument();
   });
 
+  it("keeps the saved profile when the workspace refresh fails, and retries without resending the answer", async () => {
+    vi.spyOn(businessApi, "startInterview").mockResolvedValue({ sessionId: "s1", question: "What do you sell?" });
+    const answer = vi.spyOn(businessApi, "answer").mockResolvedValue({ done: true, profile });
+    vi.spyOn(businessApi, "graph").mockResolvedValue(graph);
+    const refresh = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
+    const go = vi.fn();
+    render(<Business business={business} d={data({ profile: null, strategy: null, calendar: [] })} refresh={refresh} go={go} />);
+
+    const u = userEvent.setup();
+    await u.type(await screen.findByLabelText("Your answer"), "specialty coffee");
+    await u.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("workspace could not refresh");
+    expect(screen.getByTestId("profile")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Create my experience" }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith("creating"));
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(answer).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the interview going when the profile is not finished yet", async () => {
     vi.spyOn(businessApi, "startInterview").mockResolvedValue({ sessionId: "s1", question: "Who buys from you?" });
     vi.spyOn(businessApi, "answer").mockResolvedValue({ done: false, question: "What tone fits your brand?" });

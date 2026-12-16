@@ -99,6 +99,8 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
   const [toast, setToast] = useState<string | null>(null);
   const [profileLoadFailed, setProfileLoadFailed] = useState(false);
   const [profileRevision, setProfileRevision] = useState(0);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const { busy, error, run } = useAction();
 
   // A profile that exists but cannot be read must not fall through to the "start interview"
@@ -122,7 +124,7 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
   const started = useRef(false);
   const start = async () => {
     const r = await run(() => businessApi.startInterview(business.id));
-    if (r) { setSession(r.sessionId); setChat([{ role: "assistant", content: r.question }]); setSource(r.source ?? "model"); setProfile(null); setToast(null); }
+    if (r) { setSession(r.sessionId); setChat([{ role: "assistant", content: r.question }]); setSource(r.source ?? "model"); setProfile(null); setToast(null); setRefreshFailed(false); }
   };
   // No profile yet: begin the interview straight away instead of asking for a click.
   useEffect(() => {
@@ -138,8 +140,16 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
     if (r.done) {
       // The interview is over: say so, hold the screen while the profile lands, then hand over.
       setFinishing(true); setSource(r.source ?? "model"); setSession(null);
-      try { await Promise.all([onChanged(), wait(FINISH_MS)]); }
-      finally { setProfile(r.profile); setFinishing(false); setToast(tx("Interview complete. Your brand profile is ready - continue when you are ready.")); }
+      try {
+        await Promise.all([onChanged(), wait(FINISH_MS)]);
+        setRefreshFailed(false);
+      } catch {
+        // The profile is saved on the server; only the workspace refresh failed. The owner
+        // retries from here instead of answering the interview again.
+        setRefreshFailed(true);
+      } finally {
+        setProfile(r.profile); setFinishing(false); setToast(tx("Interview complete. Your brand profile is ready - continue when you are ready."));
+      }
       return;
     }
     setSource(r.source ?? "model");
@@ -149,6 +159,18 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
   const answered = chat.filter((c) => c.role === "user").length;
   useEffect(() => { onProgress?.(answered); }, [answered, onProgress]);
 
+  /** Continuing after a failed refresh retries the refresh, and never resubmits the answer. */
+  const proceed = async () => {
+    if (syncing || busy) return;
+    if (refreshFailed) {
+      setSyncing(true);
+      try { await onChanged(); setRefreshFailed(false); }
+      catch { return; }
+      finally { setSyncing(false); }
+    }
+    onContinue();
+  };
+
   if (finishing) return <SavingAnswers />;
   if (profile && !session) {
     return (
@@ -156,7 +178,8 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
         {toast && <div className="toast" role="status" aria-live="polite"><Icon name="check" size={14} /><span>{toast}</span><button className="link" onClick={() => setToast(null)} aria-label={tx("Dismiss")}>{tx("Dismiss")}</button></div>}
         {source === "scripted" && <p className="inline-notice" role="status">{tx("The AI service was unavailable, so the guided questions ran instead. Your profile was built from your answers; edit anything that is off.")}</p>}
         <ProfileView p={profile} businessId={business.id} onSaved={async () => { await businessApi.profile(business.id).then(setProfile, () => undefined); }} />
-        <div className="actions"><button onClick={onContinue}>{tx("Create my experience")}</button><button className="secondary" onClick={start} disabled={busy}>{tx("Redo interview")}</button></div>
+        {refreshFailed && <p role="alert" className="error">{tx("Your profile is saved, but the workspace could not refresh. Continue to retry without repeating the interview.")}</p>}
+        <div className="actions"><button onClick={proceed} disabled={busy || syncing}>{tx("Create my experience")}</button><button className="secondary" onClick={start} disabled={busy || syncing}>{tx("Redo interview")}</button></div>
         {error && <p role="alert" className="error">{error}</p>}
       </>
     );

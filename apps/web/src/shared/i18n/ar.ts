@@ -450,6 +450,7 @@ export const AR: Record<string, string> = {
   "The AI service was unavailable, so the guided questions ran instead. Your profile was built from your answers; edit anything that is off.": "خدمة الذكاء الاصطناعي مش متاحة، فاشتغلت الأسئلة الجاهزة. البروفايل اتبنى من إجاباتك؛ عدّل أي حاجة غلط.",
   "The AI service is unavailable, so the guided questions are running. Your answers are still saved.": "خدمة الذكاء الاصطناعي مش متاحة، فبنمشي بأسئلة جاهزة. إجاباتك بتتحفظ عادي.",
   "Your profile could not be loaded. Retry without starting a new interview.": "ما قدرناش نحمّل بروفايلك. جرّب تاني من غير ما تبدأ مقابلة جديدة.",
+  "Your profile is saved, but the workspace could not refresh. Continue to retry without repeating the interview.": "بروفايلك اتحفظ، لكن مساحة العمل ما اتحدّثتش. اضغط متابعة عشان نعيد المحاولة من غير ما تعيد المقابلة.",
   "Redo brand interview": "أعد إنترفيو البراند",
   "Knowledge graph of your business": "خريطة معرفة البيزنس بتاعك",
   "What the AI knows": "ما يعرفه الذكاء الاصطناعي",

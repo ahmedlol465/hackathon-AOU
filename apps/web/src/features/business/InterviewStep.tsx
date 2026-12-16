@@ -122,6 +122,7 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
   }, [toast]);
 
   const started = useRef(false);
+  const sending = useRef(false);
   const start = async () => {
     const r = await run(() => businessApi.startInterview(business.id));
     if (r) { setSession(r.sessionId); setChat([{ role: "assistant", content: r.question }]); setSource(r.source ?? "model"); setProfile(null); setToast(null); setRefreshFailed(false); }
@@ -132,28 +133,33 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
   }, [hasProfile]);
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    if (!session || !text.trim()) return;
+    // The second click of a double click lands before React can disable the button, and it still
+    // sees the typed answer, so it would submit the same answer twice. One answer, one request.
+    if (sending.current || !session || !text.trim()) return;
+    sending.current = true;
     const answer = text.trim();
     setChat((c) => [...c, { role: "user", content: answer }]); setText("");
-    const r = await run(() => businessApi.answer(session, answer));
-    if (!r) { setChat((messages) => messages.slice(0, -1)); setText(answer); return; }
-    if (r.done) {
-      // The interview is over: say so, hold the screen while the profile lands, then hand over.
-      setFinishing(true); setSource(r.source ?? "model"); setSession(null);
-      try {
-        await Promise.all([onChanged(), wait(FINISH_MS)]);
-        setRefreshFailed(false);
-      } catch {
-        // The profile is saved on the server; only the workspace refresh failed. The owner
-        // retries from here instead of answering the interview again.
-        setRefreshFailed(true);
-      } finally {
-        setProfile(r.profile); setFinishing(false); setToast(tx("Interview complete. Your brand profile is ready - continue when you are ready."));
+    try {
+      const r = await run(() => businessApi.answer(session, answer));
+      if (!r) { setChat((messages) => messages.slice(0, -1)); setText(answer); return; }
+      if (r.done) {
+        // The interview is over: say so, hold the screen while the profile lands, then hand over.
+        setFinishing(true); setSource(r.source ?? "model"); setSession(null);
+        try {
+          await Promise.all([onChanged(), wait(FINISH_MS)]);
+          setRefreshFailed(false);
+        } catch {
+          // The profile is saved on the server; only the workspace refresh failed. The owner
+          // retries from here instead of answering the interview again.
+          setRefreshFailed(true);
+        } finally {
+          setProfile(r.profile); setFinishing(false); setToast(tx("Interview complete. Your brand profile is ready - continue when you are ready."));
+        }
+        return;
       }
-      return;
-    }
-    setSource(r.source ?? "model");
-    setChat((c) => [...c, { role: "assistant", content: r.question }]);
+      setSource(r.source ?? "model");
+      setChat((c) => [...c, { role: "assistant", content: r.question }]);
+    } finally { sending.current = false; }
   };
 
   const answered = chat.filter((c) => c.role === "user").length;

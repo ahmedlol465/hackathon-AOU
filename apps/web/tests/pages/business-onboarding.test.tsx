@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Business } from "../../src/features/business/Business";
@@ -138,6 +138,26 @@ describe("business onboarding page", () => {
     await waitFor(() => expect(go).toHaveBeenCalledWith("creating"));
     expect(refresh).toHaveBeenCalledTimes(2);
     expect(answer).toHaveBeenCalledTimes(1);
+  });
+
+  it("submits one answer when the send button is clicked twice before the request returns", async () => {
+    vi.spyOn(businessApi, "startInterview").mockResolvedValue({ sessionId: "s1", question: "What do you sell?" });
+    let finish!: (value: { done: false; question: string }) => void;
+    const answer = vi.spyOn(businessApi, "answer").mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    page({ profile: null, strategy: null, calendar: [] });
+
+    await screen.findByText("What do you sell?");
+    fireEvent.change(screen.getByLabelText("Your answer"), { target: { value: "specialty coffee" } });
+    const form = screen.getByLabelText("Your answer").closest("form")!;
+    // Two submits inside one batch, the way a double Enter or a repeated programmatic submit
+    // arrives: React has not disabled the button yet, so both would carry the same answer.
+    await act(async () => { fireEvent.submit(form); fireEvent.submit(form); });
+
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("specialty coffee")).toHaveLength(1);
+    expect(screen.getByLabelText("Your answer")).toHaveValue("");
+    await act(async () => finish({ done: false, question: "And the tone?" }));
+    expect(await screen.findByText("And the tone?")).toBeInTheDocument();
   });
 
   it("keeps the interview going when the profile is not finished yet", async () => {

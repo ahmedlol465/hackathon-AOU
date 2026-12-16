@@ -149,6 +149,20 @@ describe("business onboarding page", () => {
     expect(update).toHaveBeenCalledWith("biz-1", expect.objectContaining({ audience: "students in Cairo" }));
   });
 
+  it("offers a retry when the saved profile cannot be read, instead of starting a second interview", async () => {
+    const start = vi.spyOn(businessApi, "startInterview");
+    const load = vi.spyOn(businessApi, "profile").mockRejectedValueOnce(new Error("offline")).mockResolvedValue(profile);
+    vi.spyOn(businessApi, "graph").mockResolvedValue(graph);
+    page();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(start).not.toHaveBeenCalled();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Retry loading" }));
+    expect(await screen.findByTestId("profile")).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it("shows the profile and what the AI knows once onboarding is done", async () => {
     vi.spyOn(businessApi, "profile").mockResolvedValue(profile);
     vi.spyOn(businessApi, "graph").mockResolvedValue(graph);

@@ -97,9 +97,22 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
   const [finishing, setFinishing] = useState(false);
   const [source, setSource] = useState<"model" | "scripted" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [profileLoadFailed, setProfileLoadFailed] = useState(false);
+  const [profileRevision, setProfileRevision] = useState(0);
   const { busy, error, run } = useAction();
 
-  useEffect(() => { if (hasProfile) void businessApi.profile(business.id).then(setProfile, () => undefined); }, [hasProfile, business.id]);
+  // A profile that exists but cannot be read must not fall through to the "start interview"
+  // screen: that would open a second interview over a profile the owner already has.
+  useEffect(() => {
+    if (!hasProfile) { setProfileLoadFailed(false); return; }
+    let active = true;
+    setProfileLoadFailed(false);
+    void businessApi.profile(business.id).then(
+      (value) => { if (active) setProfile(value); },
+      () => { if (active) setProfileLoadFailed(true); },
+    );
+    return () => { active = false; };
+  }, [hasProfile, business.id, profileRevision]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 12000);
@@ -146,6 +159,14 @@ export function InterviewStep({ business, hasProfile, onChanged, onContinue, onP
         <div className="actions"><button onClick={onContinue}>{tx("Create my experience")}</button><button className="secondary" onClick={start} disabled={busy}>{tx("Redo interview")}</button></div>
         {error && <p role="alert" className="error">{error}</p>}
       </>
+    );
+  }
+  if (!session && profileLoadFailed) {
+    return (
+      <div className="card">
+        <p role="alert" className="error">{tx("Your profile could not be loaded. Retry without starting a new interview.")}</p>
+        <button onClick={() => setProfileRevision((value) => value + 1)}>{tx("Retry loading")}</button>
+      </div>
     );
   }
   if (!session) {

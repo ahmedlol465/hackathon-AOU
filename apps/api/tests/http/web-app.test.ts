@@ -51,8 +51,15 @@ describe("the production web app", () => {
     expect(res.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
   });
 
-  it("does not cache the app shell", async () => {
-    const res = await request(app).get("/");
+  it("lets the host's shared cache hold the document root for a minute", async () => {
+    for (const path of ["/", "/index.html"]) {
+      const res = await request(app).get(path);
+      expect({ path, cache: res.headers["cache-control"] }).toEqual({ path, cache: "public, max-age=0, s-maxage=60" });
+    }
+  });
+
+  it("does not cache a client route, which must follow the current build", async () => {
+    const res = await request(app).get("/dashboard/123");
     expect(res.headers["cache-control"]).toBe("no-store");
   });
 });

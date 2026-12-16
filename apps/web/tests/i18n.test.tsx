@@ -70,7 +70,7 @@ describe("Arabic UI", () => {
       for (const name of readdirSync(dir)) {
         const full = join(dir, name);
         if (statSync(full).isDirectory()) walk(full);
-        else if (/\.tsx?$/.test(name) && !full.includes("/shared/i18n/")) files.push(full);
+        else if (/\.tsx?$/.test(name) && !full.replaceAll("\\", "/").includes("/shared/i18n/")) files.push(full);
       }
     };
     walk(root);
@@ -78,11 +78,14 @@ describe("Arabic UI", () => {
     const keys = new Set<string>();
     for (const file of files) {
       const source = readFileSync(file, "utf8");
-      for (const match of source.matchAll(/\bt\(\s*"((?:[^"\\]|\\.)*)"/g)) keys.add(match[1]!);
+      // t(, tx( and translate( are the three ways the app asks for copy; scanning only t(
+      // left every screen written with tx( unchecked.
+      for (const match of source.matchAll(/\b(?:t|tx|translate)\(\s*"((?:[^"\\]|\\.)*)"/g)) keys.add(match[1]!);
     }
 
-    // A floor, not a target: it catches the walker silently finding nothing.
-    expect(keys.size).toBeGreaterThan(80);
+    // A floor, not a target: it catches the walker silently finding nothing. It sits above what
+    // scanning t( alone finds, so a scan that quietly narrows again fails here.
+    expect(keys.size).toBeGreaterThan(400);
     expect([...keys].filter((key) => !(key in AR))).toEqual([]);
   });
 });

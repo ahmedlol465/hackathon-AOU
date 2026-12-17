@@ -7,8 +7,9 @@ import { Brand } from "../../shared/ui/Brand";
  *
  * Warm paper, one editorial headline with the promise picked out in the accent, the product shown
  * as the interface it really is, and the dark ink kept for the closing line. Everything it says has
- * to be true today: the interview, research with its sources, the strategy and calendar, drafts and
- * images, review, and exporting a post as a file. Connecting a Facebook or Instagram account is
+ * to be true today: the interview, drafting from sources the owner supplies, the strategy and
+ * calendar, images, review, and exporting a post as a file. Automatic search runs only when the
+ * search provider is switched on, so no card promises it. Connecting a Facebook or Instagram account is
  * built but not switched on, and results are typed in by hand, so neither is claimed as automatic.
  */
 const FEATURES: { title: string; body: string }[] = [
@@ -17,8 +18,8 @@ const FEATURES: { title: string; body: string }[] = [
     body: "One conversation about what you sell, who you serve and how you sound becomes the profile every draft is written from.",
   },
   {
-    title: "It reads before it writes",
-    body: "Each idea comes with the sources it read, so you can see what the draft is standing on.",
+    title: "It reads what you give it",
+    body: "Paste a link or a note and the draft is written from it, with the sources it used listed beside the post. Automatic search runs only when it is switched on.",
   },
   {
     title: "A plan you approve",
@@ -33,7 +34,7 @@ const FEATURES: { title: string; body: string }[] = [
 const STEPS: { title: string; body: string }[] = [
   { title: "Tell it about your business", body: "A short interview, once. Everything after that starts from what it learned." },
   { title: "Approve the plan", body: "Read the strategy and the calendar, change what you do not agree with, then approve." },
-  { title: "Review and export", body: "Drafts arrive with their research. Approve the ones you like and export them ready to post." },
+  { title: "Review and export", body: "Drafts arrive with the sources they used, when you supplied any. Approve the ones you like and export them ready to post." },
 ];
 
 const QUEUE: { day: string; topic: string; state: string }[] = [
@@ -193,6 +194,7 @@ export function Landing({ onStart }: { onStart: () => void }) {
           <a href="#what">{tx("What it does")}</a>
           <a href="#how">{tx("How it works")}</a>
           <a href="#ready">{tx("What is ready today")}</a>
+          <a href="/about">{tx("What is Sanad?")}</a>
         </div>
         <div className="landing-footer-col">
           <h3>{tx("Account")}</h3>

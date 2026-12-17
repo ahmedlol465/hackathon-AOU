@@ -41,7 +41,14 @@ export class DemoModel implements LLMProvider {
     const f = fixtures[system.includes("Write human-readable output in Arabic") ? "ar" : "en"];
     const input = () => JSON.parse(messages[1]!.content) as Record<string, unknown>;
     const postAt = (version: number): PostContent => ({ headline: f.titles[version]!, body: f.bodies[version]!, hashtags: f === fixtures.ar ? ["#قهوة_مختصة", "#استراحة_دراسة"] : ["#specialtycoffee", "#studybreak"], imagePrompt: f === fixtures.ar ? "فنجان قهوة على طاولة خشبية، دفتر ملاحظات وضوء طبيعي هادئ" : "Coffee on a wooden table, notebook, soft natural light" });
-    if (system.startsWith("You interview")) return f.questions[Math.min(5, messages.filter(message => message.role === "user").length - 1)]!;
+    if (system.startsWith("You interview")) {
+      // The demo has six questions to give; the interview ends when they run out.
+      const answered = (system.match(/They answered:/g) ?? []).length;
+      const question = f.questions[answered];
+      return question
+        ? JSON.stringify({ done: false, field: "audience", anchor: "", question })
+        : JSON.stringify({ done: true, field: "none", anchor: "", question: "" });
+    }
     if (system.startsWith("Return ONLY a JSON object with keys: summary")) return JSON.stringify(f.profile);
     if (system.startsWith("You are a marketing strategist")) return JSON.stringify(f.strategy);
     if (system.startsWith("You plan a social")) return JSON.stringify(Array.from({ length: 12 }, (_, index) => ({ day: index * 2, channel: index % 3 ? "instagram" : "facebook", pillar: f.strategy.pillars[index % 3]!.name, topic: f.topics[index % 6] })));

@@ -10,6 +10,10 @@ import { postReply, testPersonas } from "./support/post-replies.js";
 import { recoverGenerations } from "../src/modules/posts/ai/generation/recovery.js";
 import { ATTEMPTS_ERROR, LEASE_MS, MAX_GENERATION_ATTEMPTS, STALLED_ERROR, STALLED_MS } from "../src/modules/posts/ai/generation/repository.js";
 import type { EvidenceCollector } from "../src/modules/posts/ai/generation/evidence.js";
+import { dropUnsupportedCitations, unsupportedCitations, unsupportedNumbers, unsupportedQuantities } from "../src/modules/posts/ai/generation/numbers.js";
+import { mergeDomains, validDomain } from "../src/modules/posts/ai/generation/evidence.js";
+import { hookIntoBody } from "../src/modules/posts/ai/generation/graph.js";
+import { fitToChannel, postLength } from "@aou/shared";
 
 const cfg = { port: 0, jwtSecret: "test-secret-test-secret" };
 const strat = { positioning: "p", pillars: [{ name: "Tips", description: "d" }], channels: ["instagram", "facebook"], postsPerWeek: 3, kpis: ["reach"] };
@@ -108,6 +112,41 @@ describe("post generation", () => {
     expect(valid.status).toBe(202);
     expect(valid.body).toMatchObject({ request: "New coffee menu", publishAt });
   });
+  it("keeps the hook in the body and the label off it when the model writes the same line twice", async () => {
+    const duplicated = { ...content, headline: "الفجر ولسه صاحي بتذاكر؟", body: "الفجر ولسه صاحي بتذاكر؟\nإحنا فاتحين لحد آخر الليل.\nعدّي علينا الليلة وخد طبقك." };
+    const s = await setup((m) => (m[0]!.content.startsWith("You are a combination editor")
+      ? JSON.stringify({ content: duplicated, rationale: "Kept the brief" }) : good(m)));
+    const r = await s.create();
+    await s.queue.drain();
+    const post = (await s.store.getPost(r.body.id))!;
+    // The hook stays the first line of the post; the card label becomes the brief.
+    expect(post.content!.body.split("\n")[0]).toBe("الفجر ولسه صاحي بتذاكر؟");
+    expect(post.content!.headline).toBe("announce winter menu");
+    const [run] = await s.store.listGenerations(post.id);
+    expect(run!.drafts[0]!.content.headline).toBe("announce winter menu");
+  });
+
+  it("tells the writer the approved rules: hook first, one call to action, a length cap", async () => {
+    const s = await setup();
+    const r = await s.create();
+    await s.queue.drain();
+    const creative = s.llm.calls.find((c) => c[0]!.content.startsWith("You are a copywriter"))!;
+    for (const rule of ["first line is the whole ad", "Exactly one call to action", "at most 6 on Facebook", "Proof beats claims", "No flattery"]) {
+      expect(creative[0]!.content).toContain(rule);
+    }
+    expect((await s.store.getPost(r.body.id))!.status).toBe("draft_ready");
+  });
+
+  it("asks the researcher who exactly, what they do instead, what would make them switch, and what cannot be claimed", async () => {
+    const s = await setup();
+    await s.create();
+    await s.queue.drain();
+    const research = s.llm.calls.find((c) => c[0]!.content.startsWith("You are a marketing researcher"))!;
+    for (const requirement of ["who exactly the buyer is", "what those buyers do today instead", "what would make one of them switch", "what this business cannot claim", "no adoption or market size that was not supplied", "not as a reason to narrow everything to one country"]) {
+      expect(research[0]!.content).toContain(requirement);
+    }
+  });
+
   it("normalizes a model's single assumption into a list and preserves all three review rounds", async () => {
     const s = await setup((messages) => messages[0]!.content.startsWith("You are an audience strategist")
       ? JSON.stringify(testPersonas.map((persona) => ({ ...persona, assumptions: persona.assumptions[0] }))) : good(messages));
@@ -167,7 +206,7 @@ describe("post generation", () => {
 
   it("handles an objection from the last persona without advancing past the audience", async () => {
     const s = await setup((m) => m[0]!.content.startsWith("You are a persona reviewer")
-      ? JSON.stringify({ approve: false, opinion: "Clarify the benefit", scores: { clarity: 2, relevance: 3, trust: 3 } }) : good(m));
+      ? JSON.stringify({ approve: false, opinion: "Clarify the benefit", quote: "Hello", problem: "The headline names the product but not the benefit, so nothing here makes me stop.", scores: { clarity: 2, relevance: 3, trust: 3 } }) : good(m));
     const r = await s.create(); await s.queue.drain();
     const [run] = await s.store.listGenerations(r.body.id);
     expect(run!.status).toBe("completed");
@@ -185,6 +224,43 @@ describe("post generation", () => {
     expect(history.body[0].audience.basis).toBe("provided_evidence");
     expect(s.llm.calls.filter((c) => c[0]!.content.startsWith("You are an audience strategist"))).toHaveLength(1);
     expect((await request(s.app).get(`/posts/${r.body.id}/generations`).set(s.b)).status).toBe(404);
+  });
+
+  it("keeps a citation to a source the run searched and removes one it invented", () => {
+    const content = { headline: "h", body: "قهوة بـ 15 جنيه [statista.com]\nالطلب من 7 الصبح [madeupnews.com]", hashtags: [], imagePrompt: "i" };
+    const bad = unsupportedCitations(content, ["statista.com", "example.com"]);
+    expect(bad).toEqual(["madeupnews.com"]);
+    const cleaned = dropUnsupportedCitations(content, bad);
+    expect(cleaned.body).toContain("[statista.com]");
+    expect(cleaned.body).not.toContain("madeupnews.com");
+    expect(cleaned.body.split("\n")[0]).toBe("قهوة بـ 15 جنيه [statista.com]");
+  });
+
+  it("lets the researcher name this market's sources while the trusted floor stays underneath", async () => {
+    const seen: (string[] | undefined)[] = [];
+    const collector = { floor: ["statista.com"], collect: async (_q: string, _e: unknown[], domains?: string[]) => { seen.push(domains); return []; } };
+    const s = await setup((m) => m[0]!.content.startsWith("You choose where to look")
+      ? JSON.stringify({ domains: ["dailynewsegypt.com", "not a domain", "localhost"] }) : good(m), true, collector);
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(seen[0]).toEqual(["dailynewsegypt.com"]);
+    expect(run!.evidenceDomains).toEqual({ floor: ["statista.com"], chosen: ["dailynewsegypt.com"] });
+    // The floor is never dropped, and a made-up or local name never reaches the collector.
+    expect(mergeDomains(["statista.com"], ["statista.com", "a..b", "10.0.0.1", "localhost"])).toEqual(["statista.com"]);
+    expect(validDomain("news.example.co.uk")).toBe(true);
+    expect(validDomain("https://example.com/path")).toBe(false);
+  });
+
+  it("gives the writer the evidence, with the citation rule and no URL in the post", async () => {
+    const s = await setup();
+    const r = await request(s.app).post(`/businesses/${s.biz.id}/posts`).set(s.a).send({ request: "quiet study corner", evidence });
+    expect(r.status).toBe(202);
+    await s.queue.drain();
+    const writer = s.llm.calls.find((call) => call[0]!.content.startsWith("You are a copywriter"))!;
+    expect(writer[0]!.content).toContain("[statista.com]");
+    expect(writer[0]!.content).toContain("never put a URL in the post");
+    const sent = JSON.parse(writer[1]!.content);
+    expect(sent.evidence[0]).toMatchObject({ ownerNote: "Several reviews ask about quiet seating for study." });
   });
 
   it("labels owner notes and extracted page text in every model prompt that receives evidence", async () => {
@@ -234,6 +310,153 @@ describe("post generation", () => {
     expect(run!.drafts).toHaveLength(4);
   });
 
+  it("holds the post when the final round still objects instead of calling it ready", async () => {
+    const s = await setup((m) => m[0]!.content.startsWith("You are a persona reviewer")
+      ? JSON.stringify({ approve: false, opinion: "Not convinced", quote: "Hello", problem: "The promise never says what the coffee costs.", scores: { clarity: 2, relevance: 3, trust: 2 } })
+      : good(m));
+    const r = await s.create(); await s.queue.drain();
+    const post = (await s.store.getPost(r.body.id))!;
+    const [run] = await s.store.listGenerations(post.id);
+    expect(run!.held?.objections).toHaveLength(2);
+    expect(run!.held!.objections[0]).toMatchObject({ quote: "Hello" });
+    expect(run!.held!.reason).toContain("still objects");
+    expect(post.status).toBe("draft_ready");
+  });
+
+  it("does not hold a post the final round approved", async () => {
+    const s = await setup();
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.held).toBeUndefined();
+  });
+
+  it("leaves a rate-limited run recoverable instead of a dead row", async () => {
+    let limited = true;
+    const s = await setup((m) => {
+      if (limited) throw Object.assign(new Error("LLM request failed: 429 (provider rate limit)"), { retryable: true });
+      return good(m);
+    });
+    const r = await s.create();
+    await expect(s.queue.drain()).rejects.toThrow("429");
+    const post = (await s.store.getPost(r.body.id))!;
+    const [run] = await s.store.listGenerations(post.id);
+    // Not failed: the run waits as queued, so the queue and the recovery sweep can pick it up again.
+    expect(post.status).not.toBe("failed");
+    expect(run!.status).toBe("queued");
+    expect(run!.error).toContain("429");
+    limited = false;
+    await s.queue.enqueue(post.id);
+    await s.queue.drain();
+    expect((await s.store.getPost(r.body.id))!.status).toBe("draft_ready");
+  });
+
+  it("still fails a run that is broken rather than rate limited", async () => {
+    const s = await setup(() => { throw new Error("LLM request failed: 400 (bad request)"); });
+    const r = await s.create();
+    await expect(s.queue.drain()).rejects.toThrow("400");
+    expect((await s.store.getPost(r.body.id))!.status).toBe("failed");
+  });
+
+  it("stores a tag with its hash, whether the model or the owner typed it", async () => {
+    const s = await setup();
+    const r = await s.create(); await s.queue.drain();
+    const saved = await request(s.app).put(`/posts/${r.body.id}/content`).set(s.a)
+      .send({ headline: "Morning coffee", body: "Come by", hashtags: ["coffee", "#cairo"], imagePrompt: "a cup" });
+    expect(saved.status).toBe(200);
+    expect(saved.body.content.hashtags).toEqual(["#coffee", "#cairo"]);
+  });
+
+  it("moves a hook stranded in the label into the first line of the body", () => {
+    const stranded = { headline: "قهوة على مزاجك في 3 دقايق بس وانت ماشي", body: "بنعمل قهوة حلوة\nتعالى الصبح", hashtags: [], imagePrompt: "a cup" };
+    const fixed = hookIntoBody(stranded, "announce the morning coffee");
+    expect(fixed.body.split("\n")[0]).toBe("قهوة على مزاجك في 3 دقايق بس وانت ماشي");
+    expect(fixed.headline).toBe("announce the morning coffee");
+    // A label that is not the hook, and a body that already opens on it, are left alone.
+    const fine = { headline: "morning coffee", body: "قهوة في 3 دقايق\nتعالى الصبح", hashtags: [], imagePrompt: "a cup" };
+    expect(hookIntoBody(fine, "announce the morning coffee")).toEqual(fine);
+  });
+
+  it("counts a link as 23 characters on X and makes an over-long post fit without losing the hook or the ask", () => {
+    const body = ["قهوة في 3 دقايق بس", "سطر تاني طويل ".repeat(8).trim(), "سطر تالت طويل ".repeat(8).trim(), "تعالى الصبح واطلب واحدة"];
+    const content = { headline: "h", body: body.join("\n"), hashtags: ["#coffee", "#cairo"], imagePrompt: "i" };
+    expect(postLength({ body: "https://example.com/anything", hashtags: [] }, "x")).toBe(23);
+    const fitted = fitToChannel(content, "x");
+    expect(postLength(fitted, "x")).toBeLessThanOrEqual(280);
+    expect(fitted.hashtags.length).toBeLessThan(2);
+    expect(fitted.body.split("\n")[0]).toBe(body[0]);
+    expect(fitted.body.split("\n").at(-1)).toBe(body[3]);
+    // Another channel keeps the tags it can afford.
+    expect(fitToChannel(content, "linkedin").hashtags).toEqual(["#coffee", "#cairo"]);
+  });
+
+  it("counts a number the owner never gave as unsupported, in any digit script", () => {
+    const facts = "Delivers within 1 hour. Serves 20 tables.";
+    expect(unsupportedNumbers({ headline: "٢ ساعات فقط", body: "20 table" }, facts)).toEqual(["٢"]);
+    expect(unsupportedNumbers({ headline: "1 hour", body: "20 tables" }, facts)).toEqual([]);
+    expect(unsupportedNumbers({ headline: "2.0 hours", body: "x" }, "2 hours")).toEqual([]);
+  });
+
+  it("catches a quantity written in words, which no digit check can see", () => {
+    // The defect this exists for: a two-hour video promised against a one-hour ceiling.
+    expect(unsupportedQuantities({ headline: "لو الفيديو بتاعك ساعتين", body: "خليها ساعة واحدة" }, "الفيديو لازم يبقى ساعة واحدة")).toEqual(["ساعتين"]);
+    expect(unsupportedQuantities({ headline: "two hours of work", body: "" }, "the video must be 1 hour")).toEqual(["two hours"]);
+    expect(unsupportedQuantities({ headline: "ساعتين", body: "" }, "الفيديو ساعتين بالكتير")).toEqual([]);
+    expect(unsupportedQuantities({ headline: "خمسة", body: "" }, "no facts")).toEqual([]);
+    expect(unsupportedQuantities({ headline: "تلات أيام", body: "" }, "بنشتغل 3 أيام")).toEqual([]);
+    // A number of something else in the facts does not license the claim.
+    expect(unsupportedQuantities({ headline: "ساعتين", body: "" }, "عندنا 2 طرابيزات")).toEqual(["ساعتين"]);
+  });
+
+  it("rewrites a post that states a number the business facts never mention", async () => {
+    const invented = { headline: "Delivery in 47 minutes", body: "Order now", hashtags: ["#a"], imagePrompt: "a cup" };
+    const s = await setup((m) => {
+      if (m[0]!.content.startsWith("You are the fact checker")) return JSON.stringify({ headline: "Delivery, fast", body: "Order now", hashtags: ["#a"], imagePrompt: "a cup" });
+      return postReply(m, m[0]!.content.startsWith("You are a combination editor") || m[0]!.content.startsWith("You are the writer") ? invented : content);
+    });
+    const r = await s.create(); await s.queue.drain();
+    const post = (await s.store.getPost(r.body.id))!;
+    expect(post.status).toBe("draft_ready");
+    expect(post.content!.body).not.toContain("47");
+    const check = s.llm.calls.find((c) => c[0]!.content.startsWith("You are the fact checker"));
+    expect(check![0]!.content).toContain("47");
+  });
+
+  it("drops the claim instead of failing when the rewrite keeps the number", async () => {
+    const invented = { headline: "Delivery in 47 minutes", body: "Order now.\nWe are open late.", hashtags: ["#a"], imagePrompt: "a cup" };
+    const s = await setup((m) => m[0]!.content.startsWith("You are the fact checker") ? JSON.stringify(invented) : postReply(m, m[0]!.content.startsWith("You are a combination editor") || m[0]!.content.startsWith("You are the writer") ? invented : content));
+    const r = await s.create(); await s.queue.drain();
+    const post = (await s.store.getPost(r.body.id))!;
+    // The post is never blocked and never promises something the business cannot do.
+    expect(post.status).toBe("draft_ready");
+    expect(post.content!.body).toBe("Order now.\nWe are open late.");
+    expect(post.content!.headline).not.toContain("47");
+    expect(post.content!.headline).toBe("announce winter menu");
+  });
+
+  it("throws out an objection that quotes no line, and top marks handed out with nothing to fix", async () => {
+    const s = await setup((m) => {
+      if (!m[0]!.content.startsWith("You are a persona reviewer")) return good(m);
+      const persona = JSON.parse(m[1]!.content).persona.name as string;
+      // Sara objects to a line she does not quote; Omar gives three perfect scores and says nothing about what could fail.
+      return persona === "Sara"
+        ? JSON.stringify({ approve: false, opinion: "It does not land for me", quote: "a line that is not in the post", problem: "The promise is vague.", scores: { clarity: 2, relevance: 2, trust: 2 } })
+        : JSON.stringify({ approve: true, opinion: "Good", quote: "Hello", problem: "", scores: { clarity: 5, relevance: 5, trust: 5 } });
+    });
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.rounds.every((r) => r.reviews.every((x) => x.status === "incomplete" && x.approve === null))).toBe(true);
+    expect(run!.rounds.every((r) => r.reviews.every((x) => !x.quote))).toBe(true);
+  });
+
+  it("counts the rounds where every reviewer gave the top mark in all three scores", async () => {
+    const s = await setup((m) => m[0]!.content.startsWith("You are a persona reviewer")
+      ? JSON.stringify({ approve: true, opinion: "Fine", quote: "Hello", problem: "Nothing would make this fail for me.", scores: { clarity: 5, relevance: 5, trust: 5 } })
+      : good(m));
+    const r = await s.create(); await s.queue.drain();
+    const [run] = await s.store.listGenerations(r.body.id);
+    expect(run!.rounds.every((r) => r.diagnostics!.topMarkReviews === 2)).toBe(true);
+  });
+
   it("audits persona cards and each round, forwards findings and retains exactly three rounds", async () => {
     const s = await setup((m) => {
       if (m[0]!.content.startsWith("You are a cultural auditor")) {
@@ -273,7 +496,9 @@ describe("post generation", () => {
     const [run] = await s.store.listGenerations(r.body.id);
     expect(run!.evidenceCollection).toMatchObject({ status: "collected", added: 1 });
     expect(run!.audience!.evidence).toEqual([automatic]);
-    expect(s.llm.calls[0]![1]!.content).toContain("auto-source");
+    // The domain question comes first now; the strategist is the prompt that must see the collected source.
+    const strategist = s.llm.calls.find((c) => c[0]!.content.startsWith("You are an audience strategist"))!;
+    expect(strategist[1]!.content).toContain("auto-source");
     await s.handler(r.body.id); expect(searches).toBe(1);
   });
 

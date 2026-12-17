@@ -4,7 +4,7 @@ import { aiOperation, AppError } from "../../core/errors.js";
 import { withBusiness } from "../../lib/usage-context.js";
 import type { LLMProvider } from "../../providers/llm.js";
 import { businessLanguage, withOutputLanguage } from "../../providers/language.js";
-import { buildInterviewGraph, nextScriptedQuestion, profileFromAnswers, scriptedQuestions } from "./ai/interview.js";
+import { buildInterviewGraph, nextScriptedQuestion, profileFromAnswers, scriptedField, scriptedQuestions } from "./ai/interview.js";
 import { buildGraph } from "./knowledge-graph.js";
 import type { BusinessRepository } from "./business.repository.js";
 
@@ -17,8 +17,8 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
       const interview = buildInterviewGraph(withOutputLanguage(llm, businessLanguage(business)));
       try {
         return await withBusiness(businessId, () => aiOperation(async () => {
-          const out = await interview.invoke({ business, transcript: [], nextQuestion: null, profile: null });
-          const session = await repository.createSession(businessId, [{ role: "assistant", content: out.nextQuestion! }]);
+          const out = await interview.invoke({ business, transcript: [], nextQuestion: null, nextField: null, profile: null });
+          const session = await repository.createSession(businessId, [{ role: "assistant", content: out.nextQuestion!, ...(out.nextField ? { field: out.nextField } : {}) }]);
           return { sessionId: session.id, question: out.nextQuestion!, source: "model" as const };
         }));
       } catch {
@@ -38,22 +38,22 @@ export function createBusinessService(repository: BusinessRepository, llm: LLMPr
       const transcript = [...session.transcript, { role: "user" as const, content: answer }];
       try {
         return await aiOperation(async () => {
-          const out = await interview.invoke({ business, transcript, nextQuestion: null, profile: null });
+          const out = await interview.invoke({ business, transcript, nextQuestion: null, nextField: null, profile: null });
           if (out.profile) {
             await repository.saveProfile(business.id, out.profile);
             await repository.saveGraph(business.id, buildGraph(business, out.profile));
             await repository.saveSession(sessionId, transcript, "done");
             return { done: true as const, profile: out.profile, source: "model" as const };
           }
-          transcript.push({ role: "assistant", content: out.nextQuestion! });
+          transcript.push({ role: "assistant", content: out.nextQuestion!, ...(out.nextField ? { field: out.nextField } : {}) });
           await repository.saveSession(sessionId, transcript, "active");
           return { done: false as const, question: out.nextQuestion, source: "model" as const };
         });
       } catch {
         // Same fallback as above, and the profile is built from what the owner actually said.
-        const question = nextScriptedQuestion(transcript, businessLanguage(business));
+        const question = nextScriptedQuestion(transcript, businessLanguage(business), business);
         if (question) {
-          transcript.push({ role: "assistant", content: question });
+          transcript.push({ role: "assistant", content: question, field: scriptedField(question, businessLanguage(business)) ?? undefined });
           await repository.saveSession(sessionId, transcript, "active");
           return { done: false as const, question, source: "scripted" as const };
         }

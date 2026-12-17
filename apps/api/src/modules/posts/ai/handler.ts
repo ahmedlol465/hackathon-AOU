@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { postAllows, type Business, type BrandProfile, type GenerationRun, type Strategy } from "@aou/shared";
+import { fitToChannel, postAllows, postContent, type Business, type BrandProfile, type GenerationRun, type Strategy } from "@aou/shared";
 import type { EmbeddingProvider } from "../../../providers/embeddings.js";
 import type { LLMProvider } from "../../../providers/llm.js";
 import { businessLanguage, withOutputLanguage } from "../../../providers/language.js";
@@ -8,6 +8,8 @@ import { buildPostGraph } from "./generation/graph.js";
 import { withBusiness } from "../../../lib/usage-context.js";
 import type { GenerationRepository, PostPatch } from "./generation/repository.js";
 import type { EvidenceCollector } from "./generation/evidence.js";
+import { dropClaims, dropUnsupportedCitations, unsupportedCitations, unsupportedNumbers, unsupportedQuantities } from "./generation/numbers.js";
+import { completeJson } from "../../../providers/structured-output.js";
 export { buildPostGraph } from "./generation/graph.js";
 
 export function brandContext(b: Business, p: BrandProfile, s: Strategy) {
@@ -45,10 +47,13 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
       const b = await store.getBusiness(post.businessId);
       if (!b) throw new Error("missing business context");
       const language = run.language ?? businessLanguage(b);
+      /** The owner's own words, the only source a number in a post may come from. */
+      let facts = "";
       const graph = buildPostGraph(withOutputLanguage(llm, language), save, async (r) => {
         const p = await store.getProfile(post.businessId);
         const st = await store.getStrategy(post.businessId);
         if (!b || !p || !st) throw new Error("missing business context");
+        facts = [b.name, b.industry, b.description ?? "", ...Object.values(b.intake ?? {}), JSON.stringify(p), JSON.stringify(st.strategy)].join("\n");
         let context = brandContext(b, p, st.strategy);
         const top = await store.topPosts(post.businessId, 5);
         if (top.length) {
@@ -67,13 +72,44 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
         return { ...r, language, context, country: b.country ?? "unknown", request: post.request, channel: post.channel ?? st.strategy.channels[0]!, next: "evidence" as const };
       }, collector);
       const out = (await withBusiness(post.businessId, () => graph.invoke({ run: run! }, { recursionLimit: 40 }))).run!;
+      const last = out.drafts.at(-1)!;
+      // A number the owner never gave is a claim about their business, so it cannot ship: one repair, then stop.
+      const invented = [...unsupportedNumbers(last.content, facts), ...unsupportedQuantities(last.content, facts)];
+      if (invented.length) {
+        const fixed = await completeJson(withOutputLanguage(llm, language), [
+          { role: "system", content: `You are the fact checker for one business. The post below states numbers the owner's own facts never mention: ${invented.join(", ")}. Rewrite the post so it makes the same point without those numbers, or using only numbers the facts support. Do not invent a replacement number and do not add a new claim. Keep the headline, the hook and the single call to action. Return ONLY JSON: headline, body, hashtags (string[]), imagePrompt.\nOwner's facts:\n${facts}` },
+          { role: "user", content: JSON.stringify({ headline: last.content.headline, body: last.content.body, hashtags: last.content.hashtags, unsupported: invented }) },
+        ], postContent);
+        last.content = fixed;
+      }
+      const left = [...unsupportedNumbers(last.content, facts), ...unsupportedQuantities(last.content, facts)];
+      if (left.length) {
+        // Still there after the rewrite: drop the claim rather than ship it or block the post.
+        const trimmed = dropClaims(last.content, left, post.request);
+        if (!trimmed.body.trim()) throw new Error(`A number in this post is not in the business facts: ${left.join(", ")}. Add the fact to the business profile, or retry the post.`);
+        last.content = trimmed;
+      }
+      // A citation must point at a source this run actually searched: a made-up one is worse than none.
+      const searched = [...(out.evidenceDomains?.floor ?? []), ...(out.evidenceDomains?.chosen ?? []), ...out.evidence.map((e) => { try { return new URL(e.url).hostname.toLowerCase(); } catch { return ""; } })].filter(Boolean);
+      const inventedCitations = unsupportedCitations(out.drafts.at(-1)!.content, searched);
+      if (inventedCitations.length) out.drafts[out.drafts.length - 1]!.content = dropUnsupportedCitations(out.drafts.at(-1)!.content, inventedCitations);
+      // A post the channel will not accept is a post the owner cannot publish, so it is made to fit.
+      const fitted = fitToChannel(out.drafts.at(-1)!.content, post.channel);
+      if (JSON.stringify(fitted) !== JSON.stringify(out.drafts.at(-1)!.content)) out.drafts[out.drafts.length - 1]!.content = fitted;
       const content = out.drafts.at(-1)!.content;
       const first = out.drafts[0]!.content;
       // The owner's switch decides: leave the draft in review, or approve it so the publisher sends it.
       const autoPublish = b.autoPublish;
       const scheduled = post.publishAt ? {} : { publishAt: new Date().toISOString() };
-      await save({ ...out, status: "completed", error: null }, {
-        status: autoPublish ? "approved" : "draft_ready", content, error: null, ...(autoPublish ? scheduled : {}),
+      // A review that can never stop a post is theatre: if the last round still objects, the post is held.
+      const objections = (out.rounds.at(-1)?.reviews ?? [])
+        .filter((r) => r.status === "complete" && r.approve === false)
+        .map((r) => ({ persona: r.persona, quote: r.quote ?? "", problem: r.problem ?? r.opinion }));
+      const held = objections.length
+        ? { reason: `The last review round still objects, from ${objections.map((o) => o.persona).join(" and ")}. The post is held until the objection is answered or you approve it yourself.`, objections }
+        : undefined;
+      await save({ ...out, status: "completed", error: null, ...(held ? { held } : {}) }, {
+        status: held ? "draft_ready" : autoPublish ? "approved" : "draft_ready", content, error: null, ...(autoPublish && !held ? scheduled : {}),
         firstDraft: JSON.stringify(first) !== JSON.stringify(content) ? first : null,
         personaNotes: out.rounds.flatMap((round) => round.reviews.map((n) => ({ persona: `${n.persona} (round ${round.round})`, opinion: n.opinion }))),
       });
@@ -82,7 +118,14 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
         catch (e) { console.error("embedding failed (post unaffected)", (e as Error).message); }
       }
     } catch (e) {
-      if (!lost) await store.saveGeneration({ ...run, status: "failed", error: (e as Error).message.slice(0, 300) }, owner, { status: "failed", error: (e as Error).message.slice(0, 300) });
+      const message = (e as Error).message.slice(0, 300);
+      // A provider rate limit is not a defect in this post: leave the run queued so the recovery
+      // sweep and the queue retry it, instead of leaving a dead row that only a person can revive.
+      const retryable = (e as { retryable?: boolean }).retryable === true;
+      if (!lost) {
+        if (retryable) await store.saveGeneration({ ...run, status: "queued", error: message }, owner);
+        else await store.saveGeneration({ ...run, status: "failed", error: message }, owner, { status: "failed", error: message });
+      }
       throw e;
     } finally { clearInterval(heartbeat); }
   };

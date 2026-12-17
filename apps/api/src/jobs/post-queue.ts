@@ -32,11 +32,15 @@ export class BullPostQueue implements PostQueue {
   private worker?: Worker;
   constructor(private redisUrl: string) { this.q = new Queue(QUEUE, { connection: connectionFromUrl(redisUrl) }); }
   async enqueue(postId: string) {
-    await this.q.add("generate", { postId }, { jobId: postId, attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: true, removeOnFail: true });
+    // Rate limits need real seconds: five attempts, 30s doubling, before the job is given up on.
+    await this.q.add("generate", { postId }, { jobId: postId, attempts: 5, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: true, removeOnFail: true });
   }
   startWorker(handler: (postId: string) => Promise<void>) {
     if (this.worker) throw new Error("Post worker already started");
-    this.worker = new Worker(QUEUE, async (job) => handler(String(job.data.postId)), { connection: connectionFromUrl(this.redisUrl), concurrency: 2 });
+    // One generation at a time: a post costs about eighteen model calls, so two at once is what
+    // exhausts a free tier's per-minute limit. Waiting is cheaper than failing, and the queue is
+    // the place to wait. Raise this only with a paid tier behind it.
+    this.worker = new Worker(QUEUE, async (job) => handler(String(job.data.postId)), { connection: connectionFromUrl(this.redisUrl), concurrency: 1 });
     this.worker.on("error", (e) => console.error("Post worker error", e.message));
     return this.worker;
   }

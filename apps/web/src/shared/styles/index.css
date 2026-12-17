@@ -120,3 +120,18 @@ label{display:block;font-size:12px;font-weight:600;margin-block:12px 5px}input,t
 @keyframes confirm-in{from{opacity:0;clip-path:inset(0 0 100% 0);transform:translateY(-4px)}to{opacity:1;clip-path:inset(0 0 0 0);transform:none}}
 @keyframes channel-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(max-width:560px){.auto-publish .confirm .actions{flex-direction:column;align-items:stretch}.auto-publish .confirm .actions button{width:100%}.channel-row-action{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"icon main badge" "action action action";align-items:start;row-gap:10px}.channel-row-action .channel-icon{grid-area:icon;margin-top:2px}.channel-row-action .channel-main{grid-area:main}.channel-row-action .badge{grid-area:badge;margin-top:2px}.channel-row-action .channel-action{grid-area:action;width:100%}}
+
+/* A review has to name the line it judged, so the quote sits with the verdict. */
+.review-quote { margin: 10px 0 0; padding: 8px 12px; border-inline-start: 2px solid var(--accent-ink); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
+.review-quote q { display: block; margin-top: 4px; font-size: 14px; }
+.review-problem { margin: 8px 0 0; font-size: 13px; display: grid; gap: 2px; }
+
+/* A held post says why it stopped, with the objection that stopped it. */
+.held-note { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--accent-ink); border-radius: 10px; display: grid; gap: 6px; }
+.held-note ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; }
+.held-note li { display: grid; gap: 2px; font-size: 13px; }
+.held-note q { font-style: italic; }
+
+/* A channel that refuses a long post gives no error, so the count sits with the text. */
+.char-count { margin: 6px 0 0; font-size: 12px; color: var(--ink-soft); }
+.char-count.over { color: var(--danger, #b3261e); font-weight: 600; }

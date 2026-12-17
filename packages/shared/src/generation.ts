@@ -51,9 +51,15 @@ export interface AudienceReview {
   status: "complete" | "incomplete";
   approve: boolean | null;
   opinion: string;
+  /** The line from the draft this reviewer judged. Empty on an incomplete review. */
+  quote?: string;
+  /** What is wrong with that line, or what could still make the post fail. */
+  problem?: string;
   scores?: AudienceScores;
 }
 export interface RoundDiagnostics {
+  /** Reviews that gave the top mark in all three scores; a whole round of them is a broken reviewer. */
+  topMarkReviews: number;
   scoredReviewers: number;
   totalReviewers: number;
   meanPairwiseDistance: number | null;
@@ -73,6 +79,8 @@ export interface GenerationRun {
   feedback: string;
   evidence: AudienceEvidence[];
   evidenceCollection?: { status: "collected" | "disabled" | "failed"; added: number; message: string };
+  /** Where the search looked: the deployment's trusted floor, and the domains chosen for this market. */
+  evidenceDomains?: { floor: string[]; chosen: string[] };
   next: GenerationStep;
   context: string;
   country: string;
@@ -86,5 +94,7 @@ export interface GenerationRun {
   rounds: ReviewRound[];
   error: string | null;
   language?: "ar" | "en";
+  /** The last round still objected, so the post is held for the owner instead of going out as ready. */
+  held?: { reason: string; objections: { persona: string; quote: string; problem: string }[] };
 }
 export const regenerateInput = z.object({ feedback: z.string().trim().min(3).max(4000) });

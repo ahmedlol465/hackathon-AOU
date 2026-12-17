@@ -2,6 +2,8 @@ export * from "./auth.js";
 export * from "./business.js";
 export * from "./planning.js";
 export * from "./posts.js";
+export * from "./channels.js";
+export * from "./colors.js";
 export * from "./post-policy.js";
 export * from "./media.js";
 export * from "./learning.js";

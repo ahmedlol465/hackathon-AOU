@@ -51,15 +51,53 @@ describe("the production web app", () => {
     expect(res.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
   });
 
-  it("lets the host's shared cache hold the document root for a minute", async () => {
-    for (const path of ["/", "/index.html"]) {
-      const res = await request(app).get(path);
-      expect({ path, cache: res.headers["cache-control"] }).toEqual({ path, cache: "public, max-age=0, s-maxage=60" });
-    }
+  it("keeps the server-rendered landing private to each request and caches the static root for a minute", async () => {
+    const landing = await request(app).get("/");
+    expect(landing.headers["cache-control"]).toBe("no-store");
+    expect(landing.text).toContain("Content that starts from understanding your business");
+
+    const staticRoot = await request(app).get("/index.html");
+    expect(staticRoot.headers["cache-control"]).toBe("public, max-age=0, s-maxage=60");
   });
 
   it("does not cache a client route, which must follow the current build", async () => {
     const res = await request(app).get("/dashboard/123");
     expect(res.headers["cache-control"]).toBe("no-store");
+  });
+});
+
+describe("the pages a stranger can read without signing in", () => {
+  it("answers /about with real HTML, no bundle needed", async () => {
+    const res = await request(app).get("/about");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/html");
+    // The content a search engine reads is in the response, not assembled by JavaScript later.
+    expect(res.text).toContain("<h1");
+    expect(res.text).toContain("سند");
+    expect(res.text).toContain("مجاني");
+    expect(res.text).toContain('<link rel="canonical" href="https://sanad.tedora.net/about"');
+    expect(res.text).toContain('"@type":"SoftwareApplication"');
+    expect(res.text).not.toContain('<div id="root">');
+  });
+
+  it("serves /about with and without the trailing slash, and lets a crawler keep it for an hour", async () => {
+    const res = await request(app).get("/about/");
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("public, max-age=3600");
+  });
+
+  it("puts the landing's own words inside the mount point at the root, where React replaces them", async () => {
+    const res = await request(app).get("/");
+    expect(res.text).toContain('<div id="root"><style>');
+    expect(res.text).toContain("Content that starts from understanding your business");
+    expect(res.text).toContain("مجاني");
+    expect(res.text).toContain('href="/about"');
+  });
+
+  it("leaves every other route with the bare shell", async () => {
+    for (const path of ["/b/abc/studio", "/login", "/dashboard"]) {
+      const res = await request(app).get(path);
+      expect({ path, body: res.text.includes("Content that starts from understanding your business") }).toEqual({ path, body: false });
+    }
   });
 });

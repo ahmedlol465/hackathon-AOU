@@ -6,6 +6,7 @@ import { brandProfile, type Business, type BrandProfile, type ChatTurn } from "@
 import { useAction } from "../../shared/hooks/useAction";
 import { Icon } from "../../shared/ui";
 import { AiText } from "../../shared/ui/AiText";
+import { cssColor } from "@aou/shared";
 
 /** How long the "saving your answers" state stays up, so the finish is seen and not just a jump. */
 const FINISH_MS = 1600;
@@ -68,7 +69,7 @@ export function ProfileView({ p, businessId, onSaved }: { p: BrandProfile; busin
         <div className="fact"><dt>{tx("Value propositions")}</dt><dd>{list(p.valueProps)}</dd></div>
         <div className="fact"><dt>{tx("Competitors")}</dt><dd>{list(p.competitors)}</dd></div>
         <div className="fact"><dt>{tx("Goals")}</dt><dd>{list(p.goals)}</dd></div>
-        <div className="fact"><dt>{tx("Colours")}</dt><dd>{p.colors.length ? p.colors.map((c) => (<span key={c} className="swatch" style={{ "--c": c } as React.CSSProperties} title={c}><bdi dir="ltr">{c}</bdi></span>)) : "-"}</dd></div>
+        <div className="fact"><dt>{tx("Colours")}</dt><dd>{p.colors.length ? p.colors.map((c) => (<span key={c} className="swatch" style={{ "--c": cssColor(c) } as React.CSSProperties} title={c}><bdi dir="ltr">{c}</bdi></span>)) : "-"}</dd></div>
       </dl>
     </div>
   );

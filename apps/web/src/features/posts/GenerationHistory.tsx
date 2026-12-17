@@ -90,8 +90,10 @@ export function GenerationHistory({ postId, providedRuns }: { postId: string; pr
         <summary>{tx("Attempt")} {index + 1} · <span className="badge">{tx(run.status)}</span> · {date(run.createdAt)}</summary>
         {run.feedback && <div className="feedback-note"><strong>{tx("Your feedback")}</strong><AiText text={run.feedback} /></div>}
         {run.error && <p role="alert" className="error">{generationErrorMessage(run.error)}</p>}
+        {run.held && <div className="held-note" role="status"><strong>{tx("Held: the final round still objects")}</strong><p>{tx(run.held.reason)}</p><ul>{run.held.objections.map((objection) => <li key={objection.persona}><b dir="auto">{objection.persona}</b>{objection.quote && <q dir="auto">{objection.quote}</q>}{objection.problem && <span dir="auto">{objection.problem}</span>}</li>)}</ul></div>}
         {tab === 0 && <>
           <p className="simulation-note">{tx("These are simulated audience perspectives. Their feedback supports your judgment and does not replace research with real people.")}</p>
+          {run.evidenceDomains && <p className="muted small">{tx("Searched: {domains}", { domains: [...run.evidenceDomains.floor, ...run.evidenceDomains.chosen].join(", ") })}</p>}
           {run.evidenceCollection && <p className="muted">{run.evidenceCollection.status === "collected" ? tx("Automatic research completed") : run.evidenceCollection.status === "failed" ? tx("Automatic research unavailable; using supplied sources or hypotheses") : tx("Automatic research is not enabled; using supplied sources or hypotheses")} · {run.evidenceCollection.added}{tx("sources added")}</p>}
           <div className="audience-grid">{run.audience?.personas.map((persona) => <PersonaCard key={persona.name} persona={persona} run={run} />)}</div>
           {!run.audience && <p className="muted">{tx("The audience is not ready yet.")}</p>}

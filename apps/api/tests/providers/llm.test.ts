@@ -44,7 +44,7 @@ describe("OpenAICompatibleProvider", () => {
     await expect(p.complete(msgs)).rejects.toThrow("LLM request failed: 503");
     expect(calls).toBe(3); // 1 + 2 retries
     expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatchObject({ ok: false, error: "LLM request failed: 503" });
+    expect(seen[0]!.error).toContain("LLM request failed: 503");
   });
 
   it("times out a hung request", async () => {
@@ -62,5 +62,60 @@ describe("OpenAICompatibleProvider", () => {
     expect(c.retries).toBe(3);
     const c2 = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_TIMEOUT_MS: "5000", LLM_RETRIES: "0", LLM_MODEL: "x" })!;
     expect(c2).toMatchObject({ timeoutMs: 5000, retries: 0, model: "x" });
+  });
+
+  it("keeps the provider's own reason for a refusal, and never the key", async () => {
+    const body = JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded for quota metric 'generate_content_free_tier_requests'", details: [{ metadata: { quota_limit_value: "15", quota_reset: "60s" } }] } });
+    const p = new OpenAICompatibleProvider({ baseUrl: "https://x", apiKey: "secret-key-value", model: "m", retries: 0 }, async () => new Response(body, { status: 429 }));
+    const error = await p.complete([{ role: "user", content: "hi" }]).then(() => null, (e: Error & { retryable?: boolean }) => e);
+    expect(error?.message).toContain("429 (provider rate limit)");
+    expect(error?.message).toContain("generate_content_free_tier_requests");
+    expect(error?.message).toContain("60s");
+    expect(error?.message).not.toContain("secret-key-value");
+    expect(error?.retryable).toBe(true);
+  });
+
+  it("answers a rate limit by waiting, never by changing to another key", async () => {
+    const used: string[] = [];
+    let call = 0;
+    const p = new OpenAICompatibleProvider({ baseUrl: "https://x", apiKey: "key-one,key-two", model: "m", retries: 1 }, async (_url, init) => {
+      used.push(String(((init as RequestInit).headers as Record<string, string>).authorization));
+      call++;
+      return call === 1
+        ? new Response(JSON.stringify({ error: { message: "Quota exceeded", details: [{ retryDelay: "1s" }] } }), { status: 429 })
+        : new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+    }, async () => undefined);
+    expect(await p.complete([{ role: "user", content: "hi" }])).toBe("ok");
+    await p.complete([{ role: "user", content: "again" }]);
+    // A quota is per project, not per key: the same key is used throughout, and the second is never touched.
+    expect(new Set(used)).toEqual(new Set(["Bearer key-one"]));
+  });
+
+  it("keeps a gap between calls so one run cannot spend a free tier's minute at once", async () => {
+    const sleeps: number[] = [];
+    const p = new OpenAICompatibleProvider({ baseUrl: "https://x", apiKey: "k", model: "m", paceMs: 1500 },
+      async () => new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 }),
+      async (ms) => { sleeps.push(ms); });
+    await p.complete([{ role: "user", content: "one" }]);
+    expect(sleeps).toEqual([]); // the first call has nothing to wait behind
+    await p.complete([{ role: "user", content: "two" }]);
+    expect(sleeps).toHaveLength(1);
+    expect(sleeps[0]!).toBeGreaterThan(1000);
+    expect(sleeps[0]!).toBeLessThanOrEqual(1500);
+  });
+
+  it("waits as long as the provider asks after a refusal, not a fixed backoff", async () => {
+    const sleeps: number[] = [];
+    let call = 0;
+    const p = new OpenAICompatibleProvider({ baseUrl: "https://x", apiKey: "k", model: "m", retries: 1 },
+      async () => {
+        call++;
+        return call === 1
+          ? new Response(JSON.stringify({ error: { message: "Quota exceeded", details: [{ retryDelay: "7s" }] } }), { status: 429 })
+          : new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+      },
+      async (ms) => { sleeps.push(ms); });
+    expect(await p.complete([{ role: "user", content: "hi" }])).toBe("ok");
+    expect(sleeps.some((ms) => ms >= 6900 && ms <= 7100)).toBe(true);
   });
 });

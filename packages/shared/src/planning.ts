@@ -5,6 +5,13 @@ export const strategy = z.object({
   pillars: z.array(z.object({ name: z.string(), description: z.string() })).min(1).max(6),
   channels: z.array(z.string()).min(1).max(5),
   postsPerWeek: z.number().int().min(1).max(14),
+  /**
+   * Why this many posts a week.
+   *
+   * There is no default: a koshary place and a B2B integrator should not share a cadence, so the
+   * number is a decision with a reason attached, and the weekly cycle can revise both.
+   */
+  cadenceReason: z.string().max(400).optional(),
   kpis: z.array(z.string()).min(1),
 });
 export type Strategy = z.infer<typeof strategy>;

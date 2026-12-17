@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Business } from "@aou/shared";
 import { businessApi } from "../../features/business/business.api";
 import { ApiError, errorMessage } from "../../shared/api/http";
-import { getToken, getUser, setToken, setUser } from "../../shared/auth/session";
+import { getToken, getUser, setToken, setUser, takeMetaReturnBusiness } from "../../shared/auth/session";
 import type { Page } from "../../shared/model/workspace";
 import { useBusinessData } from "./use-business-data";
-import { navigate, useRoute } from "../router";
+import { goToPath, navigate, routePath, useRoute } from "../router";
 
 /** Application-level coordination. Feature components own their local forms/actions. */
 export function useWorkspace() {
@@ -35,11 +35,26 @@ export function useWorkspace() {
       const rows = await businessApi.listBusinesses();
       if (sequence !== request.current) return;
       setBusinesses(rows);
+      const currentRoute = routeRef.current;
+      const metaReturn = currentRoute.page === "settings" && new URLSearchParams(window.location.search).has("meta");
+      const returnedBusinessId = metaReturn ? takeMetaReturnBusiness() : null;
+      const returnedBusiness = returnedBusinessId ? rows.find((business) => business.id === returnedBusinessId) : null;
+      const returnToBusiness = !currentRoute.businessId ? returnedBusiness : null;
+      if (!autoSelected.current && returnToBusiness) {
+        autoSelected.current = true;
+        setCurrent(returnToBusiness);
+        const path = routePath({ page: currentRoute.page, businessId: returnToBusiness.id });
+        goToPath(`${path}${window.location.search}`, { replace: true });
+        return;
+      }
       if (!autoSelected.current && rows.length === 1) {
         autoSelected.current = true;
         setCurrent(rows[0]!);
         // Put the business in the address so a refresh stays on it.
-        if (!routeRef.current.businessId) navigate({ page: routeRef.current.page, businessId: rows[0]!.id }, { replace: true });
+        if (!currentRoute.businessId) {
+          const path = routePath({ page: currentRoute.page, businessId: rows[0]!.id });
+          goToPath(`${path}${metaReturn ? window.location.search : ""}`, { replace: true });
+        }
       }
     } catch (e) {
       if (sequence !== request.current) return;

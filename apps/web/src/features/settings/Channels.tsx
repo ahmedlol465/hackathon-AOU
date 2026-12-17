@@ -4,6 +4,7 @@ import { errorMessage } from "../../shared/api/http";
 import { useAction } from "../../shared/hooks/useAction";
 import { Icon } from "../../shared/ui";
 import { settingsApi } from "./settings.api";
+import { setMetaReturnBusiness } from "../../shared/auth/session";
 import { t } from "../../shared/i18n";
 
 const NOTICES: Record<string, string> = {
@@ -49,6 +50,7 @@ export function Channels({ businessId }: { businessId: string }) {
 
   const connect = () => void run(async () => {
     const { url } = await settingsApi.startMeta();
+    setMetaReturnBusiness(businessId);
     window.location.assign(url);
   });
 

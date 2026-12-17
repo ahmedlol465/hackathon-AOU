@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Channels } from "../../src/features/settings/Channels";
 import { settingsApi } from "../../src/features/settings/settings.api";
+import { takeMetaReturnBusiness } from "../../src/shared/auth/session";
 
 const empty = { facebook: null, instagram: null };
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState({}, "", "/settings"); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); window.history.replaceState({}, "", "/settings"); });
 beforeEach(() => {
+  sessionStorage.clear();
   vi.spyOn(settingsApi, "integrations").mockResolvedValue(empty);
   vi.spyOn(settingsApi, "pages").mockResolvedValue([]);
 });
@@ -23,6 +25,7 @@ describe("channels card", () => {
     expect(await screen.findAllByText("Not connected")).toHaveLength(3);
     await u.click(screen.getByRole("button", { name: "Connect Facebook" }));
     expect(settingsApi.startMeta).toHaveBeenCalled();
+    await waitFor(() => expect(takeMetaReturnBusiness()).toBe("biz-1"));
   });
 
   it("shows the page and its Instagram account once connected", async () => {

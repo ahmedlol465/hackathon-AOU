@@ -17,20 +17,34 @@ export function Channels({ businessId }: { businessId: string }) {
   const { busy, error, run } = useAction();
   const [integrations, setIntegrations] = useState<BusinessIntegrations | null>(null);
   const [pages, setPages] = useState<AvailablePage[]>([]);
+  const [pagesLoading, setPagesLoading] = useState(true);
+  const [pagesError, setPagesError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try { setIntegrations(await settingsApi.integrations(businessId)); } catch (e) { setNotice(errorMessage(e)); }
   }, [businessId]);
 
-  useEffect(() => { void load(); }, [load]);
+  const loadPages = useCallback(async () => {
+    setPagesLoading(true);
+    setPagesError(null);
+    try {
+      const result = await settingsApi.pages();
+      if (!Array.isArray(result)) throw new Error(t("Could not load your Facebook pages."));
+      setPages(result);
+    }
+    catch (e) { setPagesError(errorMessage(e)); }
+    finally { setPagesLoading(false); }
+  }, []);
 
-  // Facebook sends the browser back to /settings?meta=..., which is the signal to show the page list.
+  useEffect(() => { void load(); }, [load]);
+  // Always show all pages the user connected, not only on the Meta callback landing.
+  useEffect(() => { void loadPages(); }, [loadPages]);
+
+  // Facebook sends the browser back to /settings?meta=... after approval.
   useEffect(() => {
     const outcome = new URLSearchParams(window.location.search).get("meta");
-    if (!outcome) return;
-    setNotice(NOTICES[outcome] ?? null);
-    if (outcome === "connected") void settingsApi.pages().then(setPages).catch(() => setNotice(null));
+    if (outcome) setNotice(NOTICES[outcome] ?? null);
   }, []);
 
   const connect = () => void run(async () => {
@@ -40,8 +54,7 @@ export function Channels({ businessId }: { businessId: string }) {
 
   const use = (connectionId: string) => void run(async () => {
     await settingsApi.connectPage(businessId, connectionId);
-    setPages([]);
-    await load();
+    await Promise.all([load(), loadPages()]);
   });
 
   const disconnect = () => void run(async () => {
@@ -49,7 +62,7 @@ export function Channels({ businessId }: { businessId: string }) {
     const mine = await settingsApi.pages();
     const linked = mine.find((page) => page.businessId === businessId);
     if (linked) await settingsApi.disconnect(linked.connectionId);
-    await load();
+    await Promise.all([load(), loadPages()]);
   });
 
   const page = integrations?.facebook;
@@ -95,16 +108,33 @@ export function Channels({ businessId }: { businessId: string }) {
       {page && <button className="link" disabled={busy} onClick={disconnect}>{t("Disconnect Facebook page")}</button>}
       {notice && <p role="status" className="muted">{t(notice)}</p>}
       {error && <p role="alert" className="error">{error}</p>}
-      {pages.length > 0 && (
-        <ul className="facts">
-          {pages.map((candidate) => (
-            <li key={candidate.connectionId}>
-              <span>{candidate.pageName}{candidate.igUsername ? ` · @${candidate.igUsername}` : ""}</span>
-              <button disabled={busy} onClick={() => use(candidate.connectionId)}>{t("Use this page")}</button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <section className="facebook-pages" aria-labelledby="facebook-pages-title">
+        <div className="card-head"><div><h4 id="facebook-pages-title">{t("Your Facebook pages")}</h4><p className="muted small">{t("Choose which page this business will use. Other pages stay connected to your account.")}</p></div></div>
+        {pagesError && <p role="alert" className="error">{pagesError}</p>}
+        {pagesLoading ? <p className="muted small" role="status">{t("Loading your Facebook pages...")}</p>
+          : pagesError ? null
+            : pages.length === 0 ? <p className="muted small">{t("No Facebook pages found. Connect Facebook to load your pages.")}</p>
+            : <ul className="facebook-page-list">
+              {pages.map((candidate) => {
+                const selected = candidate.businessId === businessId;
+                const usedElsewhere = candidate.businessId !== null && !selected;
+                return <li key={candidate.connectionId} className="facebook-page-row">
+                  <div className="facebook-page-main">
+                    <strong>{candidate.pageName}</strong>
+                    {candidate.igUsername && <span className="muted small">@{candidate.igUsername}</span>}
+                  </div>
+                  <span className={selected ? "badge ok" : usedElsewhere ? "badge warn" : "badge"}>
+                    {selected ? t("Used by this business") : usedElsewhere ? t("Used by another business") : t("Available")}
+                  </span>
+                  {selected
+                    ? <button className="secondary" disabled>{t("Selected")}</button>
+                    : usedElsewhere
+                      ? <button className="secondary" disabled>{t("Unavailable")}</button>
+                      : <button className="secondary" disabled={busy} onClick={() => use(candidate.connectionId)}>{t("Attach to this business")}</button>}
+                </li>;
+              })}
+            </ul>}
+      </section>
     </div>
   );
 }

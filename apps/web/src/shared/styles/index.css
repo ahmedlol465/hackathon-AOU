@@ -87,6 +87,7 @@ label{display:block;font-size:12px;font-weight:600;margin-block:12px 5px}input,t
 .auto-publish .auto-block{margin-top:18px}
 .auto-publish .auto-block h4{margin:0 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .channel-rows{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.facebook-pages{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}.facebook-pages .card-head{margin-bottom:10px}.facebook-pages h4{margin:0;font-size:15px}.facebook-pages .card-head p{margin:4px 0 0}.facebook-page-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.facebook-page-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:var(--card)}.facebook-page-main{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.facebook-page-row button{white-space:nowrap}
 .channel-row{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:6px;padding:9px 12px;background:var(--card)}
 .channel-icon{width:26px;height:26px;flex:0 0 auto;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;background:#F4F2ED;color:var(--ink);font-size:12px;font-weight:600}
 .channel-name{flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere}
@@ -119,7 +120,8 @@ label{display:block;font-size:12px;font-weight:600;margin-block:12px 5px}input,t
 }
 @keyframes confirm-in{from{opacity:0;clip-path:inset(0 0 100% 0);transform:translateY(-4px)}to{opacity:1;clip-path:inset(0 0 0 0);transform:none}}
 @keyframes channel-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@media(max-width:560px){.auto-publish .confirm .actions{flex-direction:column;align-items:stretch}.auto-publish .confirm .actions button{width:100%}.channel-row-action{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"icon main badge" "action action action";align-items:start;row-gap:10px}.channel-row-action .channel-icon{grid-area:icon;margin-top:2px}.channel-row-action .channel-main{grid-area:main}.channel-row-action .badge{grid-area:badge;margin-top:2px}.channel-row-action .channel-action{grid-area:action;width:100%}}
+@media(max-width:560px){.auto-publish .confirm .actions{flex-direction:column;align-items:stretch}.auto-publish .confirm .actions button{width:100%}.channel-row-action{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"icon main badge" "action action action";align-items:start;row-gap:10px}.channel-row-action .channel-icon{grid-area:icon;margin-top:2px}.channel-row-action .channel-main{grid-area:main}.channel-row-action .badge{grid-area:badge;margin-top:2px}.channel-row-action .channel-action{grid-area:action;width:100%}.facebook-page-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}.facebook-page-row .facebook-page-main{grid-column:1/-1}.facebook-page-row button{grid-column:1/-1;width:100%}}
+
 
 /* A review has to name the line it judged, so the quote sits with the verdict. */
 .review-quote { margin: 10px 0 0; padding: 8px 12px; border-inline-start: 2px solid var(--accent-ink); background: var(--accent-soft); border-radius: 0 8px 8px 0; }

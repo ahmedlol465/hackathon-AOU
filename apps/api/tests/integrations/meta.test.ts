@@ -2,12 +2,13 @@ import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app.js";
 import { InlineQueue } from "../../src/jobs/post-queue.js";
+import { metaClientFromEnv } from "../../src/providers/meta-graph.js";
 import type { MetaClient, MetaPage } from "../../src/providers/meta-graph.js";
 import { MockImageProvider } from "../../src/providers/images.js";
 import { MockProvider } from "../../src/providers/llm.js";
 import { MemoryStore } from "../../src/storage/index.js";
 
-const cfg = { port: 0, jwtSecret: "test-secret-test-secret", webBaseUrl: "https://app.example.test", publicMediaBaseUrl: "https://api.example.test" };
+const cfg = { port: 0, jwtSecret: "test-secret-test-secret", webBaseUrl: "https://app.example.test", oauthBaseUrl: "https://api.example.test", publicMediaBaseUrl: "https://media.example.test" };
 
 class FakeMeta implements MetaClient {
   pages: MetaPage[] = [{ id: "page-1", name: "Cafe Luna", accessToken: "page-token-secret", igUserId: "ig-1", igUsername: "cafeluna" }];
@@ -39,6 +40,19 @@ async function connect(app: Awaited<ReturnType<typeof setup>>["app"], auth: Reco
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("Meta OAuth callback configuration", () => {
+  it("uses OAUTH_BASE_URL and the externally routed API callback path", () => {
+    const client = metaClientFromEnv({ META_APP_ID: "app-id", META_APP_SECRET: "app-secret", OAUTH_BASE_URL: "https://sanad.example.test/", PUBLIC_MEDIA_BASE_URL: "https://media.example.test" });
+    expect(client).not.toBeNull();
+    const oauth = new URL(client!.oauthUrl({ state: "test-state" }));
+    expect(oauth.searchParams.get("redirect_uri")).toBe("https://sanad.example.test/api/integrations/meta/callback");
+  });
+
+  it("does not use the media URL as an OAuth callback base", () => {
+    expect(metaClientFromEnv({ META_APP_ID: "app-id", META_APP_SECRET: "app-secret", PUBLIC_MEDIA_BASE_URL: "https://media.example.test" })).toBeNull();
+  });
+});
 
 describe("connecting Facebook from inside the app", () => {
   it("starts the Facebook dialog for the signed-in user", async () => {

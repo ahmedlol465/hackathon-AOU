@@ -44,6 +44,8 @@ export const DEFAULT_RATE_LIMITS: { login: RateLimitRule; register: RateLimitRul
 export interface Config {
   port: number;
   jwtSecret: string;
+  /** Base origin used to build the Meta OAuth callback URI. */
+  oauthBaseUrl?: string;
   /** Absolute origin the outside world reaches this API on; needed for public image links (Instagram). */
   publicMediaBaseUrl?: string;
   imageStorageDir?: string;
@@ -107,6 +109,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     readCacheTtlMs: (Number.isFinite(readCacheSeconds) && readCacheSeconds > 0 ? Math.floor(readCacheSeconds) : DEFAULT_READ_CACHE_SECONDS) * 1_000,
     jwtSecret,
     imageStorageDir: env.IMAGE_STORAGE_DIR || undefined,
+    oauthBaseUrl: env.OAUTH_BASE_URL?.replace(/\/+$/, "") || undefined,
     publicMediaBaseUrl: env.PUBLIC_MEDIA_BASE_URL?.replace(/\/+$/, "") || undefined,
     webBaseUrl: (env.WEB_BASE_URL || "http://localhost:5173").replace(/\/+$/, ""),
     cronSecret: env.CRON_SECRET || undefined,

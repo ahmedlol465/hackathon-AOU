@@ -81,8 +81,8 @@ export function metaClientFromEnv(env: NodeJS.ProcessEnv = process.env, redirect
   const appId = env.META_APP_ID;
   const appSecret = env.META_APP_SECRET;
   if (!appId || !appSecret) return null;
-  const base = (env.PUBLIC_MEDIA_BASE_URL ?? "").replace(/\/+$/, "");
-  const redirect = redirectUri ?? (base ? `${base}/integrations/meta/callback` : "");
+  const base = (env.OAUTH_BASE_URL ?? "").replace(/\/+$/, "");
+  const redirect = redirectUri ?? (base ? `${base}/api/integrations/meta/callback` : "");
   if (!redirect) return null;
   return new GraphMetaClient({ appId, appSecret, redirectUri: redirect, version: env.META_GRAPH_VERSION });
 }

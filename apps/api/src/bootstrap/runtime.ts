@@ -113,7 +113,7 @@ export async function createRuntime(role: RuntimeRole = "embedded") {
     const context: AppContext = {
       store, config, llm, queue, images, blobs, publishers,
       mailer: createMailer(config.smtp),
-      meta: metaClientFromEnv(process.env, config.publicMediaBaseUrl ? `${config.publicMediaBaseUrl}/integrations/meta/callback` : undefined),
+      meta: metaClientFromEnv(process.env, config.oauthBaseUrl ? `${config.oauthBaseUrl}/api/integrations/meta/callback` : undefined),
       // Hosts that run no worker and sleep between requests call this from a cron job.
       maintenance: async () => { await recover(); await sweep(); },
     };

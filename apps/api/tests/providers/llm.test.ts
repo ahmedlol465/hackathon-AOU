@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { llmConfigFromEnv, OpenAICompatibleProvider, type UsageRecord } from "../../src/providers/llm.js";
+import { describe, expect, it, vi } from "vitest";
+import { llmConfigFromEnv, llmConfigsFromEnv, llmProviderFromEnv, LLMProviderError, OpenAICompatibleProvider, RoutedLLMProvider, type UsageRecord } from "../../src/providers/llm.js";
 
 const cfg = { baseUrl: "https://llm.example/v1/", apiKey: "k", model: "m1", timeoutMs: 50, retries: 2 };
 const msgs = [{ role: "user" as const, content: "hi" }];
@@ -117,5 +117,60 @@ describe("OpenAICompatibleProvider", () => {
       async (ms) => { sleeps.push(ms); });
     expect(await p.complete([{ role: "user", content: "hi" }])).toBe("ok");
     expect(sleeps.some((ms) => ms >= 6900 && ms <= 7100)).toBe(true);
+  });
+
+  it("accepts empty route JSON and a single route while keeping the legacy key fallback", () => {
+    expect(llmConfigsFromEnv({ LLM_PROVIDERS_JSON: "", LLM_API_KEY: "legacy" })).toMatchObject([{ id: "legacy", apiKey: "legacy" }]);
+    expect(llmConfigsFromEnv({ LLM_PROVIDERS_JSON: "[]", LLM_API_KEY: "legacy" })).toMatchObject([{ id: "legacy", apiKey: "legacy" }]);
+    const one = llmConfigsFromEnv({ LLM_PROVIDERS_JSON: JSON.stringify({ id: "one", model: "m1", apiKey: "k1", baseUrl: "https://one.example/v1" }) });
+    expect(one).toHaveLength(1);
+    expect(one![0]).toMatchObject({ id: "one", adapter: "openai-compatible", model: "m1", apiKey: "k1" });
+    expect(llmProviderFromEnv({ LLM_PROVIDERS_JSON: JSON.stringify({ id: "one", model: "m1", apiKey: "k1" }) })).toBeInstanceOf(RoutedLLMProvider);
+    expect(llmConfigFromEnv({ LLM_PROVIDERS_JSON: JSON.stringify([{ id: "one", model: "m1", apiKey: "k1" }]) })?.apiKey).toBe("k1");
+  });
+
+  it("parks a route for 24 hours when a 429 has no usable reset metadata", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const pool = new RoutedLLMProvider([{
+      id: "one",
+      provider: { complete: async () => { throw new LLMProviderError("rate limited", 429); } },
+    }]);
+    const error = await pool.complete(msgs).then(() => null, (e: Error & { retryAfterMs?: number; routes?: { id: string; status: string; retryAt: string | null }[] }) => e);
+    expect(error?.retryAfterMs).toBeGreaterThan(24 * 60 * 60 * 1000 - 1_000);
+    expect(error?.routes).toMatchObject([{ id: "one", status: "parked" }]);
+    expect(error?.routes?.[0]?.retryAt).toBeTruthy();
+    expect(error?.message).toContain("one parked until");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("24-hour fallback"));
+    warn.mockRestore();
+  });
+
+  it("rotates to the next healthy provider immediately after a route returns 429", async () => {
+    const used: string[] = [];
+    const first = new OpenAICompatibleProvider({ baseUrl: "https://one.example/v1", apiKey: "secret-one", model: "m1", failFastOn429: true }, async (_url, init) => {
+      used.push(String((init?.headers as Record<string, string>).authorization));
+      return new Response("busy", { status: 429, headers: { "retry-after": "60" } });
+    });
+    const second = new OpenAICompatibleProvider({ baseUrl: "https://two.example/v1", apiKey: "secret-two", model: "m2", failFastOn429: true }, async (_url, init) => {
+      used.push(String((init?.headers as Record<string, string>).authorization));
+      return okRes("recovered");
+    });
+    const pool = new RoutedLLMProvider([{ id: "one", provider: first }, { id: "two", provider: second }]);
+    expect(await pool.complete(msgs)).toBe("recovered");
+    expect(used).toEqual(["Bearer secret-one", "Bearer secret-two"]);
+  });
+
+  it("defers when every route returns 429 and never includes a configured key in the error", async () => {
+    const route = (id: string, key: string, seconds: number) => ({
+      id,
+      provider: new OpenAICompatibleProvider({ baseUrl: `https://${id}.example/v1`, apiKey: key, model: "m", failFastOn429: true }, async () =>
+        new Response(JSON.stringify({ error: { message: "Quota exceeded", details: [{ retryDelay: `${seconds}s` }] } }), { status: 429 })),
+    });
+    const pool = new RoutedLLMProvider([route("one", "hidden-one", 60), route("two", "hidden-two", 120)]);
+    const error = await pool.complete(msgs).then(() => null, (e: Error & { status?: number; retryAfterMs?: number; retryable?: boolean }) => e);
+    expect(error).toBeInstanceOf(LLMProviderError);
+    expect(error).toMatchObject({ status: 429, retryable: true, retryAfterMs: 60_000 });
+    expect(error?.message).toContain("All configured LLM routes are rate-limited");
+    expect(error?.message).not.toContain("hidden-one");
+    expect(error?.message).not.toContain("hidden-two");
   });
 });

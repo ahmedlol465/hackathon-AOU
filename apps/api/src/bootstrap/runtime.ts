@@ -5,7 +5,7 @@ import { loadConfig } from "../lib/config.js";
 import { MemoryStore, type Store } from "../storage/index.js";
 import { PgStore } from "../storage/postgres/pg-store.js";
 import { migratePostgres } from "../storage/postgres/startup.js";
-import { llmConfigFromEnv, OpenAICompatibleProvider, type LLMProvider } from "../providers/llm.js";
+import { llmProviderFromEnv, type LLMProvider } from "../providers/llm.js";
 import { embeddingConfigFromEnv, OpenAIEmbeddingProvider } from "../providers/embeddings.js";
 import { CloudflareImageProvider, cloudflareConfigFromEnv } from "../providers/cloudflare-images.js";
 import { ImageProviderError } from "../providers/images.js";
@@ -47,10 +47,11 @@ export async function createRuntime(role: RuntimeRole = "embedded") {
       store = new PgStore(drizzle(pool));
     } else console.warn("DATABASE_URL not set: memory storage is lost on restart");
 
-    const llmConfig = llmConfigFromEnv();
-    const llm: LLMProvider = llmConfig ? new OpenAICompatibleProvider(llmConfig) : { complete: async () => { throw new Error("LLM_API_KEY not set"); } };
-    if (!llmConfig) console.warn("LLM_API_KEY not set: configure the model or use npm run demo:api");
-    if (llm instanceof OpenAICompatibleProvider) llm.onUsage = (record) => { void store.logUsage({ ...record, businessId: currentBusinessId() }).catch((e) => console.error("Usage logging failed", (e as Error).message)); };
+    const configuredLlm = llmProviderFromEnv();
+    const llm: LLMProvider = configuredLlm ?? { complete: async () => { throw new Error("LLM_API_KEY not set"); } };
+    if (!configuredLlm) console.warn("LLM provider not configured: set LLM_PROVIDERS_JSON or the legacy LLM_API_KEY variables");
+    else if (configuredLlm.routeStatus) console.info(`LLM routes at startup: ${configuredLlm.routeStatus().map((route) => `${route.id}=${route.status}`).join(", ")}`);
+    llm.onUsage = (record) => { void store.logUsage({ ...record, businessId: currentBusinessId() }).catch((e) => console.error("Usage logging failed", (e as Error).message)); };
     const embeddingConfig = embeddingConfigFromEnv();
     const embedder = embeddingConfig ? new OpenAIEmbeddingProvider(embeddingConfig) : undefined;
     const handler = makePostHandler(store, llm, embedder, evidenceCollectorFromEnv());

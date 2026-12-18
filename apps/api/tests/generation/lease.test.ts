@@ -30,6 +30,40 @@ it("MemoryStore expires abandoned leases and fences a late writer", async () => 
   expect(await store.saveGeneration({ ...fresh, status: "completed" }, "new", { status: "draft_ready" })).toBe(true);
 });
 
+it("MemoryStore waits for all-route rate limits without spending generation attempts", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const store = new MemoryStore(); const p = await queued(store);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const owner = `quota-${attempt}`;
+    const claimed = (await store.claimGeneration(p.id, owner))!;
+    const retryAt = new Date(Date.now() + 30_000).toISOString();
+    expect(await store.deferGeneration({ ...claimed, status: "queued", error: "provider quota", retryAt }, owner, { status: "queued", error: "provider quota" })).toBe(true);
+    expect(await store.failExhaustedGenerations(1)).toBe(0);
+    expect(await store.recoverableGenerationPosts()).not.toContain(p.id);
+    vi.setSystemTime(Date.now() + 30_001);
+  }
+  expect((await store.listGenerations(p.id))[0]).toMatchObject({ status: "queued", error: "provider quota" });
+  expect(await store.recoverableGenerationPosts()).toContain(p.id);
+  expect((await store.getPost(p.id))!.status).toBe("queued");
+});
+
+it("Postgres quota deferral decrements the claim and only recovers the run when due", async () => {
+  const pg = new PGlite();
+  try {
+    await migrate({ exec: (s) => pg.exec(s), names: async () => (await pg.query<{ name: string }>("SELECT name FROM _migrations")).rows.map((r) => r.name) }, ["0002_vector.sql"]);
+    const store = new PgStore(drizzle(pg)); const p = await queued(store);
+    const claimed = (await store.claimGeneration(p.id, "quota-worker"))!;
+    const retryAt = new Date(Date.now() + 60_000).toISOString();
+    expect(await store.deferGeneration({ ...claimed, status: "queued", error: "provider quota", retryAt }, "quota-worker", { status: "queued", error: "provider quota" })).toBe(true);
+    const result = await pg.query<{ status: string; attempts: number; retryAt: string }>("SELECT status, (data->>'attempts')::int AS attempts, data->>'retryAt' AS \"retryAt\" FROM generation_runs WHERE post_id = $1", [p.id]);
+    expect(result.rows[0]).toMatchObject({ status: "queued", attempts: 0, retryAt });
+    expect(await store.failExhaustedGenerations(1)).toBe(0);
+    expect(await store.recoverableGenerationPosts()).not.toContain(p.id);
+    await pg.query("UPDATE generation_runs SET data = data || jsonb_build_object('retryAt', $2::text) WHERE post_id = $1", [p.id, new Date(Date.now() - 1_000).toISOString()]);
+    expect(await store.recoverableGenerationPosts()).toContain(p.id);
+  } finally { await pg.close(); }
+}, 30_000);
+
 it("Postgres atomically claims, recovers expired work and rejects stale checkpoint writes", async () => {
   const pg = new PGlite();
   try {

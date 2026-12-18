@@ -22,6 +22,8 @@ export interface GenerationRepository {
   retryGeneration(postId: string): Promise<boolean>;
   claimGeneration(postId: string, owner: string): Promise<GenerationRun | null>;
   renewGeneration(id: string, owner: string): Promise<boolean>;
+  /** Persists a provider-quota wait without consuming an automatic generation attempt. */
+  deferGeneration(run: GenerationRun, owner: string, patch?: PostPatch): Promise<boolean>;
   /** Fenced checkpoint + post update in one transaction; false means ownership was lost. */
   saveGeneration(run: GenerationRun, owner: string, patch?: PostPatch): Promise<boolean>;
 }

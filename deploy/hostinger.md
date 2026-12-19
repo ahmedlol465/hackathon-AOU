@@ -42,7 +42,7 @@ Required:
 | `PUBLIC_MEDIA_BASE_URL` | `https://<domain>`; the app signs public image links against it. |
 | `CRON_SECRET` | Guards `/api/internal/sweep`. Without it the route does not exist. |
 | `SKIP_VECTOR=1` | Skips the one migration that needs the pgvector extension. Embeddings are stored as jsonb and compared in JS, so nothing is lost. |
-| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | Post generation. Any OpenAI-compatible provider. |
+| `LLM_PROVIDERS_JSON` (or legacy `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`) | Post generation. Store route keys in the private environment value. |
 
 Optional: `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` for generated images, `META_*` for real
 publishing, `SMTP_*` + `MAIL_FROM` for mail, `TAVILY_API_KEY` + `EVIDENCE_ALLOWED_DOMAINS` for

@@ -2,7 +2,7 @@ import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { channelLimit, evidencePersona, postContent, type CulturalAudit, type GenerationRun, type PostContent } from "@aou/shared";
 import { z } from "zod";
 import { completeJson } from "../../../../providers/structured-output.js";
-import type { LLMProvider } from "../../../../providers/llm.js";
+import { LLMRateLimitError, type LLMProvider } from "../../../../providers/llm.js";
 import type { PostPatch } from "./repository.js";
 import { mergeDomains, validDomain, type EvidenceCollector } from "./evidence.js";
 import { roundDiagnostics } from "./diagnostics.js";
@@ -60,7 +60,10 @@ async function auditAudience(llm: LLMProvider, run: GenerationRun, round?: Gener
     const expected = new Set(round?.reviews.filter((r) => r.status === "complete").map((r) => r.persona) ?? []);
     if (result.findings.some((f) => !names.has(f.persona)) || result.consistency.length !== expected.size || new Set(result.consistency.map((c) => c.persona)).size !== expected.size || result.consistency.some((c) => !expected.has(c.persona))) throw new Error("Invalid audit targets");
     return { status: "complete", ...result };
-  } catch { return { status: "incomplete", findings: [], consistency: [] }; }
+  } catch (error) {
+    if (error instanceof LLMRateLimitError) throw error;
+    return { status: "incomplete", findings: [], consistency: [] };
+  }
 }
 
 const flatText = (text: string) => text.toLowerCase().replace(/[\u00a0\s]+/g, " ").replace(/[.,،;:!?؟"'«»()\-–—]/g, "").trim();
@@ -122,7 +125,10 @@ export function buildPostGraph(
           'You choose where to look for evidence about one business and its market. Return ONLY JSON: {domains: string[]} with up to 3 public domain names - no scheme, no path - that publish data, prices, reviews or reporting about this business\'s market and customers. Prefer the country\'s own business press, industry bodies and platform data over global consultancies. Name a domain only if you are confident it exists and covers this market; return an empty list rather than guessing.',
           { business: r.context.slice(0, 3000), country: r.country, request: r.request, alreadyTrusted: floor }, z.object({ domains: z.array(z.string()).max(5) }));
         chosen = picked.domains.map((d) => d.trim().toLowerCase()).filter(validDomain).slice(0, 3);
-      } catch { chosen = []; }
+      } catch (error) {
+        if (error instanceof LLMRateLimitError) throw error;
+        chosen = [];
+      }
       const searched = mergeDomains(floor, chosen).filter((d) => !floor.includes(d));
       const evidenceDomains = { floor, chosen: searched };
       try {
@@ -179,7 +185,8 @@ export function buildPostGraph(
           } else {
             round.reviews.push({ persona: persona.name, status: "complete", ...review });
           }
-        } catch {
+        } catch (error) {
+          if (error instanceof LLMRateLimitError) throw error;
           round.reviews.push({ persona: persona.name, status: "incomplete", approve: null, opinion: "Review unavailable; no approval inferred." });
         }
         await save(r, { status: "reviewing" });

@@ -20,7 +20,11 @@ export class MemoryStore implements Store {
     return post;
   }
   async recoverableGenerationPosts() {
-    return this.generations.filter((g) => g.run.status === "queued" || (g.run.status === "running" && g.until <= Date.now())).map((g) => g.run.postId);
+    const now = Date.now();
+    return this.generations.filter((g) =>
+      (g.run.status === "queued" && (!g.run.retryAt || Date.parse(g.run.retryAt) <= now)) ||
+      (g.run.status === "running" && g.until <= now),
+    ).map((g) => g.run.postId);
   }
   async failStalledGenerations(staleMs: number) {
     const cutoff = Date.now() - staleMs;
@@ -37,7 +41,7 @@ export class MemoryStore implements Store {
   async failExhaustedGenerations(maxAttempts: number) {
     let failed = 0;
     for (const g of this.generations) {
-      if (!["queued", "running"].includes(g.run.status) || (this.generationAttempts.get(g.run.id) ?? 0) < maxAttempts) continue;
+      if (!["queued", "running"].includes(g.run.status) || (g.run.retryAt && Date.parse(g.run.retryAt) > Date.now()) || (this.generationAttempts.get(g.run.id) ?? 0) < maxAttempts) continue;
       g.run.status = "failed"; g.run.error = ATTEMPTS_ERROR; g.owner = null; g.until = 0;
       const post = this.posts.find((x) => x.id === g.run.postId);
       if (post) Object.assign(post, { status: "failed" as PostStatus, error: ATTEMPTS_ERROR });
@@ -69,7 +73,8 @@ export class MemoryStore implements Store {
   }
   async claimGeneration(postId: string, owner: string) {
     const g = this.generations.filter((g) => g.run.postId === postId).at(-1);
-    if (!g || !["queued", "running", "failed"].includes(g.run.status) || g.until > Date.now()) return null;
+    if (!g || !["queued", "running", "failed"].includes(g.run.status) || g.until > Date.now() || (g.run.retryAt && Date.parse(g.run.retryAt) > Date.now())) return null;
+    delete g.run.retryAt;
     g.owner = owner; g.until = Date.now() + LEASE_MS; g.run.status = "running"; g.run.error = null;
     this.generationAttempts.set(g.run.id, (this.generationAttempts.get(g.run.id) ?? 0) + 1);
     return structuredClone(g.run);
@@ -78,6 +83,15 @@ export class MemoryStore implements Store {
     const g = this.generations.find((g) => g.run.id === id && g.owner === owner && g.until > Date.now());
     if (!g) return false;
     g.until = Date.now() + LEASE_MS; return true;
+  }
+  async deferGeneration(run: GenerationRun, owner: string, patch?: PostPatch) {
+    const g = this.generations.find((g) => g.run.id === run.id && g.owner === owner && g.until > Date.now());
+    if (!g) return false;
+    g.run = { ...structuredClone(run), status: "queued" };
+    g.owner = null; g.until = 0;
+    this.generationAttempts.set(g.run.id, Math.max(0, (this.generationAttempts.get(g.run.id) ?? 1) - 1));
+    if (patch) Object.assign(this.posts.find((p) => p.id === run.postId)!, structuredClone(patch));
+    return true;
   }
   async saveGeneration(run: GenerationRun, owner: string, patch?: PostPatch) {
     const g = this.generations.find((g) => g.run.id === run.id && g.owner === owner && g.until > Date.now());

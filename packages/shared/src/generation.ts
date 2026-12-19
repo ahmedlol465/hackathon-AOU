@@ -94,6 +94,10 @@ export interface GenerationRun {
   rounds: ReviewRound[];
   error: string | null;
   language?: "ar" | "en";
+  /** The run is waiting for provider quota. Recovery should not dispatch it before this instant. */
+  retryAt?: string;
+  /** Per-provider cooldown state, safe to persist with the generation run. */
+  providerRouteStatus?: { id: string; status: "available" | "parked"; retryAt: string | null }[];
   /** The last round still objected, so the post is held for the owner instead of going out as ready. */
   held?: { reason: string; objections: { persona: string; quote: string; problem: string }[] };
 }

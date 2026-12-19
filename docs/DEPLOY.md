@@ -33,9 +33,13 @@ The ports are bound to `127.0.0.1` only, so nothing outside your machine can rea
 Open `.env` and set at least:
 
 - `JWT_SECRET` - any long random string. `openssl rand -hex 32` makes one.
-- `LLM_API_KEY` - your OpenRouter (or other provider) key.
+- Either `LLM_PROVIDERS_JSON` or legacy `LLM_API_KEY`, `LLM_BASE_URL` and `LLM_MODEL`.
 
-Everything else has working defaults. `DATABASE_URL` already matches the compose file. To use the job queue (recommended, see step 4), also add:
+A route pool can hold one or more OpenAI-compatible providers. Store the route list in the private `LLM_PROVIDERS_JSON` environment value, for example:
+
+    LLM_PROVIDERS_JSON=[{"id":"provider-1","adapter":"openai-compatible","baseUrl":"https://provider.example/v1","model":"provider/model","apiKey":"<API_KEY>"}]
+
+A single route object works; an empty value or `[]` falls back to the legacy single-key settings. `DATABASE_URL` already matches the compose file. To use the job queue (recommended, see step 4), also add:
 
     REDIS_URL=redis://127.0.0.1:6379
 
@@ -107,6 +111,6 @@ If all eight work, the deployment is good.
 
 - **`docker compose ps` shows postgres `unhealthy` or restarting**: read the logs with `docker compose logs postgres`. Most often the port is taken - stop whatever else uses 5432, or change the left side of the port mapping in `docker-compose.yml` and in `DATABASE_URL`.
 - **API says it cannot connect to the database**: confirm you loaded `.env` (`echo $DATABASE_URL`) and that Postgres is healthy (step 1).
-- **LLM calls fail with 401**: the key in `LLM_API_KEY` is wrong or missing. With 429s on a free model, wait a minute; free models are rate-limited and sometimes unavailable. Current free model ids are listed at `GET https://openrouter.ai/api/v1/models` (ids ending in `:free`).
+- **LLM calls fail with 401**: check the route's key and model in `LLM_PROVIDERS_JSON`, or the legacy `LLM_API_KEY` / `LLM_MODEL`. A 429 cools that route and tries another healthy route; if all routes are throttled, the generation remains queued until the earliest retry time.
 - **Posts stay in "working" forever**: check the API log. Without `REDIS_URL` a failed in-process job is not retried after a restart; with it, BullMQ retries twice and then keeps the failed job in Redis for inspection.
 - **Start over clean**: `docker compose down -v` removes the containers and ALL data, then `docker compose up -d` and restart the API to re-run migrations from scratch.

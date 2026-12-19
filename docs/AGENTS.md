@@ -64,7 +64,7 @@ The stage names below are the ones the UI shows in the workflow rail
 - **Learning / insights** (`modules/learning`) — arithmetic over the numbers the owner types in. No model, no predictions.
 - **Evaluation CLI** (`modules/evaluation/compare.ts`) — analyses human-pilot ratings offline. No model.
 - **`buildGraph`** (knowledge graph) is frequently called an agent in conversation. It is a pure function.
-- **`scripts/interview-demo.ts`** runs the real interview against three different businesses and prints the question sequences side by side. It needs `LLM_API_KEY` and costs real calls; it is a harness, not part of the app.
+- **`scripts/interview-demo.ts`** runs the real interview against three different businesses and prints the question sequences side by side. It needs `LLM_PROVIDERS_JSON` or the legacy `LLM_API_KEY` settings and costs real calls; it is a harness, not part of the app.
 
 ## E. Where the same thing has two names
 

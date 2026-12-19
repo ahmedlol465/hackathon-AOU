@@ -1,5 +1,5 @@
 import type { Business, ChatTurn } from "@aou/shared";
-import { llmConfigFromEnv, OpenAICompatibleProvider } from "../apps/api/src/providers/llm.js";
+import { llmConfigsFromEnv, llmProviderFromEnv } from "../apps/api/src/providers/llm.js";
 import { businessLanguage, withOutputLanguage } from "../apps/api/src/providers/language.js";
 import { buildInterviewGraph, MAX_QUESTIONS } from "../apps/api/src/modules/business/ai/interview.js";
 
@@ -81,13 +81,13 @@ async function sequence(llm: ReturnType<typeof withOutputLanguage>, business: Bu
 }
 
 async function main() {
-  const config = llmConfigFromEnv();
-  if (!config) {
-    console.error("No LLM configured. Set LLM_API_KEY (and LLM_BASE_URL / LLM_MODEL) and run again.");
+  const configs = llmConfigsFromEnv();
+  const provider = llmProviderFromEnv();
+  if (!configs || !provider) {
+    console.error("No LLM configured. Set LLM_PROVIDERS_JSON (or LLM_API_KEY with LLM_BASE_URL / LLM_MODEL) and run again.");
     process.exitCode = 2;
     return;
   }
-  const provider = new OpenAICompatibleProvider(config);
   const results: { label: string; questions: string[]; answersUsed: number; profile: unknown; error?: string }[] = [];
   for (const [index, { label, business, answers }] of BUSINESSES.entries()) {
     if (index) await new Promise((resolve) => setTimeout(resolve, 3000)); // free tiers rate-limit bursts

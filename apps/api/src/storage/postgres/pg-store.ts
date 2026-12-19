@@ -72,7 +72,7 @@ export class PgStore implements Store {
   }
   async recoverableGenerationPosts() {
     const rows = await this.db.select({ postId: generationRuns.postId }).from(generationRuns)
-      .where(sql`${generationRuns.status} = 'queued' OR (${generationRuns.status} = 'running' AND ${generationRuns.leaseUntil} <= now())`);
+      .where(sql`(${generationRuns.status} = 'queued' AND (${generationRuns.data}->>'retryAt' IS NULL OR (${generationRuns.data}->>'retryAt')::timestamptz <= now())) OR (${generationRuns.status} = 'running' AND ${generationRuns.leaseUntil} <= now())`);
     return rows.map((r) => r.postId);
   }
   async failStalledGenerations(staleMs: number) {
@@ -87,7 +87,7 @@ export class PgStore implements Store {
     const spent = sql`COALESCE((${generationRuns.data}->>'attempts')::int, 0) >= ${maxAttempts}`;
     const rows = await this.db.update(generationRuns)
       .set({ status: "failed", leaseOwner: null, leaseUntil: null, data: sql`${generationRuns.data} || ${JSON.stringify({ status: "failed", error: ATTEMPTS_ERROR })}::jsonb` })
-      .where(and(inArray(generationRuns.status, ["queued", "running"]), spent))
+      .where(and(inArray(generationRuns.status, ["queued", "running"]), spent, sql`(${generationRuns.data}->>'retryAt' IS NULL OR (${generationRuns.data}->>'retryAt')::timestamptz <= now())`))
       .returning({ postId: generationRuns.postId });
     for (const row of rows) await this.db.update(posts).set({ status: "failed", error: ATTEMPTS_ERROR }).where(eq(posts.id, row.postId));
     return rows.length;
@@ -123,15 +123,27 @@ export class PgStore implements Store {
   }
   async claimGeneration(postId: string, owner: string): Promise<GenerationRun | null> {
     const [r] = await this.db.update(generationRuns).set({ status: "running", leaseOwner: owner, leaseUntil: sql`now() + interval '60 seconds'`,
-      data: sql`${generationRuns.data} || jsonb_build_object('attempts', COALESCE((${generationRuns.data}->>'attempts')::int, 0) + 1)` })
+      data: sql`(${generationRuns.data} - 'retryAt') || jsonb_build_object('attempts', COALESCE((${generationRuns.data}->>'attempts')::int, 0) + 1)` })
       .where(and(eq(generationRuns.postId, postId), sql`${generationRuns.status} IN ('queued', 'running', 'failed')`,
-        sql`(${generationRuns.leaseUntil} IS NULL OR ${generationRuns.leaseUntil} <= now())`)).returning();
+        sql`(${generationRuns.leaseUntil} IS NULL OR ${generationRuns.leaseUntil} <= now())`,
+        sql`(${generationRuns.data}->>'retryAt' IS NULL OR (${generationRuns.data}->>'retryAt')::timestamptz <= now())`)).returning();
     return r ? { ...r.data, status: "running", error: null } : null;
   }
   async renewGeneration(id: string, owner: string) {
     const rows = await this.db.update(generationRuns).set({ leaseUntil: sql`now() + interval '60 seconds'` })
       .where(and(eq(generationRuns.id, id), eq(generationRuns.leaseOwner, owner), sql`${generationRuns.leaseUntil} > now()`)).returning({ id: generationRuns.id });
     return rows.length > 0;
+  }
+  async deferGeneration(run: GenerationRun, owner: string, patch?: PostPatch) {
+    return this.db.transaction(async (tx) => {
+      await tx.select({ id: posts.id }).from(posts).where(eq(posts.id, run.postId)).for("update");
+      const data = sql`(${JSON.stringify({ ...run, status: "queued" })}::jsonb || jsonb_build_object('attempts', GREATEST(0, COALESCE((${generationRuns.data}->>'attempts')::int, 1) - 1)))`;
+      const [r] = await tx.update(generationRuns).set({ data, status: "queued", leaseOwner: null, leaseUntil: null })
+        .where(and(eq(generationRuns.id, run.id), eq(generationRuns.leaseOwner, owner), sql`${generationRuns.leaseUntil} > now()`)).returning({ id: generationRuns.id });
+      if (!r) return false;
+      if (patch) await tx.update(posts).set(postSet(patch)).where(eq(posts.id, run.postId));
+      return true;
+    });
   }
   async saveGeneration(run: GenerationRun, owner: string, patch?: PostPatch) {
     return this.db.transaction(async (tx) => {

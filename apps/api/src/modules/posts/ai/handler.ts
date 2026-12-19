@@ -40,8 +40,10 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
       void store.renewGeneration(run!.id, owner).then((ok) => { if (!ok) lost = true; }, () => { lost = true; });
     }, 15_000);
     const save = async (next: GenerationRun, patch?: PostPatch) => {
-      if (lost || !(await store.saveGeneration(next, owner, patch))) throw new Error("generation lease lost");
-      run = structuredClone(next);
+      const providerRouteStatus = llm.routeStatus?.();
+      const snapshot = providerRouteStatus ? { ...next, providerRouteStatus } : next;
+      if (lost || !(await store.saveGeneration(snapshot, owner, patch))) throw new Error("generation lease lost");
+      run = structuredClone(snapshot);
     };
     try {
       const b = await store.getBusiness(post.businessId);
@@ -118,10 +120,23 @@ export function makePostHandler(store: GenerationStore, llm: LLMProvider, embedd
         catch (e) { console.error("embedding failed (post unaffected)", (e as Error).message); }
       }
     } catch (e) {
+      const providerError = e as { status?: number; retryAfterMs?: number; retryable?: boolean; message?: string };
+      if (providerError.status === 429) {
+        const routeStatus = llm.routeStatus?.() ?? (e as { routes?: GenerationRun["providerRouteStatus"] }).routes;
+        const retryAt = new Date(Date.now() + Math.max(1_000, providerError.retryAfterMs ?? 24 * 60 * 60 * 1000)).toISOString();
+        const parkedRoutes = routeStatus?.filter((route) => route.status === "parked").map((route) => `${route.id} until ${route.retryAt}`).join(", ");
+        const routeDetail = parkedRoutes ? ` Parked routes: ${parkedRoutes}.` : "";
+        const message = `All configured AI routes are rate-limited. Retrying after ${retryAt}.${routeDetail} ${(providerError.message ?? "Provider returned 429.")}`.slice(0, 300);
+        if (!lost) {
+          const deferred = await store.deferGeneration({ ...run, status: "queued", error: message, retryAt, ...(routeStatus ? { providerRouteStatus: routeStatus } : {}) }, owner, { status: "queued", error: message });
+          if (deferred) return;
+        }
+        throw e;
+      }
       const message = (e as Error).message.slice(0, 300);
-      // A provider rate limit is not a defect in this post: leave the run queued so the recovery
-      // sweep and the queue retry it, instead of leaving a dead row that only a person can revive.
-      const retryable = (e as { retryable?: boolean }).retryable === true;
+      // Non-quota retryable errors still use the existing queue/backoff. They consume the bounded
+      // generation retry budget; only a confirmed all-routes 429 is deferred without a claim cost.
+      const retryable = providerError.retryable === true;
       if (!lost) {
         if (retryable) await store.saveGeneration({ ...run, status: "queued", error: message }, owner);
         else await store.saveGeneration({ ...run, status: "failed", error: message }, owner, { status: "failed", error: message });

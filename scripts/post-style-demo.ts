@@ -1,4 +1,4 @@
-import { llmConfigFromEnv, OpenAICompatibleProvider } from "../apps/api/src/providers/llm.js";
+import { llmConfigsFromEnv, llmProviderFromEnv } from "../apps/api/src/providers/llm.js";
 import { completeJson } from "../apps/api/src/providers/structured-output.js";
 import { postContent } from "@aou/shared";
 
@@ -35,14 +35,14 @@ The rules, in order of importance:
 Return ONLY JSON: headline, body (the post itself, with its line breaks), hashtags (string[]), imagePrompt.`;
 
 async function main() {
-  const config = llmConfigFromEnv();
-  if (!config) { console.error("No LLM configured. Set LLM_API_KEY / LLM_BASE_URL / LLM_MODEL."); process.exitCode = 2; return; }
-  const llm = new OpenAICompatibleProvider(config);
+  const configs = llmConfigsFromEnv();
+  const llm = llmProviderFromEnv();
+  if (!configs || !llm) { console.error("No LLM configured. Set LLM_PROVIDERS_JSON or LLM_API_KEY / LLM_BASE_URL / LLM_MODEL."); process.exitCode = 2; return; }
   const payload = { context: CONTEXT, request: REQUEST, channel: CHANNEL, userFeedback: "" };
   const before = await completeJson(llm, [{ role: "system", content: BEFORE_SYSTEM }, { role: "user", content: JSON.stringify(payload) }], postContent);
   const after = await completeJson(llm, [{ role: "system", content: AFTER_SYSTEM }, { role: "user", content: JSON.stringify(payload) }], postContent);
   const lines = (text: string) => text.split(/\n+/).filter((line) => line.trim()).length;
-  console.log(`model: ${config.model}\n`);
+  console.log(`models: ${configs.map((config) => config.model).join(", ")}\n`);
   console.log("=== BEFORE (current rules) ===");
   console.log(`headline: ${before.headline}`);
   console.log(before.body);

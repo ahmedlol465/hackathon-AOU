@@ -18,6 +18,8 @@ export interface LlmConfig {
   paceMs?: number;
   /** Internal: route pools handle 429s by cooling this route and trying another. */
   failFastOn429?: boolean;
+  /** Internal: pooled routes move on after an invalid provider HTTP envelope. */
+  failFastOnInvalidResponse?: boolean;
 }
 
 export interface LlmRouteConfig extends LlmConfig {
@@ -132,6 +134,14 @@ export class LLMRateLimitError extends LLMProviderError {
   }
 }
 
+export class LLMProtocolError extends LLMProviderError {
+  readonly category = "invalid_json_response";
+  constructor() {
+    super("LLM provider returned an invalid JSON response", 502);
+    this.name = "LLMProtocolError";
+  }
+}
+
 /** The provider's reason for refusing, without the key and without a wall of JSON. */
 function redactDetail(body: string, apiKey: string): string {
   const withoutKey = apiKey ? body.split(apiKey).join("[redacted]") : body;
@@ -151,6 +161,15 @@ function retryAfterMs(body: string, headers?: Headers): number | undefined {
   const match = body.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/) ?? body.match(/quota_reset["'\s:]+"?(\d+)s/);
   const ms = match ? Math.ceil(Number(match[1]) * 1000) : NaN;
   return Number.isFinite(ms) && ms > 0 ? Math.min(MAX_PROVIDER_RETRY_AFTER_MS, ms) : undefined;
+}
+
+async function parseProviderJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new LLMProtocolError();
+    throw error;
+  }
 }
 
 export class OpenAICompatibleProvider implements LLMProvider {
@@ -200,7 +219,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
           if (!retryable) throw error;
           throw error;
         }
-        const data = (await res.json()) as {
+        const data = (await parseProviderJson(res)) as {
           choices?: { message?: { content?: string } }[];
           usage?: { prompt_tokens?: number; completion_tokens?: number };
         };
@@ -216,6 +235,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
         err = e;
         const status = (e as { status?: number }).status;
         if (status === 429 && this.cfg.failFastOn429) break;
+        if (e instanceof LLMProtocolError && this.cfg.failFastOnInvalidResponse) break;
         const retryable = (e as { retryable?: boolean }).retryable ?? !(e instanceof Error && e.message.startsWith("LLM request failed: 4"));
         if (attempt >= retries || !retryable) break;
         const wait = (e as { retryAfterMs?: number }).retryAfterMs ?? 1000 * 4 ** attempt;
@@ -265,6 +285,7 @@ export class RoutedLLMProvider implements LLMProvider {
     const now = Date.now();
     const startCursor = this.cursor;
     const failures: { id: string; message: string }[] = [];
+    let protocolFailure: LLMProtocolError | null = null;
     for (let offset = 0; offset < this.routes.length; offset++) {
       const index = (startCursor + offset) % this.routes.length;
       const route = this.routes[index]!;
@@ -275,6 +296,12 @@ export class RoutedLLMProvider implements LLMProvider {
         return result;
       } catch (e) {
         const error = e as { status?: number; retryAfterMs?: number; message?: string };
+        if (e instanceof LLMProtocolError) {
+          console.warn(`LLM route failed: ${route.id} (invalid_json_response; status ${error.status})`);
+          protocolFailure = e;
+          this.cursor = (index + 1) % this.routes.length;
+          continue;
+        }
         if (error.status !== 429) throw e;
         const waitMs = Math.max(1_000, error.retryAfterMs ?? DEFAULT_RATE_LIMIT_BACKOFF_MS);
         route.cooldownUntil = Math.max(route.cooldownUntil, Date.now() + waitMs);
@@ -284,6 +311,7 @@ export class RoutedLLMProvider implements LLMProvider {
         this.cursor = (index + 1) % this.routes.length;
       }
     }
+    if (protocolFailure) throw protocolFailure;
     const availableAt = Math.min(...this.routes.map((route) => route.cooldownUntil));
     const delay = Math.max(1_000, availableAt - Date.now());
     const detail = failures.length ? ` ${failures.map((failure) => `${failure.id}: ${failure.message}`).join(" | ")}` : "";
@@ -294,7 +322,7 @@ export class RoutedLLMProvider implements LLMProvider {
 }
 
 const adapterFactories: Record<string, (route: LlmRouteConfig) => LLMProvider> = {
-  "openai-compatible": (route) => new OpenAICompatibleProvider({ ...route, failFastOn429: true }),
+  "openai-compatible": (route) => new OpenAICompatibleProvider({ ...route, failFastOn429: true, failFastOnInvalidResponse: true }),
 };
 
 export function llmProviderFromEnv(env: NodeJS.ProcessEnv = process.env): LLMProvider | null {

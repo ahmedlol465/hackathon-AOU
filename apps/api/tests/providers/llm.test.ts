@@ -174,3 +174,35 @@ describe("OpenAICompatibleProvider", () => {
     expect(error?.message).not.toContain("hidden-two");
   });
 });
+
+it("fails over after a non-JSON provider envelope and logs only its route and error category", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let malformedCalls = 0;
+  let healthyCalls = 0;
+  const pool = new RoutedLLMProvider([
+    {
+      id: "malformed-route",
+      provider: new OpenAICompatibleProvider({ ...cfg, failFastOnInvalidResponse: true }, async () => {
+        malformedCalls++;
+        return new Response("plain text response", { status: 200 });
+      }, noSleep),
+    },
+    {
+      id: "healthy-route",
+      provider: new OpenAICompatibleProvider({ ...cfg, failFastOnInvalidResponse: true }, async () => {
+        healthyCalls++;
+        return okRes("recovered");
+      }, noSleep),
+    },
+  ]);
+  try {
+    expect(await pool.complete(msgs)).toBe("recovered");
+    expect(malformedCalls).toBe(1);
+    expect(healthyCalls).toBe(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("malformed-route"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("invalid_json_response"));
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("plain text response");
+  } finally {
+    warn.mockRestore();
+  }
+});

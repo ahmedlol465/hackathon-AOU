@@ -297,7 +297,7 @@ export class RoutedLLMProvider implements LLMProvider {
       } catch (e) {
         const error = e as { status?: number; retryAfterMs?: number; message?: string };
         if (e instanceof LLMProtocolError) {
-          console.warn(`LLM route failed: ${route.id} (invalid_json_response; status ${error.status})`);
+          console.warn(`LLM route failed: ${route.id} (invalid_json_response)`);
           protocolFailure = e;
           this.cursor = (index + 1) % this.routes.length;
           continue;

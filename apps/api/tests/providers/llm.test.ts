@@ -199,8 +199,8 @@ it("fails over after a non-JSON provider envelope and logs only its route and er
     expect(await pool.complete(msgs)).toBe("recovered");
     expect(malformedCalls).toBe(1);
     expect(healthyCalls).toBe(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("malformed-route"));
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("invalid_json_response"));
+    expect(warn).toHaveBeenCalledWith("LLM route failed: malformed-route (invalid_json_response)");
+    expect(warn.mock.calls).toHaveLength(1);
     expect(warn.mock.calls.flat().join(" ")).not.toContain("plain text response");
   } finally {
     warn.mockRestore();

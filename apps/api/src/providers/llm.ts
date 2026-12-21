@@ -134,10 +134,11 @@ export class LLMRateLimitError extends LLMProviderError {
   }
 }
 
+export type LLMProtocolErrorCategory = "invalid_json_response" | "empty_content";
+
 export class LLMProtocolError extends LLMProviderError {
-  readonly category = "invalid_json_response";
-  constructor() {
-    super("LLM provider returned an invalid JSON response", 502);
+  constructor(readonly category: LLMProtocolErrorCategory = "invalid_json_response") {
+    super(category === "empty_content" ? "LLM provider returned no content" : "LLM provider returned an invalid JSON response", 502);
     this.name = "LLMProtocolError";
   }
 }
@@ -224,7 +225,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
           usage?: { prompt_tokens?: number; completion_tokens?: number };
         };
         const text = data.choices?.[0]?.message?.content;
-        if (!text) throw new Error("LLM returned no content");
+        if (typeof text !== "string" || !text.trim()) throw new LLMProtocolError("empty_content");
         this.onUsage?.({
           at: new Date().toISOString(), model: this.cfg.model,
           promptTokens: data.usage?.prompt_tokens ?? null, completionTokens: data.usage?.completion_tokens ?? null,
@@ -297,7 +298,7 @@ export class RoutedLLMProvider implements LLMProvider {
       } catch (e) {
         const error = e as { status?: number; retryAfterMs?: number; message?: string };
         if (e instanceof LLMProtocolError) {
-          console.warn(`LLM route failed: ${route.id} (invalid_json_response)`);
+          console.warn(`LLM route failed: ${route.id} (${e.category})`);
           protocolFailure = e;
           this.cursor = (index + 1) % this.routes.length;
           continue;

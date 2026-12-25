@@ -206,3 +206,85 @@ it("fails over after a non-JSON provider envelope and logs only its route and er
     warn.mockRestore();
   }
 });
+
+it("fails over after a timed-out aborted operation and logs only route/category", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const timeout = Object.assign(new Error("The operation was aborted due to timeout"), { name: "AbortError" });
+  let healthyCalls = 0;
+  const pool = new RoutedLLMProvider([
+    { id: "slow-route", provider: { complete: async () => { throw timeout; } } },
+    { id: "healthy-route", provider: { complete: async () => { healthyCalls++; return "recovered"; } } },
+  ]);
+  try {
+    expect(await pool.complete(msgs)).toBe("recovered");
+    expect(healthyCalls).toBe(1);
+    expect(warn).toHaveBeenCalledWith("LLM route failed: slow-route (timeout)");
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("The operation was aborted");
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it("fails over after a non-429 provider error and logs its status category", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const privateDetail = "provider-account detail";
+  let healthyCalls = 0;
+  const pool = new RoutedLLMProvider([
+    { id: "bad-route", provider: { complete: async () => { throw new LLMProviderError(`LLM request failed: 503: ${privateDetail}`, 503); } } },
+    { id: "healthy-route", provider: { complete: async () => { healthyCalls++; return "recovered"; } } },
+  ]);
+  try {
+    expect(await pool.complete(msgs)).toBe("recovered");
+    expect(healthyCalls).toBe(1);
+    expect(warn).toHaveBeenCalledWith("LLM route failed: bad-route (http_5xx)");
+    expect(warn.mock.calls.flat().join(" ")).not.toContain(privateDetail);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it("fails over after a non-429 client error too", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let healthyCalls = 0;
+  const pool = new RoutedLLMProvider([
+    { id: "unauthorized-route", provider: { complete: async () => { throw new LLMProviderError("LLM request failed: 401: private detail", 401); } } },
+    { id: "healthy-route", provider: { complete: async () => { healthyCalls++; return "recovered"; } } },
+  ]);
+  try {
+    expect(await pool.complete(msgs)).toBe("recovered");
+    expect(healthyCalls).toBe(1);
+    expect(warn).toHaveBeenCalledWith("LLM route failed: unauthorized-route (http_4xx)");
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("private detail");
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it("fails over after a network error and logs only route/category", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let healthyCalls = 0;
+  const pool = new RoutedLLMProvider([
+    { id: "network-route", provider: { complete: async () => { throw new TypeError("private socket detail"); } } },
+    { id: "healthy-route", provider: { complete: async () => { healthyCalls++; return "recovered"; } } },
+  ]);
+  try {
+    expect(await pool.complete(msgs)).toBe("recovered");
+    expect(healthyCalls).toBe(1);
+    expect(warn).toHaveBeenCalledWith("LLM route failed: network-route (network_error)");
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("private socket detail");
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it("does not turn a mixed non-429 and 429 failure into a queue deferral", async () => {
+  const serverError = new LLMProviderError("upstream unavailable", 503);
+  const pool = new RoutedLLMProvider([
+    { id: "server-error-route", provider: { complete: async () => { throw serverError; } } },
+    { id: "rate-limited-route", provider: { complete: async () => { throw new LLMProviderError("rate limited", 429, 60_000); } } },
+  ]);
+  const error = await pool.complete(msgs).then(() => null, (caught: Error & { status?: number }) => caught);
+  expect(error).toBe(serverError);
+  expect(error?.status).toBe(503);
+  expect(error?.message).not.toContain("All configured LLM routes are rate-limited");
+});

@@ -255,6 +255,26 @@ export class OpenAICompatibleProvider implements LLMProvider {
 export interface RoutedLLMRoute { id: string; provider: LLMProvider }
 interface LiveRoute extends RoutedLLMRoute { cooldownUntil: number }
 
+function routeFailureCategory(error: unknown): string {
+  const candidate = typeof error === "object" && error !== null
+    ? error as { name?: unknown; message?: unknown; status?: unknown }
+    : {};
+  const name = typeof candidate.name === "string" ? candidate.name : "";
+  const message = typeof candidate.message === "string" ? candidate.message : "";
+  const status = typeof candidate.status === "number" ? candidate.status : undefined;
+  const hasStatus = status !== undefined;
+  if (name === "TimeoutError" || (!hasStatus && /\b(?:timeout|timed out)\b/i.test(message))) return "timeout";
+  if (name === "AbortError" || (!hasStatus && /\babort(?:ed)?\b/i.test(message))) return "aborted";
+  if (status !== undefined) {
+    if (status >= 500) return "http_5xx";
+    if (status >= 400) return "http_4xx";
+    return "http_error";
+  }
+  if (error instanceof TypeError) return "network_error";
+  if (error instanceof Error) return "provider_error";
+  return "unknown_error";
+}
+
 /**
  * Provider-neutral round-robin route pool. A 429 cools only that route and immediately tries the
  * next healthy one. If every route is cooling down, a typed error lets the durable post queue defer
@@ -286,6 +306,8 @@ export class RoutedLLMProvider implements LLMProvider {
     const startCursor = this.cursor;
     const failures: { id: string; message: string }[] = [];
     let protocolFailure: LLMProtocolError | null = null;
+    let nonQuotaFailure: unknown;
+    let hasNonQuotaFailure = false;
     for (let offset = 0; offset < this.routes.length; offset++) {
       const index = (startCursor + offset) % this.routes.length;
       const route = this.routes[index]!;
@@ -295,14 +317,22 @@ export class RoutedLLMProvider implements LLMProvider {
         this.cursor = (index + 1) % this.routes.length;
         return result;
       } catch (e) {
-        const error = e as { status?: number; retryAfterMs?: number; message?: string };
+        const error = typeof e === "object" && e !== null
+          ? e as { status?: number; retryAfterMs?: number; message?: string }
+          : {};
         if (e instanceof LLMProtocolError) {
           console.warn(`LLM route failed: ${route.id} (invalid_json_response)`);
           protocolFailure = e;
           this.cursor = (index + 1) % this.routes.length;
           continue;
         }
-        if (error.status !== 429) throw e;
+        if (error.status !== 429) {
+          console.warn(`LLM route failed: ${route.id} (${routeFailureCategory(e)})`);
+          nonQuotaFailure = e;
+          hasNonQuotaFailure = true;
+          this.cursor = (index + 1) % this.routes.length;
+          continue;
+        }
         const waitMs = Math.max(1_000, error.retryAfterMs ?? DEFAULT_RATE_LIMIT_BACKOFF_MS);
         route.cooldownUntil = Math.max(route.cooldownUntil, Date.now() + waitMs);
         const retryAt = new Date(route.cooldownUntil).toISOString();
@@ -312,6 +342,7 @@ export class RoutedLLMProvider implements LLMProvider {
       }
     }
     if (protocolFailure) throw protocolFailure;
+    if (hasNonQuotaFailure) throw nonQuotaFailure;
     const availableAt = Math.min(...this.routes.map((route) => route.cooldownUntil));
     const delay = Math.max(1_000, availableAt - Date.now());
     const detail = failures.length ? ` ${failures.map((failure) => `${failure.id}: ${failure.message}`).join(" | ")}` : "";

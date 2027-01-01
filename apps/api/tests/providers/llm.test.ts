@@ -206,3 +206,45 @@ it("fails over after a non-JSON provider envelope and logs only its route and er
     warn.mockRestore();
   }
 });
+
+const emptyContentResponses: [string, unknown][] = [
+  ["missing", {}],
+  ["null", { content: null }],
+  ["empty", { content: "" }],
+  ["whitespace-only", { content: " \n " }],
+];
+
+it.each(emptyContentResponses)("fails over after %s model content and logs the route/category", async (_shape, message) => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let emptyCalls = 0;
+  let healthyCalls = 0;
+  const sentMessages: unknown[][] = [];
+  const pool = new RoutedLLMProvider([
+    {
+      id: "empty-route",
+      provider: new OpenAICompatibleProvider({ ...cfg, failFastOnInvalidResponse: true }, async (_url, init) => {
+        emptyCalls++;
+        sentMessages.push((JSON.parse(String(init?.body)) as { messages: unknown[] }).messages);
+        return new Response(JSON.stringify({ choices: [{ message }] }), { status: 200 });
+      }, noSleep),
+    },
+    {
+      id: "healthy-route",
+      provider: new OpenAICompatibleProvider({ ...cfg, failFastOnInvalidResponse: true }, async (_url, init) => {
+        healthyCalls++;
+        sentMessages.push((JSON.parse(String(init?.body)) as { messages: unknown[] }).messages);
+        return okRes("recovered");
+      }, noSleep),
+    },
+  ]);
+  try {
+    expect(await pool.complete(msgs)).toBe("recovered");
+    expect(emptyCalls).toBe(1);
+    expect(healthyCalls).toBe(1);
+    expect(sentMessages).toEqual([msgs, msgs]);
+    expect(warn).toHaveBeenCalledWith("LLM route failed: empty-route (empty_content)");
+    expect(warn.mock.calls).toHaveLength(1);
+  } finally {
+    warn.mockRestore();
+  }
+});

@@ -168,7 +168,12 @@ describe("OpenAICompatibleProvider", () => {
     const pool = new RoutedLLMProvider([route("one", "hidden-one", 60), route("two", "hidden-two", 120)]);
     const error = await pool.complete(msgs).then(() => null, (e: Error & { status?: number; retryAfterMs?: number; retryable?: boolean }) => e);
     expect(error).toBeInstanceOf(LLMProviderError);
-    expect(error).toMatchObject({ status: 429, retryable: true, retryAfterMs: 60_000 });
+    expect(error).toMatchObject({ status: 429, retryable: true });
+    // The delay is measured from a clock delta, so it lands a millisecond or
+    // two short of the round number. A one-second tolerance still catches a
+    // value that is wrong by any meaningful amount.
+    expect(error?.retryAfterMs).toBeGreaterThanOrEqual(59_000);
+    expect(error?.retryAfterMs).toBeLessThanOrEqual(60_000);
     expect(error?.message).toContain("All configured LLM routes are rate-limited");
     expect(error?.message).not.toContain("hidden-one");
     expect(error?.message).not.toContain("hidden-two");
